@@ -1,0 +1,46 @@
+# --- Secretos y entornos locales (NUNCA versionar) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+
+# --- Sistema / IDE ---
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Backend (Java / Maven) ---
+backend/target/
+*.class
+*.log
+hs_err_pid*
+
+# --- Node (admin-web y mobile-app) ---
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+.vite/
+
+# --- Expo / React Native ---
+mobile-app/.expo/
+mobile-app/expo-env.d.ts
+mobile-app/ios/
+mobile-app/android/
+mobile-app/web-build/
+*.orig.*
+
+# --- Datos locales de contenedores ---
+infrastructure/data/
+*.dump
+*.sql.gz

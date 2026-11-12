@@ -1,0 +1,272 @@
+# Modelo de datos (PostgreSQL)
+
+> **Estado:** diseño objetivo. En la Fase 1 solo existen las migraciones `V1` (extensión `btree_gist`) y
+> `V2` (`audit_log`). El resto de tablas se crea con Flyway en la fase de su módulo.
+
+## Convenciones
+
+- Claves primarias `uuid` (generadas en la aplicación; UUIDv7 recomendado por localidad de índice).
+- Fechas/horas: `timestamptz`. Importes: `numeric(12,2)` en EUR. Kilómetros: `numeric(8,2)`. Duraciones: minutos `integer`.
+- Todas las tablas de negocio: `created_at`, `updated_at`, `created_by`, `updated_by`, `version` (bloqueo optimista).
+- Borrado lógico (`deleted_at`) para entidades con datos personales o económicos; el borrado físico solo por proceso RGPD.
+- Nombres en inglés y `snake_case`; textos de interfaz en español.
+- El esquema lo modifica **solo Flyway** (`ddl-auto=validate`); migraciones inmutables una vez aplicadas.
+
+## Diagrama entidad-relación
+
+```mermaid
+erDiagram
+    APP_USER ||--o{ USER_ROLE : tiene
+    ROLE ||--o{ USER_ROLE : asigna
+    ROLE ||--o{ ROLE_PERMISSION : concede
+    PERMISSION ||--o{ ROLE_PERMISSION : incluida
+    APP_USER ||--o| WORKER : "perfil de"
+    APP_USER ||--o{ REFRESH_TOKEN : emite
+    APP_USER ||--o{ DEVICE_TOKEN : registra
+
+    WORKER ||--o{ WORKER_ABSENCE : "tiene ausencias"
+    CLIENT ||--o{ CARE_RECIPIENT : contrata
+    CARE_RECIPIENT ||--o{ SERVICE_LOCATION : "se atiende en"
+
+    CARE_RECIPIENT ||--o{ SERVICE : recibe
+    SERVICE_TYPE ||--o{ SERVICE : clasifica
+    SERVICE_LOCATION ||--o{ SERVICE : ubica
+    SERVICE ||--o| SERVICE_OFFER : "puede publicarse como"
+    SERVICE ||--o{ SERVICE_ASSIGNMENT : "se asigna mediante"
+    WORKER ||--o{ SERVICE_ASSIGNMENT : realiza
+    SERVICE_ASSIGNMENT ||--o| SERVICE_EXECUTION : "horas reales"
+    SERVICE_ASSIGNMENT ||--o| MILEAGE_RECORD : desplazamiento
+
+    SERVICE_TYPE ||--o{ CLIENT_RATE : "tarifa cliente"
+    SERVICE_TYPE ||--o{ WORKER_RATE : "tarifa trabajador"
+    SERVICE ||--o| CLIENT_CHARGE : "importe cliente"
+    SERVICE_ASSIGNMENT ||--o| WORKER_PAYMENT : "importe trabajador"
+    SERVICE_ASSIGNMENT ||--o{ NOTIFICATION : "recordatorios"
+
+    APP_USER {
+        uuid id PK
+        varchar email UK
+        varchar password_hash
+        varchar status "ACTIVE|LOCKED|DISABLED"
+        timestamptz last_login_at
+    }
+    ROLE {
+        uuid id PK
+        varchar code UK "ADMIN|WORKER"
+    }
+    PERMISSION {
+        uuid id PK
+        varchar code UK
+    }
+    WORKER {
+        uuid id PK
+        uuid user_id FK
+        varchar tax_id UK
+        varchar full_name
+        varchar phone
+        varchar status
+        numeric home_lat
+        numeric home_lng
+    }
+    WORKER_ABSENCE {
+        uuid id PK
+        uuid worker_id FK
+        tstzrange period
+        varchar type "VACATION|SICK|PERSONAL|OTHER"
+        varchar status
+    }
+    CLIENT {
+        uuid id PK
+        varchar full_name
+        varchar tax_id
+        varchar email
+        varchar phone
+        varchar billing_address
+    }
+    CARE_RECIPIENT {
+        uuid id PK
+        uuid client_id FK
+        varchar full_name
+        date birth_date
+        text care_notes "dato de salud: acceso restringido"
+    }
+    SERVICE_LOCATION {
+        uuid id PK
+        uuid care_recipient_id FK
+        varchar address
+        numeric lat
+        numeric lng
+    }
+    SERVICE_TYPE {
+        uuid id PK
+        varchar code UK
+        varchar name
+        boolean active
+    }
+    SERVICE {
+        uuid id PK
+        uuid care_recipient_id FK
+        uuid service_type_id FK
+        uuid location_id FK
+        timestamptz scheduled_start
+        timestamptz scheduled_end
+        varchar assignment_mode "DIRECT|OFFER"
+        varchar status "DRAFT|PUBLISHED|ASSIGNED|CONFIRMED|IN_PROGRESS|COMPLETED|CANCELLED"
+    }
+    SERVICE_OFFER {
+        uuid id PK
+        uuid service_id FK
+        timestamptz published_at
+        timestamptz expires_at
+        varchar status "OPEN|ACCEPTED|EXPIRED|WITHDRAWN"
+    }
+    SERVICE_ASSIGNMENT {
+        uuid id PK
+        uuid service_id FK
+        uuid worker_id FK
+        varchar source "ADMIN_DIRECT|OFFER_ACCEPTED"
+        varchar status "ASSIGNED|CONFIRMED|IN_PROGRESS|COMPLETED|CANCELLED"
+        tstzrange service_range
+        tstzrange blocked_range "servicio + viaje antes/después"
+        timestamptz confirmed_at
+    }
+    SERVICE_EXECUTION {
+        uuid id PK
+        uuid assignment_id FK
+        timestamptz actual_start
+        timestamptz actual_end
+        integer scheduled_minutes
+        integer actual_minutes
+        varchar status "PENDING|SUBMITTED|APPROVED"
+    }
+    MILEAGE_RECORD {
+        uuid id PK
+        uuid assignment_id FK
+        numeric km_calculated "por mapas, inmutable"
+        varchar routing_provider
+        numeric km_authorized "corrección autorizada"
+        uuid authorized_by FK
+        timestamptz authorized_at
+        text authorization_reason
+        integer travel_minutes
+    }
+    CLIENT_RATE {
+        uuid id PK
+        uuid service_type_id FK
+        numeric hourly_amount
+        numeric per_km_amount
+        daterange valid_during
+    }
+    WORKER_RATE {
+        uuid id PK
+        uuid service_type_id FK
+        uuid worker_id FK "nulo = tarifa general"
+        numeric hourly_amount
+        numeric per_km_amount
+        daterange valid_during
+    }
+    CLIENT_CHARGE {
+        uuid id PK
+        uuid service_id FK
+        integer billed_minutes
+        numeric billed_km
+        numeric amount_time
+        numeric amount_km
+        numeric total
+        uuid client_rate_id FK "instantánea de la tarifa aplicada"
+        varchar status "DRAFT|CONFIRMED"
+    }
+    WORKER_PAYMENT {
+        uuid id PK
+        uuid assignment_id FK
+        integer paid_minutes
+        numeric paid_km
+        numeric amount_time
+        numeric amount_km
+        numeric total
+        uuid worker_rate_id FK
+        varchar status "DRAFT|CONFIRMED"
+    }
+    NOTIFICATION {
+        uuid id PK
+        uuid user_id FK
+        uuid assignment_id FK
+        varchar kind "REMINDER_24H|..."
+        varchar channel "PUSH|EMAIL"
+        timestamptz scheduled_for
+        timestamptz sent_at
+        varchar status "PENDING|SENT|FAILED|CANCELLED"
+    }
+    DEVICE_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        varchar expo_push_token UK
+        varchar platform
+    }
+    REFRESH_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash UK
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    AUDIT_LOG {
+        uuid id PK
+        timestamptz occurred_at
+        uuid actor_user_id
+        varchar action
+        varchar entity_type
+        varchar entity_id
+        jsonb changes
+    }
+```
+
+`AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
+
+## Restricciones clave (se crearán en las fases indicadas)
+
+```sql
+-- Fase 4 · Regla 2: un trabajador no puede tener dos asignaciones activas con rangos bloqueados solapados
+ALTER TABLE service_assignment
+  ADD CONSTRAINT no_worker_overlap
+  EXCLUDE USING gist (worker_id WITH =, blocked_range WITH &&)
+  WHERE (status IN ('ASSIGNED','CONFIRMED','IN_PROGRESS'));
+
+-- Fase 4 · Regla 1: un servicio solo puede tener una asignación activa (gana la primera aceptación)
+CREATE UNIQUE INDEX one_active_assignment_per_service
+  ON service_assignment (service_id) WHERE status IN ('ASSIGNED','CONFIRMED','IN_PROGRESS');
+
+-- Fase 3 · Tarifas: sin vigencias solapadas por tipo de servicio
+ALTER TABLE client_rate
+  ADD CONSTRAINT no_client_rate_overlap
+  EXCLUDE USING gist (service_type_id WITH =, valid_during WITH &&);
+
+-- Fase 7 · Regla 6: un único recordatorio por asignación y tipo (job idempotente)
+CREATE UNIQUE INDEX uq_notification_assignment_kind
+  ON notification (assignment_id, kind, channel);
+
+-- Coherencia temporal
+ALTER TABLE service ADD CONSTRAINT chk_service_range CHECK (scheduled_end > scheduled_start);
+```
+
+### Cómo se cubre la regla 2 (solapes)
+
+`blocked_range` = `service_range` ampliado con el tiempo de desplazamiento previo y posterior. La aplicación
+lo calcula al asignar, tomando el tiempo de viaje desde/hasta la asignación vecina (vía `RoutingPort`).
+La **validación completa** (incluye ausencias, que viven en otra tabla) se hace en la transacción de asignación
+tras bloquear la fila del trabajador (`SELECT … FOR UPDATE`); el `EXCLUDE` garantiza que, aun con peticiones
+concurrentes o un fallo de la aplicación, **nunca** queden dos asignaciones activas solapadas.
+
+### Importes separados (reglas 3-5)
+
+`client_charge` y `worker_payment` se calculan de forma independiente con tarifas distintas y guardan la
+**instantánea** de minutos, km y tarifa usados, de modo que un cambio posterior de tarifas no altera importes
+ya calculados. Los kilómetros facturables son `COALESCE(km_authorized, km_calculated)`; `km_calculated` nunca
+se sobrescribe y cada corrección queda en `audit_log`.
+
+## Migraciones existentes
+
+| Versión | Archivo | Contenido |
+|---|---|---|
+| V1 | `V1__baseline_extensions.sql` | `btree_gist` |
+| V2 | `V2__audit_log.sql` | `audit_log` + índices + triggers append-only (bloquean UPDATE/DELETE/TRUNCATE) |

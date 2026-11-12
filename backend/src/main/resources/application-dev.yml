@@ -1,0 +1,17 @@
+# Perfil de desarrollo. Las credenciales NO se versionan: se leen del entorno
+# o de backend/.env (ver backend/.env.example).
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/somos_cuidadores_pv}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+logging:
+  level:
+    com.somoscuidadores: DEBUG

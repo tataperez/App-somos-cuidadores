@@ -1,0 +1,21 @@
+# Perfil de producción. TODO viene del entorno; sin valores por defecto.
+# Regla 7: PostgreSQL remoto. DB_URL debe incluir sslmode=require (o verify-full).
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO

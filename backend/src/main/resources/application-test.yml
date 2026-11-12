@@ -1,0 +1,4 @@
+# Perfil de tests. La base de datos la aporta Testcontainers (@ServiceConnection).
+app:
+  cors:
+    allowed-origins: http://localhost:5173
