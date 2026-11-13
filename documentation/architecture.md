@@ -87,10 +87,10 @@ El módulo `system` (ping técnico) es el ejemplo de referencia de esta estructu
 | 4 | Importes de cliente y trabajador por separado | Tablas `client_rate`/`worker_rate` y resultados en `client_charge`/`worker_payment` independientes | 6 |
 | 5 | Horas programadas y reales | `service.scheduled_*` y `service_execution.actual_*` | 4-5 |
 | 6 | Recordatorio 24 h antes de servicios confirmados | Tabla `notification` con `scheduled_for = inicio − 24 h` y `UNIQUE(assignment_id, kind)` (idempotente); job periódico | 7 |
-| 7 | Datos en PostgreSQL remoto, nunca solo locales | Backend sin estado; clientes sin persistencia de negocio; perfil `prod` exige `DB_URL` remoto | 1 ✔ |
-| 8 | Zona horaria Europe/Madrid | `BusinessTime.ZONE` + `Clock` único; `timestamptz` en UTC; Hibernate `jdbc.time_zone=UTC` | 1 ✔ |
-| 9 | Protección mediante permisos y control de acceso | Spring Security (denegar por defecto ya activo), roles + permisos, filtrado por propiedad (un trabajador solo ve lo suyo) | 1 ✔ (base) / 2 |
-| 10 | Auditoría de modificaciones | Tabla `audit_log` append-only (con triggers que bloquean UPDATE/DELETE/TRUNCATE) | 1 ✔ (tabla) / 2+ |
+| 7 | Datos en PostgreSQL remoto, nunca solo locales | Backend sin estado; clientes sin persistencia de negocio; perfil `prod` exige `DB_URL` remoto | 1 (implementado, sin ejecutar) |
+| 8 | Zona horaria Europe/Madrid | `BusinessTime.ZONE` + `Clock` único; `timestamptz` en UTC; Hibernate `jdbc.time_zone=UTC` | 1 (lógica del reloj verificada; resto sin ejecutar) |
+| 9 | Protección mediante permisos y control de acceso | Spring Security (denegar por defecto ya activo), roles + permisos, filtrado por propiedad (un trabajador solo ve lo suyo) | 1 (denegar por defecto, sin ejecutar) / 2 |
+| 10 | Auditoría de modificaciones | Tabla `audit_log` append-only (con triggers que bloquean UPDATE/DELETE/TRUNCATE) | 1 (migración escrita, sin ejecutar) / 2+ |
 
 ## 5. Seguridad y protección de datos
 
@@ -118,7 +118,7 @@ El módulo `system` (ping técnico) es el ejemplo de referencia de esta estructu
 1. **Proveedor de mapas/rutas** (Google Routes, Mapbox, OpenRouteService…): coste, licencia de caché y
    privacidad de direcciones de personas mayores. Se aísla tras `RoutingPort`, por lo que se puede decidir en la Fase 5.
 2. **Proveedor de correo** para recordatorios y alta de usuarios.
-3. **Roles iniciales:** se propone `ADMIN` y `WORKER`; ¿hace falta `COORDINATOR` (admin con alcance limitado) o acceso de clientes/familiares?
+3. **Roles (decididos): `ADMIN`, `COORDINATOR`, `WORKER`.** Pendiente definir los permisos exactos de `COORDINATOR` frente a `ADMIN` (Fase 2). Sin acceso de clientes/familiares por ahora.
 4. **Modelo de tarifas:** tarifa/hora por tipo de servicio + €/km. ¿Hay suplementos (festivos, nocturnidad, fin de semana)? ¿Redondeo de horas?
 5. **Facturación legal** (IVA, factura electrónica, VeriFactu): fuera del alcance de la Fase 1; el modelo calcula importes, no emite facturas legales.
 6. **Identificadores de app** (`es.somoscuidadores.pv`) son provisionales.

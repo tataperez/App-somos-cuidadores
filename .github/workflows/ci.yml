@@ -37,3 +37,39 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+
+  # Verifica de extremo a extremo: Compose levanta PostgreSQL + backend + panel, Flyway migra,
+  # el endpoint de conectividad responde y las rutas protegidas devuelven 401.
+  compose-smoke:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: infrastructure } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear .env efímero con secretos aleatorios
+        run: |
+          {
+            echo "POSTGRES_DB=somos_cuidadores_pv"
+            echo "POSTGRES_USER=pv_app"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "POSTGRES_PORT=5432"
+            echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')"
+          } > .env
+      - name: Levantar servicios
+        run: docker compose up -d --build --wait --wait-timeout 600
+      - name: Endpoint de conectividad
+        run: |
+          curl -fsS http://localhost:8080/api/v1/system/ping | tee /dev/stderr | jq -e '.timezone == "Europe/Madrid"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/workers)" = 401
+          curl -fsS http://localhost:5173/api/v1/system/ping | jq -e '.application == "somos-cuidadores-pv"'
+      - name: Migraciones Flyway en PostgreSQL real
+        run: |
+          set -a; . ./.env; set +a
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -c "select version, description, success from flyway_schema_history order by installed_rank"
+          test "$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'select count(*) from flyway_schema_history where success' | tr -d '[:space:]')" = 2
+      - name: Logs si algo falla
+        if: failure()
+        run: docker compose ps; docker compose logs --tail=200
+      - name: Limpiar
+        if: always()
+        run: docker compose down -v

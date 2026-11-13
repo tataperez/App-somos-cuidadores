@@ -52,7 +52,7 @@ erDiagram
     }
     ROLE {
         uuid id PK
-        varchar code UK "ADMIN|WORKER"
+        varchar code UK "ADMIN|COORDINATOR|WORKER"
     }
     PERMISSION {
         uuid id PK

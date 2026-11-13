@@ -1,5 +1,54 @@
 # Verificación de la Fase 1
 
+## Sesión 2 — revisión y verificación solicitadas (estado real)
+
+**El entorno de esta sesión es idéntico al anterior** (comprobado ejecutando `verify-phase1.sh prereqs`):
+Java 21 sí; Maven, Docker y PostgreSQL **no instalados**; `repo.maven.apache.org` y `registry.npmjs.org`
+**no accesibles** (`Could not resolve host`). Por ello la mayor parte de lo solicitado **no se pudo ejecutar** y
+**no se declara como hecho**. La Fase 1 **sigue sin estar verificada**.
+
+| # | Solicitud | Estado | Detalle |
+|---|---|---|---|
+| 1 | Revisar todos los archivos | Hecho (estático) | Paquetes↔directorios (22/22 OK), variables de entorno coherentes entre YAML/Compose/`.env.example`, enlaces de la documentación sin roturas. Defectos hallados: ver "Hallazgos" |
+| 2 | Comprobar dependencias y versiones | Hecho por **búsqueda web** (no por resolución en registro) | Ver "Hallazgos" |
+| 3 | Maven Wrapper | **No hecho** | Requiere Maven + red. Lo genera `verify-phase1.sh` (`mvn -N wrapper:wrapper -Dtype=only-script`) |
+| 4 | `package-lock.json` | **No hecho** | Requiere el registro npm. Se generan con `npm install`; el script lo hace y `git status` los muestra |
+| 5 | Compose levanta PostgreSQL + backend + panel | **No ejecutado** | Script (`compose`) y job de CI `compose-smoke` listos y sin ejecutar |
+| 6 | Flyway contra PostgreSQL real | **No ejecutado** | `FlywayMigrationIT` y el script/CI lo comprueban; las migraciones SQL siguen sin haberse ejecutado nunca |
+| 7 | Tests unitarios, integración, TypeScript, builds | **No ejecutado** | Solo siguen vigentes los chequeos parciales de la sección A |
+| 8 | Corregir errores | Parcial | Se corrigió lo encontrado por revisión (abajo). No se puede corregir lo que no se ha podido ejecutar |
+| 9 | Endpoint de conectividad | **No ejecutado** contra el backend | La lógica y los clientes sí (sección A); falta el arranque real |
+| 10 | Documentación con resultados reales | Hecho | Esta sección: solo afirma lo ejecutado |
+
+### Hallazgos de la revisión (con fuente)
+
+1. **Spring Boot 3.5.x sin soporte OSS desde el 30-jun-2026.** El `pom.xml` fijaba 3.5.0. Corregido a **3.5.16**, último parche
+   publicado (spring.io, 25-jun-2026). Sigue siendo una línea sin parches gratuitos futuros. Vigentes hoy: **4.0.x** (OSS hasta 31-dic-2026)
+   y **4.1.x** (OSS hasta jul-2027). **Decisión pendiente** (migrar a 4.x implica cambios de starters, Jackson 3, Spring Security 7, springdoc y Testcontainers).
+2. **Expo SDK 54 desfasada:** la vigente es la **SDK 58** (15-oct-2026). Una app en SDK 54 probablemente no abrirá en la versión actual de Expo Go
+   *(no verificado: depende de la política de Expo Go)*. Con SDK 55+ los paquetes de Expo comparten número mayor con la SDK (`expo-router ~58.x`),
+   por lo que los pins actuales (`~6.0.0`…) no valen para ella. Se **eliminó `newArchEnabled`** de `app.config.ts` (eliminado en SDK 57+; la Nueva
+   Arquitectura es la única). El `package.json` **no se ha tocado**: las versiones exactas deben salir de `npx expo install` (script con `EXPO_SDK=58`).
+   **Decisión pendiente:** confirmar la actualización a SDK 58.
+3. **Vite 7 / Vitest 3.2 → vigentes Vite 8.x / Vitest 4.1.x.** Los pins actuales siguen siendo válidos; se recomienda subir tras fijar el lockfile. Sin cambios.
+4. `architecture.md` marcaba con "✔" reglas solo implementadas, no ejecutadas. Corregido.
+5. Maven Wrapper: comando oficial confirmado (plugin 3.3.4, `-Dtype=only-script`).
+
+### Cómo completar la verificación
+
+En un equipo con Java 21, Maven, Node 22, Docker y red:
+
+```bash
+infrastructure/scripts/verify-phase1.sh            # todo; escribe documentation/verification-results/phase1-<fecha>.log
+EXPO_SDK=58 infrastructure/scripts/verify-phase1.sh mobile   # si se aprueba la actualización a SDK 58
+```
+
+El script falla (no omite) si no hay Docker, para que los tests de integración no se "salten" en silencio. Alternativa sin instalar nada:
+hacer *push* a GitHub; el CI ejecuta backend (`mvn verify`), web, móvil y `compose-smoke`. Envíame el log o la salida del CI y actualizaré
+esta documentación con los resultados reales y corregiré lo que falle.
+
+---
+
 **Entorno donde se generó el repositorio:** Java 21 (solo JRE + módulo `jdk.compiler`), Node 22, Git, TypeScript/React/tsx/mermaid
 globales. **Sin Maven, sin Docker, sin PostgreSQL y sin acceso a red** (no se pueden descargar dependencias de
 Maven Central ni npm).

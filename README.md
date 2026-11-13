@@ -4,10 +4,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 
 | Componente | Tecnología | Carpeta |
 |---|---|---|
-| API / backend | Java 21 · Spring Boot 3.5 · Maven · arquitectura modular hexagonal | `backend/` |
+| API / backend | Java 21 · Spring Boot 3.5.16 (línea sin soporte OSS; migración a 4.x pendiente de decisión) · Maven · arquitectura modular hexagonal | `backend/` |
 | Base de datos | PostgreSQL 17 · Flyway | `backend/src/main/resources/db/migration` |
 | Panel administrativo | React 19 · TypeScript · Vite · Tailwind 4 | `admin-web/` |
-| App móvil (Android/iOS, nativa) | React Native · Expo SDK 54 · Expo Router · TypeScript | `mobile-app/` |
+| App móvil (Android/iOS, nativa) | React Native · Expo (SDK 54 fijada; la vigente es la 58, actualización pendiente de decisión) · Expo Router · TypeScript | `mobile-app/` |
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
@@ -92,7 +92,13 @@ cd admin-web  && npm test && npm run typecheck && npm run build
 cd mobile-app && npm test && npm run typecheck
 ```
 
-CI (GitHub Actions) ejecuta todo lo anterior en `.github/workflows/ci.yml`.
+CI (GitHub Actions) ejecuta todo lo anterior y un *smoke test* de Docker Compose en `.github/workflows/ci.yml`.
+
+Verificación completa y reproducible (genera un log con resultados reales):
+
+```bash
+infrastructure/scripts/verify-phase1.sh
+```
 
 ## Entornos y secretos
 
@@ -104,8 +110,8 @@ CI (GitHub Actions) ejecuta todo lo anterior en `.github/workflows/ci.yml`.
 ## Primer commit de dependencias
 
 No hay `package-lock.json` (se generan al ejecutar `npm install` por primera vez). **Haz commit de ambos
-lockfiles** para builds reproducibles. Las versiones de Spring Boot (3.5.0), Expo (SDK 54) y librerías se fijaron
-sin acceso a los registros: revisa y sube al último parche estable al instalar.
+lockfiles** para builds reproducibles. Maven Wrapper: `cd backend && mvn -N wrapper:wrapper -Dtype=only-script` y versiona `mvnw`, `mvnw.cmd` y `.mvn/`
+(lo hace también `verify-phase1.sh`). Ver en [la verificación](documentation/phase1-verification.md) el estado real de las versiones.
 
 ## Documentación
 
