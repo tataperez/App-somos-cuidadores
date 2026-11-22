@@ -1,12 +1,20 @@
 # Plan de fases
 
+> **Reemplaza** el plan anterior (Fases 1–8) por el plan maestro de 13 fases. Estado: **propuesto, pendiente de aprobación**.
+> Detalle, criterios de aceptación, riesgos y decisiones: [`diagnostico-y-plan.md`](diagnostico-y-plan.md).
+
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Arquitectura, esqueleto de los tres componentes, PostgreSQL + Flyway, Docker Compose, CI, documentación | **Entregada, NO verificada** (faltan Maven wrapper, lockfiles, Compose, Flyway y tests; ver `phase1-verification.md`) |
-| 2 | Autenticación (login, JWT + refresh), usuarios y roles ADMIN, COORDINATOR, WORKER, auditoría de accesos | Bloqueada: requiere Fase 1 verificada y decisiones (ver conversación) |
-| 3 | Clientes, personas atendidas, trabajadores, ausencias, catálogo de servicios | — |
-| 4 | Servicios, asignación directa, ofertas, aceptación y validación de solapes | — |
-| 5 | Horas reales, kilómetros por mapas y corrección autorizada | — |
-| 6 | Tarifas e importes de cliente y trabajador | — |
-| 7 | Recordatorios 24 h, notificaciones push/correo | — |
-| 8 | Endurecimiento: RGPD, copias de seguridad, observabilidad, despliegue en producción | — |
+| 1 | Auditoría del proyecto existente y arquitectura | **Diagnóstico entregado**; a la espera de decisiones D1–D9 |
+| 2 | Verificación del entorno y PostgreSQL (+ ajustes C1–C3, C6) | Pendiente. Parte ya escrita (script, CI) pero **sin ejecutar** |
+| 3 | Autenticación y roles | — |
+| 4 | Clientes y trabajadores | — |
+| 5 | Servicios y asignaciones | — |
+| 6 | Calendario y prevención de conflictos | — |
+| 7 | Kilómetros, horas y mapas | — |
+| 8 | Tarifas y liquidaciones | — |
+| 9 | Notificaciones | — |
+| 10 | Dashboard e informes | — |
+| 11 | PWA y experiencia móvil | — |
+| 12 | Pruebas integrales | — |
+| 13 | Despliegue en producción | — |
