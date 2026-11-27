@@ -13,7 +13,7 @@ escribe esas tablas directamente**; se comunica por puertos de entrada (casos de
 | `scheduling` | Servicios, ofertas, asignación/aceptación, validación de solapes, ejecución (horas reales) | `service_type`, `service`, `service_offer`, `service_assignment`, `service_execution` | `CreateServiceUseCase`, `PublishOfferUseCase`, `AcceptOfferUseCase`, `AssignWorkerUseCase`, `RecordExecutionUseCase` | clients, workers, mileage (puerto), audit |
 | `mileage` | Distancia y tiempo de viaje por mapas; corrección con km autorizados | `mileage_record` | `RoutingPort` (salida), `AuthorizeKilometersUseCase`, `EstimateTravelQuery` | clients (direcciones), audit |
 | `billing` | Tarifas y cálculo de importes de cliente y de trabajador, por separado | `client_rate`, `worker_rate`, `client_charge`, `worker_payment` | `CalculateServiceAmountsUseCase`, `ListChargesQuery` | scheduling, mileage, audit |
-| `notifications` | Recordatorios 24 h antes, push (Expo), correo, dispositivos | `notification`, `device_token` | `RegisterDeviceUseCase`, `ScheduleReminderUseCase` | scheduling (eventos), identity |
+| `notifications` | Recordatorios 24 h antes, Web Push (PWA), correo, suscripciones push | `notification`, `device_token` | `RegisterDeviceUseCase`, `ScheduleReminderUseCase` | scheduling (eventos), identity |
 | `audit` | Registro append-only de modificaciones y accesos denegados | `audit_log` | `RecordAuditEventUseCase`, `QueryAuditUseCase` | shared |
 
 ## Dirección de dependencias (sin ciclos)

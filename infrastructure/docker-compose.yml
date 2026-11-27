@@ -1,7 +1,8 @@
 # Entorno de DESARROLLO. Uso (desde infrastructure/):
 #   cp .env.example .env   # y edita los valores
 #   docker compose up --build
-# La app móvil NO se ejecuta en Docker: se lanza con Expo en tu equipo (ver README).
+# La interfaz para móvil y escritorio es el panel web (React + PWA). La antigua app Expo está
+# archivada en archive/mobile-app-expo y no forma parte del entorno.
 name: somos-cuidadores-pv
 
 services:

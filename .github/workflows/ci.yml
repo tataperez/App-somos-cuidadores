@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21', cache: maven }
       # 'verify' ejecuta tests unitarios y de integración (Testcontainers; Docker disponible en ubuntu-latest)
-      - run: mvn -B verify
+      - run: ./mvnw -B verify
 
   admin-web:
     runs-on: ubuntu-latest
@@ -21,22 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - run: npm install
+        with: { node-version: '22', cache: npm, cache-dependency-path: admin-web/package-lock.json }
+      - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-
-  mobile-app:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: mobile-app } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - run: npm install
-      - run: npm run typecheck
-      - run: npm test
 
   # Verifica de extremo a extremo: Compose levanta PostgreSQL + backend + panel, Flyway migra,
   # el endpoint de conectividad responde y las rutas protegidas devuelven 401.

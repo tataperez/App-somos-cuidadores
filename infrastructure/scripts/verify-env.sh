@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Verificación reproducible de la Fase 1. NO inventa resultados: ejecuta cada paso y registra PASS/FAIL/SKIP
-# con la salida real en documentation/verification-results/phase1-<fecha>.log
+# Verificación reproducible del entorno (backend, panel web, PostgreSQL). NO inventa resultados: ejecuta cada
+# paso y registra PASS/FAIL/SKIP con la salida real en documentation/verification-results/verify-<fecha>.log
 #
-# Uso:  infrastructure/scripts/verify-phase1.sh [all|prereqs|backend|web|mobile|compose]
+# Uso:  infrastructure/scripts/verify-env.sh [all|prereqs|backend|web|compose]
 # Variables opcionales:
-#   MAVEN_VERSION=3.9.x   versión de Maven que fijará el wrapper (por defecto, la del Maven instalado)
-#   EXPO_SDK=58           actualiza Expo a esa SDK antes de probar la app móvil (npx expo install expo@^58)
-#   KEEP_UP=1             no destruye el entorno de Docker Compose al terminar
+#   KEEP_UP=1   no detiene los servicios de Compose que haya levantado este script
+#
+# Seguridad de datos: si los servicios YA estaban en marcha al empezar, el script los usa y NUNCA los
+# detiene. Nunca ejecuta 'down -v' (no borra el volumen de PostgreSQL) y las pruebas de escritura en la
+# base de datos se hacen dentro de transacciones con ROLLBACK.
 set -u
 MODE="${1:-all}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="$ROOT/documentation/verification-results"
 mkdir -p "$OUT"
-LOG="$OUT/phase1-$(date +%Y%m%d-%H%M%S).log"
+LOG="$OUT/verify-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee -a "$LOG") 2>&1
 
 RESULTS=()
 have()   { command -v "$1" >/dev/null 2>&1; }
 record() { RESULTS+=("$1|$2"); }
-skip()   { echo "SKIP: $2"; record SKIP "$1 — $2"; }
 step() {
   local name="$1"; shift
   echo; echo "=================== $name ==================="
@@ -29,7 +30,7 @@ step() {
 do_prereqs() {
   local ok=0
   echo "Fecha: $(date -Is)   SO: $(uname -sr)"
-  for t in java mvn node npm docker git curl; do
+  for t in java node npm docker git curl; do
     if have "$t"; then
       case $t in
         java)   printf '%-7s' $t; java -version 2>&1 | head -1 ;;
@@ -39,20 +40,14 @@ do_prereqs() {
     else echo "$t     NO INSTALADO"; ok=1; fi
   done
   have docker && { docker compose version 2>&1 | head -1 || ok=1; docker info >/dev/null 2>&1 || { echo "docker: el daemon no responde"; ok=1; }; }
-  have java && ! java -version 2>&1 | grep -q 'version "21' && { echo "Se requiere Java 21"; ok=1; }
+  # El proyecto compila con --release 21: sirve cualquier JDK >= 21
+  have java && { v=$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1); [ "${v:-0}" -ge 21 ] || { echo "Se requiere JDK >= 21"; ok=1; }; }
   curl -fsS -m 8 -o /dev/null -I https://repo.maven.apache.org/maven2/ && echo "red: Maven Central OK" || { echo "red: Maven Central NO accesible"; ok=1; }
   curl -fsS -m 8 -o /dev/null -I https://registry.npmjs.org/ && echo "red: npm registry OK" || { echo "red: npm registry NO accesible"; ok=1; }
   return $ok
 }
 
 # ---------------------------------------------------------------- backend
-do_wrapper() {
-  cd "$ROOT/backend" || return 1
-  if [ -f mvnw ]; then echo "mvnw ya existe"; else
-    mvn -B -N org.apache.maven.plugins:maven-wrapper-plugin:3.3.4:wrapper -Dtype=only-script ${MAVEN_VERSION:+-Dmaven=$MAVEN_VERSION} || return 1
-  fi
-  chmod +x mvnw && ./mvnw -v
-}
 do_backend() {
   cd "$ROOT/backend" || return 1
   docker info >/dev/null 2>&1 || { echo "Sin Docker: los tests de integración (*IT) se OMITIRÍAN en silencio; se considera FAIL"; return 1; }
@@ -66,30 +61,20 @@ do_backend() {
 # ---------------------------------------------------------------- panel web
 do_web() {
   cd "$ROOT/admin-web" || return 1
-  npm install --no-audit --no-fund || return 1
+  npm ci --no-audit --no-fund || return 1
   echo "--- typecheck ---"; npm run typecheck || return 1
   echo "--- tests ---";     npm test || return 1
   echo "--- build ---";     npm run build
 }
 
-# ---------------------------------------------------------------- móvil
-do_mobile() {
-  cd "$ROOT/mobile-app" || return 1
-  npm install --no-audit --no-fund || return 1
-  [ -n "${EXPO_SDK:-}" ] && { npx expo install "expo@^${EXPO_SDK}.0.0" || return 1; }
-  npx expo install --fix || return 1
-  echo "--- versiones resultantes ---"; npx expo --version; node -e "const p=require('./package.json');console.log(p.dependencies.expo,p.dependencies['expo-router'],p.dependencies['react-native'])"
-  echo "--- typecheck ---"; npm run typecheck || return 1
-  echo "--- tests ---";     CI=1 npm test || return 1
-  echo "--- bundle Android (Metro, sin dispositivo) ---"; CI=1 npx expo export --platform android
-}
-
 # ---------------------------------------------------------------- compose + endpoint + Flyway
 COMPOSE_UP=0
 compose() { (cd "$ROOT/infrastructure" && docker compose "$@"); }
-cleanup() { [ "$COMPOSE_UP" = 1 ] && [ "${KEEP_UP:-0}" != 1 ] && { echo "--- limpiando Compose ---"; compose down -v >/dev/null 2>&1; }; }
+# Solo detiene lo que este script levantó, y sin -v (conserva el volumen de datos).
+cleanup() { [ "$COMPOSE_UP" = 1 ] && [ "${KEEP_UP:-0}" != 1 ] && { echo "--- deteniendo los servicios que levantó este script ---"; compose stop >/dev/null 2>&1; }; }
 trap cleanup EXIT
 rand() { head -c 36 /dev/urandom | base64 | tr -d '/+=\n' | head -c 32; }
+psql_app() { compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"; }
 
 do_compose() {
   cd "$ROOT/infrastructure" || return 1
@@ -99,10 +84,14 @@ do_compose() {
       echo "POSTGRES_PORT=5432"; echo "JWT_SECRET=$(rand)$(rand)"; } > .env
   fi
   compose config -q || return 1
-  COMPOSE_UP=1
+  if [ -n "$(compose ps -q --status running)" ]; then
+    echo "Los servicios ya estaban en marcha: se usan tal cual y NO se detendrán al terminar"
+  else
+    COMPOSE_UP=1
+  fi
   compose up -d --build --wait --wait-timeout 600 || { compose ps; compose logs --tail=80; return 1; }
   compose ps
-  local rc=0 body code
+  local rc=0 body code n expected audit
   echo "--- GET /api/v1/system/ping (backend :8080) ---"
   body=$(curl -fsS -m 10 http://localhost:8080/api/v1/system/ping) && echo "$body" || { rc=1; echo "ping falló"; }
   echo "$body" | grep -q '"timezone":"Europe/Madrid"' && echo "OK timezone Europe/Madrid" || { echo "FALLO: timezone"; rc=1; }
@@ -115,31 +104,28 @@ do_compose() {
   echo "--- Flyway contra PostgreSQL real ---"
   # shellcheck disable=SC1091
   . ./.env
-  compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-    "select installed_rank, version, description, success from flyway_schema_history order by installed_rank;" || rc=1
-  n=$(compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from flyway_schema_history where success") || rc=1
-  [ "${n//[[:space:]]/}" = 2 ] && echo "OK: 2 migraciones aplicadas" || { echo "FALLO: se esperaban 2 migraciones, hay '$n'"; rc=1; }
-  echo "--- audit_log es append-only ---"
-  compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=0 -c \
-    "insert into audit_log(action,entity_type) values ('CREATE','verify'); update audit_log set action=action;" 2>&1 | tee /tmp/audit.out
-  grep -q "append-only" /tmp/audit.out && echo "OK: UPDATE bloqueado por trigger" || { echo "FALLO: el UPDATE no fue bloqueado"; rc=1; }
+  psql_app -c "select installed_rank, version, description, success from flyway_schema_history order by installed_rank;" || rc=1
+  n=$(psql_app -tAc "select count(*) from flyway_schema_history where success") || rc=1
+  expected=$(ls "$ROOT"/backend/src/main/resources/db/migration/V*__*.sql | wc -l | tr -d ' ')
+  [ "${n//[[:space:]]/}" = "$expected" ] && echo "OK: $expected migraciones aplicadas" || { echo "FALLO: se esperaban $expected migraciones, hay '$n'"; rc=1; }
+  echo "--- audit_log es append-only (en transacción con ROLLBACK) ---"
+  audit=$(printf "begin;\ninsert into audit_log(action,entity_type) values ('CREATE','verify');\nupdate audit_log set action=action;\nrollback;\n" | psql_app 2>&1)
+  echo "$audit"
+  echo "$audit" | grep -q "append-only" && echo "OK: UPDATE bloqueado por trigger" || { echo "FALLO: el UPDATE no fue bloqueado"; rc=1; }
   return $rc
 }
 
 # ---------------------------------------------------------------- ejecución
 case "$MODE" in
   prereqs) step "Prerrequisitos" do_prereqs ;;
-  backend) step "Backend: Maven Wrapper" do_wrapper; step "Backend: mvn verify (unitarias + integración)" do_backend ;;
-  web)     step "Panel web: install, typecheck, test, build" do_web ;;
-  mobile)  step "App móvil: install, typecheck, test, bundle" do_mobile ;;
-  compose) step "Compose: arranque, endpoint, Flyway" do_compose ;;
+  backend) step "Backend: mvnw verify (unitarias + integración)" do_backend ;;
+  web)     step "Panel web: ci, typecheck, test, build" do_web ;;
+  compose) step "Compose: arranque, endpoints, Flyway, audit_log" do_compose ;;
   all)
     step "Prerrequisitos" do_prereqs
-    step "Backend: Maven Wrapper" do_wrapper
-    step "Backend: mvn verify (unitarias + integración)" do_backend
-    step "Panel web: install, typecheck, test, build" do_web
-    step "App móvil: install, typecheck, test, bundle" do_mobile
-    step "Compose: arranque, endpoint, Flyway" do_compose ;;
+    step "Backend: mvnw verify (unitarias + integración)" do_backend
+    step "Panel web: ci, typecheck, test, build" do_web
+    step "Compose: arranque, endpoints, Flyway, audit_log" do_compose ;;
   *) echo "Modo desconocido: $MODE"; exit 2 ;;
 esac
 

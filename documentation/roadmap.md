@@ -5,8 +5,8 @@
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Auditoría del proyecto existente y arquitectura | **Diagnóstico entregado**; a la espera de decisiones D1–D9 |
-| 2 | Verificación del entorno y PostgreSQL (+ ajustes C1–C3, C6) | Pendiente. Parte ya escrita (script, CI) pero **sin ejecutar** |
+| 1 | Auditoría del proyecto existente y arquitectura | Diagnóstico entregado. **D2 decidida** (22-nov-2026): PWA única, Expo archivado en `archive/`. Resto de decisiones pendientes |
+| 2 | Verificación del entorno y PostgreSQL (+ ajustes C1–C3, C6) | **Verificación ejecutada y en verde** ([resultados](phase2-verification.md)). C1 y C6 hechos (Spring Boot 4.1.2, verificado). C2 y C3 se aplican al empezar la Fase 3 |
 | 3 | Autenticación y roles | — |
 | 4 | Clientes y trabajadores | — |
 | 5 | Servicios y asignaciones | — |

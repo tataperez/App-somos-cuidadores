@@ -4,23 +4,22 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 
 | Componente | Tecnología | Carpeta |
 |---|---|---|
-| API / backend | Java 21 · Spring Boot 3.5.16 (línea sin soporte OSS; migración a 4.x pendiente de decisión) · Maven · arquitectura modular hexagonal | `backend/` |
+| API / backend | Java 21 · Spring Boot 4.1.2 · Maven (wrapper) · arquitectura modular hexagonal | `backend/` |
 | Base de datos | PostgreSQL 17 · Flyway | `backend/src/main/resources/db/migration` |
-| Panel administrativo | React 19 · TypeScript · Vite · Tailwind 4 | `admin-web/` |
-| App móvil (Android/iOS, nativa) | React Native · Expo (SDK 54 fijada; la vigente es la 58, actualización pendiente de decisión) · Expo Router · TypeScript | `mobile-app/` |
+| Aplicación web (administración y trabajadores; móvil y escritorio, PWA) | React 19 · TypeScript · Vite · Tailwind 4 | `admin-web/` |
+| App móvil Expo — **archivada**, no forma parte del producto | React Native · Expo SDK 54 | [`archive/mobile-app-expo/`](archive/mobile-app-expo/README.md) |
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 1 (cimientos).** Solo existe un endpoint funcional de conectividad (`GET /api/v1/system/ping`)
-> y las migraciones `V1`/`V2`. No hay todavía autenticación ni módulos de negocio. Ver
-> [`documentation/phase1-verification.md`](documentation/phase1-verification.md) para saber qué se ha verificado y qué no.
+> **Estado: Fase 2 (verificación del entorno).** Backend, panel web y PostgreSQL verificados en ejecución real
+> ([`documentation/phase2-verification.md`](documentation/phase2-verification.md)). Solo existe el endpoint de conectividad
+> (`GET /api/v1/system/ping`) y las migraciones `V1`/`V2`. Aún no hay autenticación ni módulos de negocio.
 
 ## Requisitos
 
-- **Java 21** y **Maven 3.9+** (o solo Docker, si usas Compose)
+- **JDK 21 o superior** (el código se compila para Java 21). Maven no hace falta: se usa el wrapper `./mvnw`
 - **Node.js 22** (≥ 20.19) y npm
 - **Docker** con Compose v2
-- Para la app móvil: la app **Expo Go** en tu móvil, o Android Studio (emulador) / Xcode (simulador, solo macOS)
 
 ## Opción A · Todo con Docker (backend + BD + panel web)
 
@@ -35,6 +34,8 @@ docker compose up --build
 - OpenAPI: <http://localhost:8080/swagger-ui.html>
 - Panel web: <http://localhost:5173> (muestra el estado real de conexión con la API)
 - Parar: `docker compose down` (conserva datos) · `docker compose down -v` (borra el volumen de BD de desarrollo)
+- Si el puerto 5432 está ocupado en tu equipo (otro PostgreSQL), pon `POSTGRES_PORT=5433` en `.env`.
+  Solo afecta a las conexiones desde tu equipo; el backend usa la red interna de Docker.
 
 ## Opción B · Cada componente por separado
 
@@ -50,7 +51,7 @@ CREATE DATABASE somos_cuidadores_pv OWNER pv_app;
 ```bash
 cd backend
 cp .env.example .env         # edita DB_USER / DB_PASSWORD
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 Flyway aplica las migraciones al arrancar. Comprobar: `curl http://localhost:8080/api/v1/system/ping`
@@ -59,37 +60,19 @@ Flyway aplica las migraciones al arrancar. Comprobar: `curl http://localhost:808
 
 ```bash
 cd admin-web
-npm install
+npm ci
 npm run dev                  # http://localhost:5173 ; /api se reenvía a localhost:8080
 ```
 
-### 4. App móvil
-
-```bash
-cd mobile-app
-npm install
-npx expo install --fix       # alinea versiones de librerías con el SDK de Expo
-cp .env.example .env         # ajusta EXPO_PUBLIC_API_BASE_URL (ver tabla)
-npx expo start               # pulsa a (Android), i (iOS) o escanea el QR con Expo Go
-```
-
-| Dónde corre la app | `EXPO_PUBLIC_API_BASE_URL` |
-|---|---|
-| Emulador Android | `http://10.0.2.2:8080` |
-| Simulador iOS | `http://localhost:8080` |
-| Móvil físico (misma Wi-Fi) | `http://<IP-de-tu-equipo>:8080` |
-
-En desarrollo el backend (Compose) escucha solo en `127.0.0.1`; para un móvil físico ejecútalo en el equipo
-con `mvn spring-boot:run` o cambia el mapeo de puertos. Las llamadas HTTP en claro solo son para desarrollo;
-producción exige HTTPS.
+Desde un móvil, la aplicación se usa en el navegador (y se podrá instalar como PWA). Las llamadas HTTP en claro
+solo son para desarrollo; producción exige HTTPS.
 
 ## Pruebas
 
 ```bash
-cd backend    && mvn test        # unitarias + arquitectura (ArchUnit)
-cd backend    && mvn verify      # + integración con PostgreSQL real vía Testcontainers (requiere Docker)
-cd admin-web  && npm test && npm run typecheck && npm run build
-cd mobile-app && npm test && npm run typecheck
+cd backend   && ./mvnw test     # unitarias + arquitectura (ArchUnit)
+cd backend   && ./mvnw verify   # + integración con PostgreSQL real vía Testcontainers (requiere Docker)
+cd admin-web && npm test && npm run typecheck && npm run build
 ```
 
 CI (GitHub Actions) ejecuta todo lo anterior y un *smoke test* de Docker Compose en `.github/workflows/ci.yml`.
@@ -97,21 +80,17 @@ CI (GitHub Actions) ejecuta todo lo anterior y un *smoke test* de Docker Compose
 Verificación completa y reproducible (genera un log con resultados reales):
 
 ```bash
-infrastructure/scripts/verify-phase1.sh
+infrastructure/scripts/verify-env.sh        # o: prereqs | backend | web | compose
 ```
+
+Si los servicios de Compose ya están en marcha, el script los usa y **no los detiene ni borra datos**.
 
 ## Entornos y secretos
 
 - Perfiles Spring: `dev`, `test`, `prod`. `prod` **no tiene valores por defecto**: exige `DB_URL`, `DB_USER`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`.
 - **Nunca** se versionan `.env` ni secretos; solo `*.env.example` con marcadores `CHANGE_ME_LOCAL_ONLY`.
 - Producción usa **PostgreSQL remoto** con TLS (`...?sslmode=require`). El contenedor de Compose es solo para desarrollo.
-- Los clientes (web y móvil) no guardan datos de negocio en el dispositivo.
-
-## Primer commit de dependencias
-
-No hay `package-lock.json` (se generan al ejecutar `npm install` por primera vez). **Haz commit de ambos
-lockfiles** para builds reproducibles. Maven Wrapper: `cd backend && mvn -N wrapper:wrapper -Dtype=only-script` y versiona `mvnw`, `mvnw.cmd` y `.mvn/`
-(lo hace también `verify-phase1.sh`). Ver en [la verificación](documentation/phase1-verification.md) el estado real de las versiones.
+- La aplicación web no guarda datos de negocio en el dispositivo.
 
 ## Documentación
 
@@ -120,4 +99,5 @@ lockfiles** para builds reproducibles. Maven Wrapper: `cd backend && mvn -N wrap
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
-- [Verificación de la Fase 1](documentation/phase1-verification.md)
+- [Verificación de la Fase 2 (entorno)](documentation/phase2-verification.md)
+- [Verificación de la Fase 1 (histórica)](documentation/phase1-verification.md)

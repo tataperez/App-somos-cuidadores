@@ -23,7 +23,7 @@ backend/target/
 *.log
 hs_err_pid*
 
-# --- Node (admin-web y mobile-app) ---
+# --- Node (admin-web; también el archivo archive/mobile-app-expo) ---
 node_modules/
 dist/
 build/
@@ -32,12 +32,12 @@ coverage/
 npm-debug.log*
 .vite/
 
-# --- Expo / React Native ---
-mobile-app/.expo/
-mobile-app/expo-env.d.ts
-mobile-app/ios/
-mobile-app/android/
-mobile-app/web-build/
+# --- Expo / React Native (archivado en archive/mobile-app-expo) ---
+archive/mobile-app-expo/.expo/
+archive/mobile-app-expo/expo-env.d.ts
+archive/mobile-app-expo/ios/
+archive/mobile-app-expo/android/
+archive/mobile-app-expo/web-build/
 *.orig.*
 
 # --- Datos locales de contenedores ---

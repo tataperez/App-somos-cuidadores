@@ -2,8 +2,9 @@
 
 ## 1. Visión general
 
-Monolito **modular** con arquitectura **hexagonal** (puertos y adaptadores) en el backend, y dos clientes
-(panel web y app móvil nativa) que consumen únicamente la API REST. No hay lógica de negocio en los clientes
+Monolito **modular** con arquitectura **hexagonal** (puertos y adaptadores) en el backend, y **un único
+cliente web** React + TypeScript instalable como **PWA** (administración y trabajadores, en móvil y escritorio)
+que consume únicamente la API REST. La antigua app nativa Expo está archivada en `archive/mobile-app-expo/`. No hay lógica de negocio en los clientes
 ni datos de negocio persistidos en el dispositivo.
 
 **Por qué monolito modular y no microservicios:** el dominio es transaccional y fuertemente acoplado en
@@ -16,11 +17,10 @@ transaccional y bajo coste operativo, y deja abierta la extracción futura de un
 ```mermaid
 flowchart LR
     subgraph Clientes
-        ADM["Panel administrativo<br/>React + TS + Vite + Tailwind"]
-        MOB["App móvil nativa<br/>React Native + Expo Router<br/>(Android / iOS)"]
+        ADM["Aplicación web PWA<br/>React + TS + Vite + Tailwind<br/>(navegador móvil y escritorio)"]
     end
 
-    subgraph Backend["Backend — Spring Boot 3 / Java 21 (monolito modular hexagonal)"]
+    subgraph Backend["Backend — Spring Boot 4.1 / Java 21 (monolito modular hexagonal)"]
         direction TB
         SEC["Spring Security + JWT<br/>(filtro, roles, permisos)"]
         API["Adaptadores de entrada REST /api/v1<br/>+ OpenAPI"]
@@ -40,11 +40,10 @@ flowchart LR
 
     DB[("PostgreSQL remoto<br/>Flyway · timestamptz UTC")]
     MAPS["Proveedor de mapas / rutas<br/>(por decidir, tras un puerto RoutingPort)"]
-    PUSH["Expo Push → FCM / APNs"]
+    PUSH["Web Push (VAPID)"]
     MAIL["SMTP / proveedor de correo"]
 
     ADM -- "HTTPS · JWT" --> SEC
-    MOB -- "HTTPS · JWT" --> SEC
     OUT --> DB
     OUT --> MAPS
     OUT --> PUSH

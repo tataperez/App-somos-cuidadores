@@ -3,8 +3,8 @@ spring:
     name: somos-cuidadores-pv
   autoconfigure:
     exclude:
-      # Sin usuario en memoria con contraseña generada: la autenticación real llega en la Fase 2
-      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+      # Sin usuario en memoria con contraseña generada (paquete de Spring Boot 4)
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   jpa:
     open-in-view: false
     hibernate:
@@ -46,6 +46,10 @@ app:
   cors:
     allowed-origins: ""
 
+# OpenAPI desactivado por defecto; se activa en los perfiles dev y test
 springdoc:
+  api-docs:
+    enabled: false
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html
