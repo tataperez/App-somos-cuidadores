@@ -5,13 +5,26 @@ export interface SystemInfo {
   serverTime: string
 }
 
+export interface FieldError {
+  field: string
+  message: string
+}
+
+/**
+ * Error de la API. `code` es el identificador estable del Problem Details del backend
+ * (`urn:pv:problem:<code>`) y `message` el texto pensado para mostrarse al usuario.
+ */
 export class ApiError extends Error {
   readonly status: number | null
+  readonly code: string | null
+  readonly fieldErrors: FieldError[]
 
-  constructor(message: string, status: number | null = null) {
+  constructor(message: string, status: number | null = null, code: string | null = null, fieldErrors: FieldError[] = []) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
+    this.fieldErrors = fieldErrors
   }
 }
 

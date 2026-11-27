@@ -52,29 +52,36 @@ flowchart LR
 
 ## 3. Estructura hexagonal por módulo
 
+Nomenclatura del plan maestro (decisión D3, aplicada en la Fase 3):
+
 ```
 com.somoscuidadores.pv.<modulo>
-├── domain                 # entidades, value objects, reglas. SIN Spring/JPA/Jackson
+├── domain
+│   ├── model              # entidades, value objects, reglas. SIN Spring/JPA/Jackson
+│   └── exception          # errores de negocio (extienden shared.domain.exception)
 ├── application
-│   ├── port.in            # casos de uso (interfaces) — lo único que otros módulos pueden usar
-│   ├── port.out           # dependencias que el módulo necesita (repositorios, mapas, reloj...)
-│   └── *Service           # implementación de casos de uso, transacciones
-└── adapter
-    ├── in.web             # controladores REST + DTOs
-    └── out.persistence    # entidades JPA, repositorios Spring Data, mappers
+│   ├── port.input         # casos de uso (interfaces) + comandos/vistas: la API pública del módulo
+│   ├── port.output        # lo que el módulo necesita del exterior (repositorios, hash, tokens...)
+│   └── usecase            # implementación de los casos de uso, transacciones
+└── infrastructure
+    ├── rest               # controladores REST + DTOs
+    ├── persistence        # entidades JPA, repositorios Spring Data, adaptadores
+    ├── security           # (identity) JWT, BCrypt, SecurityConfig
+    └── config             # arranque, propiedades
 ```
+
+`shared` contiene lo común: `domain.exception` (NotFound, Conflict, BusinessRule, InvalidInput,
+AuthenticationFailed) e `infrastructure.rest.GlobalExceptionHandler`, que los traduce a Problem Details
+(`type = urn:pv:problem:<código>`).
 
 Reglas verificadas automáticamente (`ArchitectureTest`):
 
-1. `domain` no depende de Spring, Jakarta (JPA/validation), Jackson ni Hibernate.
-2. `domain` no depende de `application` ni `adapter`.
-3. `application` no depende de `adapter`.
+1. `domain` no depende de Spring, Jakarta, Jackson ni Hibernate.
+2. `domain` no depende de `application` ni `infrastructure`.
+3. `application` no depende de `infrastructure`.
 4. No hay ciclos entre módulos.
-
-Regla adicional que se activará cuando existan varios módulos implementados (Fase 3): un módulo solo puede
-acceder a otro a través de su `application.port.in`.
-
-El módulo `system` (ping técnico) es el ejemplo de referencia de esta estructura ya implementado.
+5. **Un módulo solo usa otro a través de su `application.port.input` o su `domain`** (p. ej. `identity` registra
+   auditoría con `audit.application.port.input.RecordAuditEventUseCase`).
 
 ## 4. Mapa de reglas de negocio → dónde se garantizan
 
@@ -88,13 +95,18 @@ El módulo `system` (ping técnico) es el ejemplo de referencia de esta estructu
 | 6 | Recordatorio 24 h antes de servicios confirmados | Tabla `notification` con `scheduled_for = inicio − 24 h` y `UNIQUE(assignment_id, kind)` (idempotente); job periódico | 7 |
 | 7 | Datos en PostgreSQL remoto, nunca solo locales | Backend sin estado; clientes sin persistencia de negocio; perfil `prod` exige `DB_URL` remoto | 1 (implementado, sin ejecutar) |
 | 8 | Zona horaria Europe/Madrid | `BusinessTime.ZONE` + `Clock` único; `timestamptz` en UTC; Hibernate `jdbc.time_zone=UTC` | 1 (lógica del reloj verificada; resto sin ejecutar) |
-| 9 | Protección mediante permisos y control de acceso | Spring Security (denegar por defecto ya activo), roles + permisos, filtrado por propiedad (un trabajador solo ve lo suyo) | 1 (denegar por defecto, sin ejecutar) / 2 |
+| 9 | Protección mediante permisos y control de acceso | Spring Security (denegar por defecto), JWT, roles con matriz de permisos y `@PreAuthorize`; filtrado por propiedad (un trabajador solo ve lo suyo) en las fases de datos | 3 (verificado) |
 | 10 | Auditoría de modificaciones | Tabla `audit_log` append-only (con triggers que bloquean UPDATE/DELETE/TRUNCATE) | 1 (migración escrita, sin ejecutar) / 2+ |
 
 ## 5. Seguridad y protección de datos
 
 - **Denegar por defecto:** solo `GET /api/v1/system/ping`, `/actuator/health` y la documentación OpenAPI son públicos.
-- **API sin estado**, JWT de vida corta + refresh token rotatorio (Fase 2). Contraseñas con Argon2id/BCrypt.
+- **API sin estado** (Fase 3, verificado): access token JWT HS256 de 15 min, solo en memoria del navegador;
+  refresh token opaco de 14 días en cookie `HttpOnly; SameSite=Strict; Path=/api/v1/auth` (Secure fuera de
+  desarrollo), rotatorio, guardado como hash SHA-256 y con detección de reutilización (revoca la familia; ventana de
+  30 s para renovaciones simultáneas entre pestañas). Contraseñas con BCrypt (coste 12), política de 12–64
+  caracteres; bloqueo de 15 min tras 5 intentos fallidos; mismo error para correo inexistente y contraseña errónea.
+  Cambiar contraseña, rol o estado cierra todas las sesiones del usuario. Primer administrador desde variables de entorno.
 - **RGPD:** los datos de personas mayores y su cuidado pueden incluir **datos de salud (categoría especial, art. 9)**.
   Implica: minimización, base jurídica explícita, registro de accesos, cifrado en tránsito (TLS) y en reposo
   (disco gestionado; cifrado a nivel de columna para notas clínicas), política de retención y evaluación de
@@ -117,7 +129,7 @@ El módulo `system` (ping técnico) es el ejemplo de referencia de esta estructu
 1. **Proveedor de mapas/rutas** (Google Routes, Mapbox, OpenRouteService…): coste, licencia de caché y
    privacidad de direcciones de personas mayores. Se aísla tras `RoutingPort`, por lo que se puede decidir en la Fase 5.
 2. **Proveedor de correo** para recordatorios y alta de usuarios.
-3. **Roles (decididos): `ADMIN`, `COORDINATOR`, `WORKER`.** Pendiente definir los permisos exactos de `COORDINATOR` frente a `ADMIN` (Fase 2). Sin acceso de clientes/familiares por ahora.
+3. **Roles (decididos, Fase 3): `ADMINISTRADOR`, `COORDINADOR`, `TRABAJADOR`.** Permisos del COORDINADOR aplicados con la propuesta recomendada (todo lo operativo; sin usuarios, tarifas, liquidaciones ni auditoría); revisable en `Role.java`. Sin acceso de clientes/familiares por ahora.
 4. **Modelo de tarifas:** tarifa/hora por tipo de servicio + €/km. ¿Hay suplementos (festivos, nocturnidad, fin de semana)? ¿Redondeo de horas?
 5. **Facturación legal** (IVA, factura electrónica, VeriFactu): fuera del alcance de la Fase 1; el modelo calcula importes, no emite facturas legales.
 6. **Identificadores de app** (`es.somoscuidadores.pv`) son provisionales.

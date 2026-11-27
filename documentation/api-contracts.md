@@ -25,19 +25,24 @@ alcance de endpoints por fase; los esquemas definitivos de cada recurso se publi
 
 Cualquier otra ruta responde `401` sin credenciales.
 
-## Fases siguientes — alcance previsto
+## Fase 3 — implementado (autenticación y usuarios)
 
-**Fase 2 · identity** — `ADMIN` salvo indicación
+| Método | Ruta | Acceso | Notas |
+|---|---|---|---|
+| POST | `/api/v1/auth/login` | Público | `{email, password}` → `200 {accessToken, tokenType, expiresAt, user}` + cookie `pv_refresh`. `401 credenciales-invalidas` (mismo mensaje si el correo no existe, la contraseña falla o la cuenta está bloqueada/desactivada) |
+| POST | `/api/v1/auth/refresh` | Cookie | Rota el refresh token. `401 sesion-invalida` y borra la cookie si no es válido |
+| POST | `/api/v1/auth/logout` | Cookie | `204`; revoca el refresh token y borra la cookie. Idempotente |
+| GET | `/api/v1/auth/me` | Autenticado | Usuario con `role`, `permissions`, `locked`, `lastLoginAt` |
+| POST | `/api/v1/auth/password` | Autenticado | `{currentPassword, newPassword}` → `204`; cierra todas las sesiones. `422 contrasena-actual-incorrecta`, `400 contrasena-debil` |
+| GET | `/api/v1/users` | `USUARIOS_GESTIONAR` | Lista ordenada por nombre |
+| POST | `/api/v1/users` | `USUARIOS_GESTIONAR` | `{email, fullName, role, password}` → `201` + `Location`. `409 email-duplicado`, `400 contrasena-debil` |
+| PATCH | `/api/v1/users/{id}` | `USUARIOS_GESTIONAR` | `{fullName?, role?, status?, newPassword?}`. `422 auto-modificacion` (propio rol/estado), `422 ultimo-administrador` |
 
-| Método | Ruta | Notas |
-|---|---|---|
-| POST | `/auth/login` | Público. `{email, password}` → `{accessToken, refreshToken, expiresIn}`; límite de intentos |
-| POST | `/auth/refresh` | Público. Rotación de refresh token |
-| POST | `/auth/logout` | Autenticado. Revoca el refresh token |
-| GET | `/auth/me` | Autenticado. Usuario, roles y permisos |
-| GET/POST | `/users` | Listar / crear usuario |
-| GET/PATCH | `/users/{id}` | Detalle / editar (rol, estado) |
-| POST | `/users/{id}/password-reset` | Iniciar restablecimiento |
+Roles: `ADMINISTRADOR` (todos los permisos), `COORDINADOR` (`CLIENTES_GESTIONAR`, `TRABAJADORES_GESTIONAR`,
+`SERVICIOS_GESTIONAR`, `CALENDARIO_VER_TODO`), `TRABAJADOR` (`AGENDA_PROPIA`). Sin permiso: `403 sin-permiso`.
+Los errores llevan `type = urn:pv:problem:<código>`; los de validación, `errors[{field, message}]`.
+
+## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**
 

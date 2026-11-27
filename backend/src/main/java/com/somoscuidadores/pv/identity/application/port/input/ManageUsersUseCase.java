@@ -1,0 +1,14 @@
+package com.somoscuidadores.pv.identity.application.port.input;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Gestión de usuarios (permiso USUARIOS_GESTIONAR). */
+public interface ManageUsersUseCase {
+
+    List<UserView> list();
+
+    UserView create(CreateUserCommand command, Actor actor);
+
+    UserView update(UUID userId, UpdateUserCommand command, Actor actor);
+}

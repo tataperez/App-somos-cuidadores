@@ -47,12 +47,15 @@ erDiagram
         uuid id PK
         varchar email UK
         varchar password_hash
-        varchar status "ACTIVE|LOCKED|DISABLED"
+        varchar role "ADMINISTRADOR|COORDINADOR|TRABAJADOR"
+        varchar status "ACTIVO|DESACTIVADO"
+        int failed_login_attempts
+        timestamptz locked_until
         timestamptz last_login_at
     }
     ROLE {
         uuid id PK
-        varchar code UK "ADMIN|COORDINATOR|WORKER"
+        varchar code UK "(no implementada: rol único en app_user)"
     }
     PERMISSION {
         uuid id PK
@@ -222,6 +225,11 @@ erDiagram
 ```
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
+
+`APP_USER` y `REFRESH_TOKEN` están implementadas (migración V3). **Simplificación respecto al diseño inicial:** cada usuario
+tiene un único rol (`app_user.role`) y los permisos se derivan del rol en código (`Role`), por lo que `ROLE`, `USER_ROLE`,
+`PERMISSION` y `ROLE_PERMISSION` no se crean. Si en el futuro se necesitan roles configurables, se añadirán.
+`REFRESH_TOKEN` incluye además `family_id` y `revoke_reason` (detección de reutilización).
 
 ## Restricciones clave (se crearán en las fases indicadas)
 

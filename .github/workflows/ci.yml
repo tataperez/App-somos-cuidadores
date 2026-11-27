@@ -55,7 +55,7 @@ jobs:
           set -a; . ./.env; set +a
           docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
             -c "select version, description, success from flyway_schema_history order by installed_rank"
-          test "$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'select count(*) from flyway_schema_history where success' | tr -d '[:space:]')" = 2
+          test "$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'select count(*) from flyway_schema_history where success' | tr -d '[:space:]')" = "$(ls ../backend/src/main/resources/db/migration/V*__*.sql | wc -l | tr -d ' ')"
       - name: Logs si algo falla
         if: failure()
         run: docker compose ps; docker compose logs --tail=200

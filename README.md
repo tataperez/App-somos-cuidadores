@@ -11,9 +11,9 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 2 (verificación del entorno).** Backend, panel web y PostgreSQL verificados en ejecución real
-> ([`documentation/phase2-verification.md`](documentation/phase2-verification.md)). Solo existe el endpoint de conectividad
-> (`GET /api/v1/system/ping`) y las migraciones `V1`/`V2`. Aún no hay autenticación ni módulos de negocio.
+> **Estado: Fase 3 completada (autenticación y roles).** Inicio de sesión, roles `ADMINISTRADOR`/`COORDINADOR`/`TRABAJADOR`,
+> gestión de usuarios y auditoría, verificados en ejecución real ([`documentation/phase3-verification.md`](documentation/phase3-verification.md)).
+> Aún no hay clientes, trabajadores ni servicios (Fase 4 en adelante).
 
 ## Requisitos
 
@@ -32,7 +32,11 @@ docker compose up --build
 
 - API: <http://localhost:8080/api/v1/system/ping> · salud: <http://localhost:8080/actuator/health>
 - OpenAPI: <http://localhost:8080/swagger-ui.html>
-- Panel web: <http://localhost:5173> (muestra el estado real de conexión con la API)
+- Aplicación web: <http://localhost:5173> (inicio de sesión; en móvil, desde el navegador)
+
+**Primer acceso:** al arrancar con la base de datos vacía se crea un administrador con `BOOTSTRAP_ADMIN_EMAIL` y
+`BOOTSTRAP_ADMIN_PASSWORD` de `infrastructure/.env` (12–64 caracteres, sin contener el correo). Desde
+*Usuarios* se dan de alta coordinación y trabajadores. Tras el primer arranque puedes vaciar `BOOTSTRAP_ADMIN_PASSWORD`.
 - Parar: `docker compose down` (conserva datos) · `docker compose down -v` (borra el volumen de BD de desarrollo)
 - Si el puerto 5432 está ocupado en tu equipo (otro PostgreSQL), pon `POSTGRES_PORT=5433` en `.env`.
   Solo afecta a las conexiones desde tu equipo; el backend usa la red interna de Docker.
@@ -75,6 +79,15 @@ cd backend   && ./mvnw verify   # + integración con PostgreSQL real vía Testco
 cd admin-web && npm test && npm run typecheck && npm run build
 ```
 
+Pruebas de extremo a extremo en navegador (escritorio y móvil) contra el entorno en marcha:
+
+```bash
+cd admin-web
+E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... PW_CHANNEL=msedge npm run e2e   # o PW_CHANNEL=chrome
+```
+
+Crean usuarios de prueba `e2e-*@pv.test` en la base de datos de desarrollo.
+
 CI (GitHub Actions) ejecuta todo lo anterior y un *smoke test* de Docker Compose en `.github/workflows/ci.yml`.
 
 Verificación completa y reproducible (genera un log con resultados reales):
@@ -99,5 +112,6 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 3 (autenticación)](documentation/phase3-verification.md)
 - [Verificación de la Fase 2 (entorno)](documentation/phase2-verification.md)
 - [Verificación de la Fase 1 (histórica)](documentation/phase1-verification.md)

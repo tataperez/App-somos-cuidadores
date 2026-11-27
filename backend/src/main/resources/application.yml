@@ -25,6 +25,8 @@ spring:
 
 server:
   port: 8080
+  # IP real del cliente tras el proxy (Vite/nginx). Tomcat solo confía en proxies de redes internas.
+  forward-headers-strategy: native
   error:
     include-message: never
     include-stacktrace: never
@@ -45,6 +47,18 @@ app:
   version: "@project.version@"
   cors:
     allowed-origins: ""
+  security:
+    jwt-secret: ${JWT_SECRET}         # obligatorio, >= 32 bytes (openssl rand -base64 48)
+    bcrypt-strength: 12
+  auth:
+    access-token-ttl: PT15M
+    refresh-token-ttl: P14D
+    refresh-cookie-secure: true       # solo HTTPS; en desarrollo local se desactiva
+  bootstrap:
+    admin:                            # primer administrador; solo si no hay usuarios
+      email: ${BOOTSTRAP_ADMIN_EMAIL:}
+      name: ${BOOTSTRAP_ADMIN_NAME:Administrador}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:}
 
 # OpenAPI desactivado por defecto; se activa en los perfiles dev y test
 springdoc:

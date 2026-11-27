@@ -31,6 +31,8 @@ coverage/
 *.tsbuildinfo
 npm-debug.log*
 .vite/
+test-results/
+playwright-report/
 
 # --- Expo / React Native (archivado en archive/mobile-app-expo) ---
 archive/mobile-app-expo/.expo/
