@@ -10,6 +10,7 @@ import com.somoscuidadores.pv.identity.infrastructure.rest.AuthDtos.ChangePasswo
 import com.somoscuidadores.pv.identity.infrastructure.rest.AuthDtos.LoginRequest;
 import com.somoscuidadores.pv.identity.infrastructure.rest.AuthDtos.TokenResponse;
 import com.somoscuidadores.pv.shared.infrastructure.rest.GlobalExceptionHandler;
+import com.somoscuidadores.pv.shared.infrastructure.rest.RequestActor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,7 +90,7 @@ class AuthController {
     @Operation(summary = "Cambia la propia contraseña y cierra todas las sesiones")
     ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest body,
                                         @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
-        changePassword.changePassword(CurrentActor.of(jwt, request), body.currentPassword(), body.newPassword());
+        changePassword.changePassword(RequestActor.of(jwt, request), body.currentPassword(), body.newPassword());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie.clear()).build();
     }
 

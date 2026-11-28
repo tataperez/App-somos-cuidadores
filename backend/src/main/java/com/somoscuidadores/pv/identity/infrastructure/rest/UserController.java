@@ -6,6 +6,7 @@ import com.somoscuidadores.pv.identity.application.port.input.UpdateUserCommand;
 import com.somoscuidadores.pv.identity.application.port.input.UserView;
 import com.somoscuidadores.pv.identity.domain.model.Role;
 import com.somoscuidadores.pv.identity.domain.model.UserStatus;
+import com.somoscuidadores.pv.shared.infrastructure.rest.RequestActor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -76,7 +77,7 @@ class UserController {
                                     @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         UserView created = users.create(
             new CreateUserCommand(body.email(), body.fullName(), body.role(), body.password()),
-            CurrentActor.of(jwt, request));
+            RequestActor.of(jwt, request));
         return ResponseEntity.created(URI.create("/api/v1/users/" + created.id())).body(created);
     }
 
@@ -86,6 +87,6 @@ class UserController {
                     @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         return users.update(id,
             new UpdateUserCommand(body.fullName(), body.role(), body.status(), body.newPassword()),
-            CurrentActor.of(jwt, request));
+            RequestActor.of(jwt, request));
     }
 }

@@ -226,6 +226,13 @@ erDiagram
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
 
+**Fase 4 (migración V4):** `CLIENT`, `CARE_RECIPIENT`, `WORKER`, `WORKER_QUALIFICATION`, `WORKER_AVAILABILITY` y
+`WORKER_ABSENCE` implementadas. Diferencias con el diseño inicial: la dirección del servicio va en `care_recipient`
+(una por persona; `SERVICE_LOCATION` se creará si hace falta más de una); las ausencias son por **días completos**
+(`start_date`/`end_date`, Europe/Madrid) con `EXCLUDE USING gist (worker_id, daterange)` para impedir solapes de
+ausencias SOLICITADA/APROBADA; la disponibilidad semanal también tiene restricción de exclusión por día. Búsquedas
+con la extensión `unaccent` (función `unaccent_lower`). Nada se borra: estado `ACTIVO`/`INACTIVO`.
+
 `APP_USER` y `REFRESH_TOKEN` están implementadas (migración V3). **Simplificación respecto al diseño inicial:** cada usuario
 tiene un único rol (`app_user.role`) y los permisos se derivan del rol en código (`Role`), por lo que `ROLE`, `USER_ROLE`,
 `PERMISSION` y `ROLE_PERMISSION` no se crean. Si en el futuro se necesitan roles configurables, se añadirán.

@@ -7,6 +7,11 @@ import AccountPage from './pages/AccountPage'
 import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import UsersPage from './pages/UsersPage'
+import ClientDetailPage from './pages/clients/ClientDetailPage'
+import ClientsPage from './pages/clients/ClientsPage'
+import AbsencesPage from './pages/workers/AbsencesPage'
+import WorkerDetailPage from './pages/workers/WorkerDetailPage'
+import WorkersPage from './pages/workers/WorkersPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 
 function Home() {
@@ -21,6 +26,9 @@ function OfficeLayout() {
     <AppLayout
       nav={[
         { to: '/panel', label: 'Inicio' },
+        { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR') },
+        { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
+        { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR') },
         { to: '/panel/cuenta', label: 'Mi cuenta' },
       ]}
@@ -64,6 +72,11 @@ export function AppRoutes() {
             </RequirePermission>
           }
         />
+        <Route path="clientes" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientsPage /></RequirePermission>} />
+        <Route path="clientes/:id" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientDetailPage /></RequirePermission>} />
+        <Route path="trabajadores" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><WorkersPage /></RequirePermission>} />
+        <Route path="trabajadores/:id" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><WorkerDetailPage /></RequirePermission>} />
+        <Route path="ausencias" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><AbsencesPage /></RequirePermission>} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
       <Route

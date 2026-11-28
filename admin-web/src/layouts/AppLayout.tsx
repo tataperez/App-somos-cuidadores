@@ -39,7 +39,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
               <li key={item.to}>
                 <NavLink
                   to={item.to}
-                  end
+                  end={item.to === '/panel' || item.to === '/trabajador'}
                   className={({ isActive }) =>
                     `inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 ${
                       isActive ? 'border-pine font-medium text-pine' : 'border-transparent text-ink/70 hover:text-ink'

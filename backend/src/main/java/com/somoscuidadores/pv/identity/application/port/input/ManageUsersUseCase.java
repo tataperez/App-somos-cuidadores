@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.identity.application.port.input;
 
+import com.somoscuidadores.pv.shared.domain.model.Actor;
 import java.util.List;
 import java.util.UUID;
 

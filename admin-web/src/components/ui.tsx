@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+import type {
+  ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes,
+} from 'react'
 import { forwardRef, useId } from 'react'
 
 /** Componentes de interfaz mínimos y accesibles (objetivos táctiles de 44 px, foco visible, etiquetas reales). */
@@ -98,3 +100,28 @@ export function Alert({ tone = 'alert', children }: { tone?: 'alert' | 'info' | 
     </p>
   )
 }
+
+export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps>(
+  function TextArea({ label, error, hint, className = '', ...props }, ref) {
+    const id = useId()
+    const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined
+    return (
+      <div className={className}>
+        <label htmlFor={id} className="block text-sm font-medium">
+          {label}
+        </label>
+        <textarea
+          ref={ref}
+          id={id}
+          rows={3}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-pine ${error ? 'border-alert' : 'border-ink/25'}`}
+          {...props}
+        />
+        {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}
+        {error && <p id={`${id}-error`} className="mt-1 text-sm text-alert">{error}</p>}
+      </div>
+    )
+  },
+)

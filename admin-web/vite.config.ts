@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: { '/api': { target: proxyTarget, changeOrigin: true } },
+      // En Docker sobre Windows los cambios de los ficheros montados no generan eventos: se sondea
+      watch: env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 500 } : undefined,
     },
     test: {
       environment: 'jsdom',

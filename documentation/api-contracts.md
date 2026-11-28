@@ -42,6 +42,31 @@ Roles: `ADMINISTRADOR` (todos los permisos), `COORDINADOR` (`CLIENTES_GESTIONAR`
 `SERVICIOS_GESTIONAR`, `CALENDARIO_VER_TODO`), `TRABAJADOR` (`AGENDA_PROPIA`). Sin permiso: `403 sin-permiso`.
 Los errores llevan `type = urn:pv:problem:<código>`; los de validación, `errors[{field, message}]`.
 
+## Fase 4 — implementado (clientes y trabajadores)
+
+Listados paginados: `?q=&status=ACTIVO|INACTIVO&page=0&size=20` → `{content, page, size, totalElements, totalPages}`
+(`size` máx. 100). `q` busca sin distinguir mayúsculas ni acentos. Las modificaciones (`PUT`) exigen `version`
+(la leída); si otro usuario cambió el registro → `409 modificacion-concurrente`. Nada se borra: `PATCH …/status`.
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET / POST | `/api/v1/clients` | `CLIENTES_GESTIONAR` | `q` busca en nombre, NIF, correo, teléfono y nombre de la persona atendida. `400 nif-invalido`, `409 nif-duplicado` |
+| GET / PUT | `/api/v1/clients/{id}` | `CLIENTES_GESTIONAR` | Ficha con `recipients[]` |
+| PATCH | `/api/v1/clients/{id}/status` | `CLIENTES_GESTIONAR` | `{status}` |
+| POST | `/api/v1/clients/{id}/recipients` | `CLIENTES_GESTIONAR` | Persona atendida: `{fullName, birthDate, phone, address, postalCode, city, careNotes}` |
+| PUT / PATCH | `/api/v1/clients/{id}/recipients/{rid}` · `…/status` | `CLIENTES_GESTIONAR` | `careNotes` es dato de salud: en auditoría solo "modificado" |
+| GET / POST | `/api/v1/workers` | `TRABAJADORES_GESTIONAR` | DNI/NIE obligatorio (no CIF). Resumen con `hasAccess`, `expiredQualifications`, `pendingAbsences` |
+| GET / PUT | `/api/v1/workers/{id}` | `TRABAJADORES_GESTIONAR` | Ficha con `qualifications[]`, `availability[]`, `absences[]` |
+| PATCH | `/api/v1/workers/{id}/status` | `TRABAJADORES_GESTIONAR` | La baja desactiva también su usuario |
+| POST | `/api/v1/workers/{id}/access` | `TRABAJADORES_GESTIONAR` + `USUARIOS_GESTIONAR` | `{password}` → crea usuario TRABAJADOR con su correo. `422 email-obligatorio`, `409 acceso-ya-existe` |
+| POST / DELETE | `/api/v1/workers/{id}/qualifications[/{qid}]` | `TRABAJADORES_GESTIONAR` | `{type, description, issuedOn, expiresOn}` |
+| PUT | `/api/v1/workers/{id}/availability` | `TRABAJADORES_GESTIONAR` | Semana completa `[{dayOfWeek 1-7, start "HH:mm", end}]`. `400 disponibilidad-invalida` si se solapan |
+| POST | `/api/v1/workers/{id}/absences` | `TRABAJADORES_GESTIONAR` | Registro por la oficina (queda APROBADA; puede ser retroactiva). `409 ausencia-solapada` |
+| GET | `/api/v1/absences/pending` | `TRABAJADORES_GESTIONAR` | Solicitudes pendientes |
+| POST | `/api/v1/absences/{id}/approve` · `reject` · `cancel` | `TRABAJADORES_GESTIONAR` | `422 transicion-no-permitida` |
+| GET | `/api/v1/workers/me` | `AGENDA_PROPIA` | Ficha propia (sin notas internas). `404 perfil-no-vinculado` |
+| POST | `/api/v1/workers/me/absences` · `…/{id}/cancel` | `AGENDA_PROPIA` | Solicitud (SOLICITADA, no en el pasado) / retirada. Una ausencia ajena → 404 |
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

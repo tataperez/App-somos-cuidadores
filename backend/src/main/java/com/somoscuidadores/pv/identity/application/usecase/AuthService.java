@@ -2,7 +2,7 @@ package com.somoscuidadores.pv.identity.application.usecase;
 
 import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCase;
 import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
-import com.somoscuidadores.pv.identity.application.port.input.Actor;
+import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.identity.application.port.input.AuthSession;
 import com.somoscuidadores.pv.identity.application.port.input.AuthenticateUseCase;
 import com.somoscuidadores.pv.identity.application.port.input.ChangeOwnPasswordUseCase;

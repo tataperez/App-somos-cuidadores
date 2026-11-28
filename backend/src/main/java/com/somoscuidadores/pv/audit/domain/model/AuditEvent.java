@@ -1,5 +1,7 @@
 package com.somoscuidadores.pv.audit.domain.model;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,6 +25,7 @@ public record AuditEvent(
     public AuditEvent {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(entityType, "entityType");
-        changes = changes == null ? Map.of() : Map.copyOf(changes);
+        // Copia inmutable que admite valores nulos (p. ej. un campo que se vacía)
+        changes = changes == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(changes));
     }
 }

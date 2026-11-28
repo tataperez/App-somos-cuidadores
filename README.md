@@ -11,9 +11,9 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 3 completada (autenticación y roles).** Inicio de sesión, roles `ADMINISTRADOR`/`COORDINADOR`/`TRABAJADOR`,
-> gestión de usuarios y auditoría, verificados en ejecución real ([`documentation/phase3-verification.md`](documentation/phase3-verification.md)).
-> Aún no hay clientes, trabajadores ni servicios (Fase 4 en adelante).
+> **Estado: Fase 4 completada (clientes y trabajadores).** Inicio de sesión y roles, usuarios, clientes con personas
+> atendidas, trabajadores con habilitaciones, disponibilidad y ausencias, y zona del trabajador; verificados en ejecución
+> real ([`documentation/phase4-verification.md`](documentation/phase4-verification.md)). Siguiente: servicios y asignaciones (Fase 5).
 
 ## Requisitos
 
@@ -112,6 +112,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 4 (clientes y trabajadores)](documentation/phase4-verification.md)
 - [Verificación de la Fase 3 (autenticación)](documentation/phase3-verification.md)
 - [Verificación de la Fase 2 (entorno)](documentation/phase2-verification.md)
 - [Verificación de la Fase 1 (histórica)](documentation/phase1-verification.md)

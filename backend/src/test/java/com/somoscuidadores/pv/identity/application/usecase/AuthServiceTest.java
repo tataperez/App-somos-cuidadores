@@ -3,7 +3,7 @@ package com.somoscuidadores.pv.identity.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.somoscuidadores.pv.identity.application.port.input.Actor;
+import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.identity.application.port.input.AuthSession;
 import com.somoscuidadores.pv.identity.domain.exception.InvalidCredentialsException;
 import com.somoscuidadores.pv.identity.domain.exception.InvalidSessionException;

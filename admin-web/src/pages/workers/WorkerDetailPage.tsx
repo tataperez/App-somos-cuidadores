@@ -1,0 +1,285 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useCallback, useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { Link, useLocation, useParams } from 'react-router'
+import { z } from 'zod'
+import { ApiError } from '../../api/client'
+import { absencesApi, workersApi } from '../../api/records'
+import { QUALIFICATION_LABEL, type QualificationType, type Worker } from '../../api/types'
+import { useAuth } from '../../auth/AuthProvider'
+import { applyServerError, clean, Section, StatusBadge, todayMadrid } from '../../components/common'
+import { Alert, Button, SelectField, TextField } from '../../components/ui'
+import { passwordRule } from '../AccountPage'
+import { workerSchema, type WorkerForm } from '../clients/schemas'
+import { WORKER_ERRORS, WorkerFields } from './WorkersPage'
+import {
+  AbsenceFormCard, AbsenceList, AvailabilityEditor, AvailabilityView, QualificationList,
+} from './shared'
+
+type Panel = 'edit' | 'access' | 'qualification' | 'availability' | 'absence' | null
+
+export default function WorkerDetailPage() {
+  const { id = '' } = useParams()
+  const location = useLocation()
+  const { can } = useAuth()
+  const [worker, setWorker] = useState<Worker | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(
+    (location.state as { created?: boolean } | null)?.created ? 'Trabajador creado.' : null,
+  )
+  const [panel, setPanel] = useState<Panel>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setWorker(await workersApi.get(id))
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo cargar el trabajador.')
+    }
+  }, [id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const saved = (w: Worker, text: string) => {
+    setWorker(w)
+    setMessage(text)
+    setError(null)
+    setPanel(null)
+  }
+  const act = async (fn: () => Promise<Worker | unknown>, text: string) => {
+    try {
+      const r = await fn()
+      if (r && typeof r === 'object' && 'qualifications' in r) saved(r as Worker, text)
+      else {
+        setMessage(text)
+        await load()
+      }
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo completar la acción.')
+    }
+  }
+
+  if (error && !worker) return <Alert>{error}</Alert>
+  if (!worker) return <p>Cargando…</p>
+
+  const active = worker.status === 'ACTIVO'
+
+  return (
+    <div className="space-y-5">
+      <Link to="/panel/trabajadores" className="text-sm text-pine underline">← Volver a trabajadores</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{worker.fullName}</h1>
+        <StatusBadge status={worker.status} />
+      </div>
+      {message && <Alert tone="success">{message}</Alert>}
+      {error && <Alert>{error}</Alert>}
+
+      <Section title="Ficha" actions={panel !== 'edit' && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setPanel('edit')}>Editar</Button>
+          <Button variant={active ? 'danger' : 'secondary'}
+            onClick={() => void act(() => workersApi.setStatus(worker.id, active ? 'INACTIVO' : 'ACTIVO'),
+              active ? 'Trabajador dado de baja. Su acceso a la app queda desactivado.' : 'Trabajador dado de alta de nuevo.')}>
+            {active ? 'Dar de baja' : 'Dar de alta'}
+          </Button>
+        </div>
+      )}>
+        {panel === 'edit' ? (
+          <EditWorkerForm worker={worker} onCancel={() => setPanel(null)} onSaved={(w) => saved(w, 'Ficha guardada.')} />
+        ) : (
+          <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+            <dt className="text-ink/70">DNI / NIE</dt><dd>{worker.taxId}</dd>
+            <dt className="text-ink/70">Teléfono</dt><dd>{worker.phone ?? '—'}</dd>
+            <dt className="text-ink/70">Correo</dt><dd className="break-all">{worker.email ?? '—'}</dd>
+            <dt className="text-ink/70">Dirección</dt><dd>{[worker.address, worker.city].filter(Boolean).join(', ') || '—'}</dd>
+            <dt className="text-ink/70">Notas internas</dt><dd className="whitespace-pre-line">{worker.notes ?? '—'}</dd>
+          </dl>
+        )}
+      </Section>
+
+      <Section title="Acceso a la aplicación">
+        {worker.hasAccess ? (
+          <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
+        ) : panel === 'access' ? (
+          <GrantAccessForm worker={worker} onCancel={() => setPanel(null)}
+            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada.`)} />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>
+            {can('USUARIOS_GESTIONAR') ? (
+              <Button disabled={!active} onClick={() => setPanel('access')}>Dar acceso a la app</Button>
+            ) : (
+              <p className="text-sm text-ink/60">Pide a la administración que le dé acceso.</p>
+            )}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Habilitaciones" actions={panel !== 'qualification' && (
+        <Button variant="secondary" onClick={() => setPanel('qualification')}>Añadir</Button>
+      )}>
+        {panel === 'qualification' && (
+          <QualificationForm onCancel={() => setPanel(null)}
+            onSubmit={async (q) => saved(await workersApi.addQualification(worker.id, q), 'Habilitación añadida.')} />
+        )}
+        <QualificationList items={worker.qualifications} actions={(q) => (
+          <Button variant="secondary" aria-label={`Eliminar ${QUALIFICATION_LABEL[q.type]}`}
+            onClick={() => void act(() => workersApi.removeQualification(worker.id, q.id), 'Habilitación eliminada.')}>
+            Eliminar
+          </Button>
+        )} />
+      </Section>
+
+      <Section title="Disponibilidad semanal" actions={panel !== 'availability' && (
+        <Button variant="secondary" onClick={() => setPanel('availability')}>Editar</Button>
+      )}>
+        {panel === 'availability' ? (
+          <AvailabilityEditor initial={worker.availability} onCancel={() => setPanel(null)}
+            onSave={async (slots) => saved(await workersApi.setAvailability(worker.id, slots), 'Disponibilidad guardada.')} />
+        ) : (
+          <AvailabilityView slots={worker.availability} />
+        )}
+      </Section>
+
+      <Section title="Ausencias" actions={panel !== 'absence' && (
+        <Button variant="secondary" onClick={() => setPanel('absence')}>Registrar ausencia</Button>
+      )}>
+        {panel === 'absence' && (
+          <AbsenceFormCard title="Registrar ausencia (queda aprobada)" submitLabel="Registrar" allowPast
+            onCancel={() => setPanel(null)}
+            onSubmit={async (a) => saved(await workersApi.registerAbsence(worker.id, a), 'Ausencia registrada.')} />
+        )}
+        <AbsenceList absences={worker.absences} empty="Sin ausencias vigentes ni recientes." actions={(a) => (
+          <>
+            {a.status === 'SOLICITADA' && (
+              <>
+                <Button onClick={() => void act(() => absencesApi.approve(a.id), 'Ausencia aprobada.')}>Aprobar</Button>
+                <Button variant="danger" onClick={() => void act(() => absencesApi.reject(a.id), 'Ausencia rechazada.')}>Rechazar</Button>
+              </>
+            )}
+            {a.status === 'APROBADA' && (
+              <Button variant="secondary" onClick={() => void act(() => absencesApi.cancel(a.id), 'Ausencia cancelada.')}>Cancelar</Button>
+            )}
+          </>
+        )} />
+      </Section>
+    </div>
+  )
+}
+
+function EditWorkerForm({ worker, onCancel, onSaved }: { worker: Worker; onCancel: () => void; onSaved: (w: Worker) => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const { register, handleSubmit, setError: setFieldError, formState: { errors, isSubmitting } } = useForm<WorkerForm>({
+    resolver: zodResolver(workerSchema),
+    defaultValues: {
+      fullName: worker.fullName, taxId: worker.taxId, email: worker.email ?? '', phone: worker.phone ?? '',
+      address: worker.address ?? '', city: worker.city ?? '', notes: worker.notes ?? '',
+    },
+  })
+  const onSubmit = async (v: WorkerForm) => {
+    setError(null)
+    try {
+      onSaved(await workersApi.update(worker.id, worker.version, { ...clean(v), fullName: v.fullName, taxId: v.taxId }))
+    } catch (e) {
+      setError(applyServerError(e, setFieldError, WORKER_ERRORS))
+    }
+  }
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Editar trabajador" className="grid gap-4 sm:grid-cols-2">
+      {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+      <WorkerFields register={register} errors={errors} />
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Button type="submit" disabled={isSubmitting}>Guardar</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </form>
+  )
+}
+
+function GrantAccessForm({ worker, onCancel, onSaved }: { worker: Worker; onCancel: () => void; onSaved: (w: Worker) => void }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!worker.email) {
+    return <Alert>Añade primero un correo electrónico en la ficha: será su usuario para entrar.</Alert>
+  }
+  return (
+    <form className="flex flex-wrap items-end gap-3" aria-label="Dar acceso" onSubmit={async (e) => {
+      e.preventDefault()
+      const check = passwordRule.safeParse(password)
+      if (!check.success) {
+        setError(check.error.issues[0]?.message ?? 'Contraseña no válida')
+        return
+      }
+      setBusy(true)
+      setError(null)
+      try {
+        onSaved(await workersApi.grantAccess(worker.id, password))
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'No se pudo crear el acceso.')
+      } finally {
+        setBusy(false)
+      }
+    }}>
+      <p className="w-full text-sm text-ink/70">
+        Usuario: <span className="font-medium">{worker.email}</span>. Comunícale la contraseña inicial por un canal
+        seguro; podrá cambiarla desde «Mi cuenta».
+      </p>
+      <TextField label="Contraseña inicial" type="password" autoComplete="new-password" className="min-w-64 flex-1"
+        value={password} onChange={(e) => setPassword(e.target.value)} error={error ?? undefined} />
+      <Button type="submit" disabled={busy}>Crear acceso</Button>
+      <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
+    </form>
+  )
+}
+
+const qualificationSchema = z
+  .object({
+    type: z.enum(['TITULO_TAPSD', 'CERTIFICADO_SOCIOSANITARIO', 'TCAE', 'PRIMEROS_AUXILIOS', 'MANIPULADOR_ALIMENTOS',
+      'CARNE_CONDUCIR', 'OTRA']),
+    description: z.string().trim().max(200).optional(),
+    issuedOn: z.string().optional(),
+    expiresOn: z.string().optional(),
+  })
+  .refine((v) => v.type !== 'OTRA' || !!v.description, { path: ['description'], message: 'Describe la habilitación' })
+  .refine((v) => !v.issuedOn || !v.expiresOn || v.expiresOn >= v.issuedOn,
+    { path: ['expiresOn'], message: 'No puede ser anterior a la obtención' })
+type QualificationForm = z.infer<typeof qualificationSchema>
+
+function QualificationForm({ onSubmit, onCancel }: {
+  onSubmit: (q: { type: QualificationType; description?: string; issuedOn?: string | null; expiresOn?: string | null }) => Promise<void>
+  onCancel: () => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<QualificationForm>({
+    resolver: zodResolver(qualificationSchema), defaultValues: { type: 'TITULO_TAPSD' },
+  })
+  return (
+    <form noValidate aria-label="Nueva habilitación" className="mb-4 grid gap-4 rounded-md border border-pine/30 p-4 sm:grid-cols-2"
+      onSubmit={handleSubmit(async (v) => {
+        setError(null)
+        try {
+          await onSubmit({ type: v.type, description: v.description || undefined, issuedOn: v.issuedOn || null,
+            expiresOn: v.expiresOn || null })
+        } catch (e) {
+          setError(e instanceof ApiError ? e.message : 'No se pudo guardar.')
+        }
+      })}>
+      {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+      <SelectField label="Tipo" className="sm:col-span-2" {...register('type')}>
+        {(Object.keys(QUALIFICATION_LABEL) as QualificationType[]).map((t) => (
+          <option key={t} value={t}>{QUALIFICATION_LABEL[t]}</option>
+        ))}
+      </SelectField>
+      <TextField label="Descripción" className="sm:col-span-2" hint="Obligatoria si el tipo es «Otra»."
+        error={errors.description?.message} {...register('description')} />
+      <TextField label="Fecha de obtención" type="date" max={todayMadrid()} {...register('issuedOn')} />
+      <TextField label="Caduca el" type="date" error={errors.expiresOn?.message} {...register('expiresOn')} />
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Button type="submit" disabled={isSubmitting}>Añadir</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </form>
+  )
+}

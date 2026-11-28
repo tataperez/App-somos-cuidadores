@@ -40,3 +40,152 @@ export const STATUS_LABEL: Record<UserStatus, string> = {
   ACTIVO: 'Activo',
   DESACTIVADO: 'Desactivado',
 }
+
+// ------------------------------------------------------------------ Fase 4
+
+export type RecordStatus = 'ACTIVO' | 'INACTIVO'
+
+export interface Page<T> {
+  content: T[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface ClientSummary {
+  id: string
+  fullName: string
+  taxId: string | null
+  email: string | null
+  phone: string | null
+  status: RecordStatus
+  activeRecipients: number
+}
+
+export interface CareRecipient {
+  id: string
+  fullName: string
+  birthDate: string | null
+  phone: string | null
+  address: string
+  postalCode: string | null
+  city: string | null
+  careNotes: string | null
+  status: RecordStatus
+  version: number
+}
+
+export interface Client {
+  id: string
+  fullName: string
+  taxId: string | null
+  email: string | null
+  phone: string | null
+  billingAddress: string | null
+  notes: string | null
+  status: RecordStatus
+  createdAt: string
+  version: number
+  recipients: CareRecipient[]
+}
+
+export type QualificationType =
+  | 'TITULO_TAPSD'
+  | 'CERTIFICADO_SOCIOSANITARIO'
+  | 'TCAE'
+  | 'PRIMEROS_AUXILIOS'
+  | 'MANIPULADOR_ALIMENTOS'
+  | 'CARNE_CONDUCIR'
+  | 'OTRA'
+export type AbsenceType = 'VACACIONES' | 'BAJA_MEDICA' | 'ASUNTOS_PROPIOS' | 'OTRA'
+export type AbsenceStatus = 'SOLICITADA' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA'
+
+export interface Qualification {
+  id: string
+  type: QualificationType
+  description: string | null
+  issuedOn: string | null
+  expiresOn: string | null
+  expired: boolean
+  expiresSoon: boolean
+}
+
+/** dayOfWeek: 1 = lunes … 7 = domingo. Horas "HH:mm". */
+export interface Slot {
+  dayOfWeek: number
+  start: string
+  end: string
+}
+
+export interface Absence {
+  id: string
+  workerId: string
+  workerName: string
+  type: AbsenceType
+  startDate: string
+  endDate: string
+  days: number
+  status: AbsenceStatus
+  reason: string | null
+  createdAt: string
+  decidedAt: string | null
+}
+
+export interface WorkerSummary {
+  id: string
+  fullName: string
+  taxId: string
+  email: string | null
+  phone: string | null
+  status: RecordStatus
+  hasAccess: boolean
+  expiredQualifications: number
+  pendingAbsences: number
+}
+
+export interface Worker {
+  id: string
+  fullName: string
+  taxId: string
+  email: string | null
+  phone: string | null
+  address: string | null
+  city: string | null
+  notes?: string | null
+  status: RecordStatus
+  hasAccess: boolean
+  createdAt: string
+  version: number
+  qualifications: Qualification[]
+  availability: Slot[]
+  absences: Absence[]
+}
+
+export const RECORD_STATUS_LABEL: Record<RecordStatus, string> = { ACTIVO: 'Activo', INACTIVO: 'Inactivo' }
+
+export const QUALIFICATION_LABEL: Record<QualificationType, string> = {
+  TITULO_TAPSD: 'Técnico/a en Atención a Personas en Situación de Dependencia',
+  CERTIFICADO_SOCIOSANITARIO: 'Certificado de profesionalidad sociosanitario',
+  TCAE: 'Técnico/a en Cuidados Auxiliares de Enfermería',
+  PRIMEROS_AUXILIOS: 'Primeros auxilios',
+  MANIPULADOR_ALIMENTOS: 'Manipulador/a de alimentos',
+  CARNE_CONDUCIR: 'Carné de conducir',
+  OTRA: 'Otra',
+}
+
+export const ABSENCE_TYPE_LABEL: Record<AbsenceType, string> = {
+  VACACIONES: 'Vacaciones',
+  BAJA_MEDICA: 'Baja médica',
+  ASUNTOS_PROPIOS: 'Asuntos propios',
+  OTRA: 'Otra',
+}
+
+export const ABSENCE_STATUS_LABEL: Record<AbsenceStatus, string> = {
+  SOLICITADA: 'Pendiente',
+  APROBADA: 'Aprobada',
+  RECHAZADA: 'Rechazada',
+  CANCELADA: 'Cancelada',
+}
+
+export const DAY_LABEL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']

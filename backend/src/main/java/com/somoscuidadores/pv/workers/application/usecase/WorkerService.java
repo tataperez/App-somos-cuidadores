@@ -1,0 +1,306 @@
+package com.somoscuidadores.pv.workers.application.usecase;
+
+import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCase;
+import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
+import com.somoscuidadores.pv.identity.application.port.input.CreateUserCommand;
+import com.somoscuidadores.pv.identity.application.port.input.ManageUsersUseCase;
+import com.somoscuidadores.pv.identity.application.port.input.UpdateUserCommand;
+import com.somoscuidadores.pv.identity.application.port.input.UserView;
+import com.somoscuidadores.pv.identity.domain.model.Role;
+import com.somoscuidadores.pv.identity.domain.model.UserStatus;
+import com.somoscuidadores.pv.shared.domain.model.Actor;
+import com.somoscuidadores.pv.shared.domain.model.Changes;
+import com.somoscuidadores.pv.shared.domain.model.PageResult;
+import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
+import com.somoscuidadores.pv.shared.domain.model.RecordStatus;
+import com.somoscuidadores.pv.workers.application.port.input.ManageAbsencesUseCase;
+import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase;
+import com.somoscuidadores.pv.workers.application.port.input.WorkerSelfServiceUseCase;
+import com.somoscuidadores.pv.workers.application.port.output.WorkerRepository;
+import com.somoscuidadores.pv.workers.domain.exception.AbsenceNotFoundException;
+import com.somoscuidadores.pv.workers.domain.exception.AbsenceOverlapException;
+import com.somoscuidadores.pv.workers.domain.exception.InactiveWorkerException;
+import com.somoscuidadores.pv.workers.domain.exception.QualificationNotFoundException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerAlreadyHasAccessException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerEmailRequiredException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerNotFoundException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerProfileNotLinkedException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerTaxIdAlreadyExistsException;
+import com.somoscuidadores.pv.workers.domain.model.Absence;
+import com.somoscuidadores.pv.workers.domain.model.AvailabilitySlot;
+import com.somoscuidadores.pv.workers.domain.model.Qualification;
+import com.somoscuidadores.pv.workers.domain.model.Worker;
+import com.somoscuidadores.pv.workers.domain.model.WorkerData;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCase, WorkerSelfServiceUseCase {
+
+    private static final String WORKER = "TRABAJADOR";
+    private static final String ABSENCE = "AUSENCIA";
+    /** Historial de ausencias mostrado en la ficha. */
+    private static final int ABSENCE_HISTORY_DAYS = 90;
+
+    private final WorkerRepository workers;
+    private final ManageUsersUseCase users;
+    private final RecordAuditEventUseCase audit;
+    private final Clock clock;
+
+    public WorkerService(WorkerRepository workers, ManageUsersUseCase users, RecordAuditEventUseCase audit,
+                         Clock clock) {
+        this.workers = workers;
+        this.users = users;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    // ================================================================== ficha
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<WorkerSummary> search(String text, RecordStatus status, PageQuery page) {
+        return workers.search(text == null || text.isBlank() ? null : text.strip(), status, page, today());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkerDetail get(UUID workerId) {
+        return detail(load(workerId));
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail create(WorkerData data, Actor actor) {
+        ensureTaxIdFree(data.taxId(), null);
+        Worker worker = Worker.create(data, clock.instant());
+        workers.insert(worker);
+        record(actor, "TRABAJADOR_CREADO", WORKER, worker.id(), Changes.diff(Map.of(), data.auditFields(), Set.of()));
+        return detail(worker);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail update(UUID workerId, long expectedVersion, WorkerData data, Actor actor) {
+        Worker current = load(workerId);
+        ensureTaxIdFree(data.taxId(), workerId);
+        Map<String, Object> changes = Changes.diff(current.data().auditFields(), data.auditFields(), Set.of());
+        if (!changes.isEmpty()) {
+            workers.update(current.withData(data), expectedVersion);
+            record(actor, "TRABAJADOR_MODIFICADO", WORKER, workerId, changes);
+        }
+        return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail changeStatus(UUID workerId, RecordStatus status, Actor actor) {
+        Worker current = lock(workerId);
+        if (current.status() == status) {
+            return detail(current);
+        }
+        workers.update(current.withStatus(status), current.version());
+        if (current.hasAccess()) {
+            UserStatus userStatus = status == RecordStatus.ACTIVO ? UserStatus.ACTIVO : UserStatus.DESACTIVADO;
+            users.update(current.userId(), new UpdateUserCommand(null, null, userStatus, null), actor);
+        }
+        record(actor, status == RecordStatus.ACTIVO ? "TRABAJADOR_REACTIVADO" : "TRABAJADOR_DADO_DE_BAJA", WORKER,
+            workerId, Changes.fields("accesoApp", current.hasAccess() ? "sincronizado" : "sin acceso"));
+        return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail grantAccess(UUID workerId, String initialPassword, Actor actor) {
+        Worker worker = lock(workerId);
+        if (worker.hasAccess()) {
+            throw new WorkerAlreadyHasAccessException();
+        }
+        if (worker.status() != RecordStatus.ACTIVO) {
+            throw new InactiveWorkerException();
+        }
+        if (worker.data().email() == null) {
+            throw new WorkerEmailRequiredException();
+        }
+        UserView user = users.create(
+            new CreateUserCommand(worker.data().email(), worker.data().fullName(), Role.TRABAJADOR, initialPassword),
+            actor);
+        workers.update(worker.withUser(user.id()), worker.version());
+        record(actor, "TRABAJADOR_ACCESO_CONCEDIDO", WORKER, workerId,
+            Changes.fields("usuario", user.id().toString(), "email", user.email()));
+        return get(workerId);
+    }
+
+    // ================================================================== habilitaciones y disponibilidad
+
+    @Override
+    @Transactional
+    public WorkerDetail addQualification(UUID workerId, QualificationInput in, Actor actor) {
+        load(workerId);
+        Qualification q = Qualification.create(workerId, in.type(), in.description(), in.issuedOn(), in.expiresOn(),
+            today(), clock.instant());
+        workers.insertQualification(q);
+        record(actor, "HABILITACION_ANADIDA", WORKER, workerId, Changes.fields("tipo", q.type().name(),
+            "descripcion", q.description(), "caduca", q.expiresOn()));
+        return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail removeQualification(UUID workerId, UUID qualificationId, Actor actor) {
+        load(workerId);
+        Qualification q = workers.qualificationsOf(workerId).stream()
+            .filter(x -> x.id().equals(qualificationId)).findFirst()
+            .orElseThrow(QualificationNotFoundException::new);
+        workers.deleteQualification(workerId, qualificationId);
+        record(actor, "HABILITACION_ELIMINADA", WORKER, workerId, Changes.fields("tipo", q.type().name(),
+            "descripcion", q.description()));
+        return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail replaceAvailability(UUID workerId, List<AvailabilitySlot> slots, Actor actor) {
+        lock(workerId);
+        List<AvailabilitySlot> week = AvailabilitySlot.validateWeek(slots);
+        workers.replaceAvailability(workerId, week);
+        record(actor, "DISPONIBILIDAD_MODIFICADA", WORKER, workerId,
+            Changes.fields("franjas", week.stream().map(s -> s.dayOfWeek() + " " + s.start() + "-" + s.end()).toList()));
+        return get(workerId);
+    }
+
+    // ================================================================== ausencias (oficina)
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AbsenceView> pending() {
+        return workers.pendingAbsences().stream()
+            .map(a -> new AbsenceView(a, load(a.workerId()).data().fullName()))
+            .toList();
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail register(UUID workerId, AbsenceInput in, Actor actor) {
+        Worker worker = lock(workerId);
+        Absence absence = Absence.register(workerId, in.type(), in.startDate(), in.endDate(), in.reason(),
+            actor.userId(), clock.instant());
+        insertAbsence(worker, absence, actor, "AUSENCIA_REGISTRADA");
+        return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public AbsenceView approve(UUID absenceId, Actor actor) {
+        return decide(absenceId, actor, "AUSENCIA_APROBADA", a -> a.approve(actor.userId(), clock.instant()));
+    }
+
+    @Override
+    @Transactional
+    public AbsenceView reject(UUID absenceId, Actor actor) {
+        return decide(absenceId, actor, "AUSENCIA_RECHAZADA", a -> a.reject(actor.userId(), clock.instant()));
+    }
+
+    @Override
+    @Transactional
+    public AbsenceView cancel(UUID absenceId, Actor actor) {
+        return decide(absenceId, actor, "AUSENCIA_CANCELADA", a -> a.cancel(actor.userId(), clock.instant()));
+    }
+
+    private AbsenceView decide(UUID absenceId, Actor actor, String action,
+                               java.util.function.UnaryOperator<Absence> transition) {
+        Absence current = workers.lockAbsence(absenceId).orElseThrow(AbsenceNotFoundException::new);
+        Absence next = transition.apply(current);
+        workers.updateAbsence(next, current.version());
+        record(actor, action, ABSENCE, absenceId, absenceFields(next));
+        return new AbsenceView(next, load(next.workerId()).data().fullName());
+    }
+
+    // ================================================================== autoservicio del trabajador
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkerDetail myProfile(Actor actor) {
+        return detail(mine(actor));
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail requestAbsence(AbsenceInput in, Actor actor) {
+        Worker me = lock(mine(actor).id());
+        if (me.status() != RecordStatus.ACTIVO) {
+            throw new InactiveWorkerException();
+        }
+        Absence absence = Absence.request(me.id(), in.type(), in.startDate(), in.endDate(), in.reason(),
+            actor.userId(), today(), clock.instant());
+        insertAbsence(me, absence, actor, "AUSENCIA_SOLICITADA");
+        return get(me.id());
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail cancelMyAbsence(UUID absenceId, Actor actor) {
+        Worker me = mine(actor);
+        Absence current = workers.lockAbsence(absenceId)
+            .filter(a -> a.workerId().equals(me.id())) // nunca la de otro trabajador: 404 indistinguible
+            .orElseThrow(AbsenceNotFoundException::new);
+        Absence next = current.cancelByWorker(actor.userId(), today(), clock.instant());
+        workers.updateAbsence(next, current.version());
+        record(actor, "AUSENCIA_RETIRADA", ABSENCE, absenceId, absenceFields(next));
+        return get(me.id());
+    }
+
+    // ================================================================== auxiliares
+
+    private void insertAbsence(Worker worker, Absence absence, Actor actor, String action) {
+        if (workers.overlapsActiveAbsence(worker.id(), absence.startDate(), absence.endDate(), null)) {
+            throw new AbsenceOverlapException();
+        }
+        workers.insertAbsence(absence);
+        record(actor, action, ABSENCE, absence.id(), absenceFields(absence));
+    }
+
+    private static Map<String, Object> absenceFields(Absence a) {
+        return Changes.fields("trabajador", a.workerId().toString(), "tipo", a.type().name(),
+            "desde", a.startDate().toString(), "hasta", a.endDate().toString(), "estado", a.status().name());
+    }
+
+    private Worker mine(Actor actor) {
+        return workers.findByUserId(actor.userId()).orElseThrow(WorkerProfileNotLinkedException::new);
+    }
+
+    private Worker load(UUID id) {
+        return workers.findById(id).orElseThrow(WorkerNotFoundException::new);
+    }
+
+    private Worker lock(UUID id) {
+        return workers.lockById(id).orElseThrow(WorkerNotFoundException::new);
+    }
+
+    private WorkerDetail detail(Worker w) {
+        LocalDate today = today();
+        return new WorkerDetail(w, workers.qualificationsOf(w.id()), workers.availabilityOf(w.id()),
+            workers.absencesOf(w.id(), today.minusDays(ABSENCE_HISTORY_DAYS)), today);
+    }
+
+    private void ensureTaxIdFree(String taxId, UUID excludeId) {
+        if (workers.taxIdUsedByAnother(taxId, excludeId)) {
+            throw new WorkerTaxIdAlreadyExistsException();
+        }
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    private void record(Actor actor, String action, String entity, UUID id, Map<String, Object> changes) {
+        audit.record(new AuditEvent(actor.userId(), actor.email(), action, entity, id.toString(), changes,
+            actor.ipAddress()));
+    }
+}
