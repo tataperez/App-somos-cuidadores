@@ -42,7 +42,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case AuthenticationFailedException e -> HttpStatus.UNAUTHORIZED;
             default -> HttpStatus.BAD_REQUEST;
         };
-        return problem(status, ex.code(), ex.getMessage());
+        ProblemDetail p = problem(status, ex.code(), ex.getMessage());
+        ex.details().forEach(p::setProperty);
+        return p;
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

@@ -1,7 +1,7 @@
 import { apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AuditEntry, RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType,
+  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType,
 } from './types'
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -152,6 +152,9 @@ export const servicesApi = {
   cancel: (id: string, reason: string) =>
     apiFetch<ServiceDetail>(`/api/v1/services/${id}/cancel`, { method: 'POST', body: { reason } }),
   history: (id: string) => apiFetch<AuditEntry[]>(`/api/v1/services/${id}/history`),
+  candidates: (id: string, q: string) =>
+    apiFetch<CandidateWorker[]>(`/api/v1/services/${id}/candidates${query({ q })}`),
+  conflicts: (from: string, to: string) => apiFetch<ConflictItem[]>(`/api/v1/services/conflicts${query({ from, to })}`),
 }
 
 export const serviceTypesApi = {

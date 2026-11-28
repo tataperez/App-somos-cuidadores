@@ -9,6 +9,7 @@ import {
   addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid,
 } from '../../components/common'
 import { RecipientPicker } from '../../components/pickers'
+import WeekCalendar, { mondayOf } from './WeekCalendar'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
 
 export const STATUS_STYLE: Record<ServiceStatus, string> = {
@@ -25,8 +26,10 @@ export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
 export default function ServicesPage() {
   const [params, setParams] = useSearchParams()
   const today = todayMadrid()
-  const from = params.get('from') ?? today
-  const to = params.get('to') ?? addDays(from, 13)
+  const view = params.get('vista') === 'semana' ? 'semana' : 'lista'
+  const monday = mondayOf(params.get('from') ?? today)
+  const from = view === 'semana' ? monday : params.get('from') ?? today
+  const to = view === 'semana' ? addDays(monday, 6) : params.get('to') ?? addDays(from, 13)
   const status = (params.get('status') ?? '') as ServiceStatus | ''
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
@@ -46,12 +49,12 @@ export default function ServicesPage() {
 
   const load = useCallback(async () => {
     try {
-      setData(await servicesApi.search({ from, to, status, q, page, size: 50 }))
+      setData(await servicesApi.search({ from, to, status, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 }))
       setError(null)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los servicios.')
     }
-  }, [from, to, status, q, page])
+  }, [from, to, status, q, page, view])
 
   useEffect(() => {
     void load()
@@ -67,6 +70,17 @@ export default function ServicesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Servicios</h1>
         <div className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Vista" className="inline-flex overflow-hidden rounded-md border border-ink/20">
+            {(['lista', 'semana'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ vista: v === 'semana' ? 'semana' : '' })}
+                className={`min-h-11 px-4 ${view === v ? 'bg-pine text-white' : 'bg-white'}`}>
+                {v === 'lista' ? 'Lista' : 'Semana'}
+              </button>
+            ))}
+          </div>
+          <Link to="/panel/servicios/conflictos" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
+            Conflictos
+          </Link>
           <Link to="/panel/tipos-servicio" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
             Tipos de servicio
           </Link>
@@ -77,8 +91,18 @@ export default function ServicesPage() {
       {creating && <NewServiceForm defaultDate={from > today ? from : today} onCancel={() => setCreating(false)} />}
 
       <div className="flex flex-wrap items-end gap-3">
-        <TextField label="Desde" type="date" className="w-40" value={from} onChange={(e) => set({ from: e.target.value })} />
-        <TextField label="Hasta" type="date" className="w-40" value={to} onChange={(e) => set({ to: e.target.value })} />
+        {view === 'lista' ? (
+          <>
+            <TextField label="Desde" type="date" className="w-40" value={from} onChange={(e) => set({ from: e.target.value })} />
+            <TextField label="Hasta" type="date" className="w-40" value={to} onChange={(e) => set({ to: e.target.value })} />
+          </>
+        ) : (
+          <div className="flex items-end gap-2">
+            <Button variant="secondary" onClick={() => set({ from: addDays(monday, -7) })}>← Semana anterior</Button>
+            <Button variant="secondary" onClick={() => set({ from: today })}>Hoy</Button>
+            <Button variant="secondary" onClick={() => set({ from: addDays(monday, 7) })}>Semana siguiente →</Button>
+          </div>
+        )}
         <SelectField label="Estado" className="w-44" value={status} onChange={(e) => set({ status: e.target.value })}>
           <option value="">Todos</option>
           {(Object.keys(SERVICE_STATUS_LABEL) as ServiceStatus[]).map((s) => (
@@ -90,10 +114,11 @@ export default function ServicesPage() {
 
       {error && <Alert>{error}</Alert>}
       {!data && !error && <p>Cargando…</p>}
-      {data && data.content.length === 0 && (
+      {data && view === 'semana' && <WeekCalendar monday={monday} services={data.content} />}
+      {data && view === 'lista' && data.content.length === 0 && (
         <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">No hay servicios en estas fechas.</p>
       )}
-      {data && groupByDay(data.content, (s) => s.start).map(([day, items]) => (
+      {data && view === 'lista' && groupByDay(data.content, (s) => s.start).map(([day, items]) => (
         <section key={day} aria-label={dayLabelMadrid(items[0].start)}>
           <h2 className="mb-2 font-medium text-ink/80">{dayLabelMadrid(items[0].start)}</h2>
           <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white">
@@ -118,7 +143,7 @@ export default function ServicesPage() {
           </ul>
         </section>
       ))}
-      {data && <Pagination page={data.page} totalPages={data.totalPages} onPage={setPage} />}
+      {data && view === 'lista' && <Pagination page={data.page} totalPages={data.totalPages} onPage={setPage} />}
     </div>
   )
 }

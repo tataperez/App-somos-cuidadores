@@ -291,3 +291,30 @@ export const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
   RETIRADA: 'Retirada',
   ANULADA: 'Anulada',
 }
+
+// ------------------------------------------------------------------ Fase 6
+
+export interface ScheduleConflict {
+  kind: 'SERVICIO_SOLAPADO' | 'AUSENCIA' | 'FUERA_DE_DISPONIBILIDAD'
+  blocking: boolean
+  message: string
+}
+
+export interface CandidateWorker {
+  workerId: string
+  fullName: string
+  phone: string | null
+  hasAccess: boolean
+  conflicts: ScheduleConflict[]
+}
+
+export interface ConflictItem {
+  serviceId: string
+  start: string
+  end: string
+  typeName: string
+  recipientName: string
+  workerId: string
+  workerName: string
+  reasons: string[]
+}

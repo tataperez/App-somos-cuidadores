@@ -103,6 +103,46 @@ class JdbcWorkerRepository implements WorkerRepository {
     }
 
     @Override
+    public List<Worker> searchActive(String text, int limit) {
+        return jdbc.sql("select " + WORKER_COLUMNS + " from worker where status = 'ACTIVO'"
+                + " and (cast(:q as varchar) is null or unaccent_lower(full_name) like :q)"
+                + " order by lower(full_name) limit :limit")
+            .param("q", SqlSearch.likePattern(text)).param("limit", limit)
+            .query(JdbcWorkerRepository::worker).list();
+    }
+
+    @Override
+    public List<Absence> blockingAbsences(java.util.Collection<UUID> workerIds, LocalDate from, LocalDate to) {
+        if (workerIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select " + ABSENCE_COLUMNS + " from worker_absence where worker_id in (:ids)"
+                + " and status in ('SOLICITADA', 'APROBADA') and start_date <= :to and end_date >= :from"
+                + " order by start_date")
+            .param("ids", List.copyOf(workerIds)).param("from", from).param("to", to)
+            .query(JdbcWorkerRepository::absence).list();
+    }
+
+    @Override
+    public java.util.Map<UUID, List<AvailabilitySlot>> availabilityOf(java.util.Collection<UUID> workerIds) {
+        java.util.Map<UUID, List<AvailabilitySlot>> out = new java.util.HashMap<>();
+        if (workerIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("select worker_id, day_of_week, start_time, end_time from worker_availability"
+                + " where worker_id in (:ids) order by day_of_week, start_time")
+            .param("ids", List.copyOf(workerIds))
+            .query((rs, n) -> {
+                out.computeIfAbsent(rs.getObject("worker_id", UUID.class), k -> new java.util.ArrayList<>())
+                    .add(new AvailabilitySlot(DayOfWeek.of(rs.getInt("day_of_week")),
+                        rs.getObject("start_time", LocalTime.class), rs.getObject("end_time", LocalTime.class)));
+                return null;
+            })
+            .list();
+        return out;
+    }
+
+    @Override
     public boolean taxIdUsedByAnother(String taxId, UUID excludeWorkerId) {
         return jdbc.sql("select exists (select 1 from worker where tax_id = :t and (cast(:ex as uuid) is null or id <> :ex))")
             .param("t", taxId).param("ex", excludeWorkerId).query(Boolean.class).single();

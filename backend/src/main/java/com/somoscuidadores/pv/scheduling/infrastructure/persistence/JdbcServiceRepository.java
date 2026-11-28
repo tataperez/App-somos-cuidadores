@@ -8,6 +8,7 @@ import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentSource;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.BusySlot;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceSchedule;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
@@ -140,6 +141,65 @@ class JdbcServiceRepository implements ServiceRepository {
         if (n != 1) {
             throw new OptimisticLockingFailureException("versión desactualizada");
         }
+        jdbc.sql("update service_assignment set service_range = tstzrange(:start, :end, '[)') where service_id = :id")
+            .param("id", s.id()).param("start", odt(s.schedule().start())).param("end", odt(s.schedule().end()))
+            .update();
+    }
+
+    // ================================================================== conflictos
+
+    @Override
+    public void lockWorkerSchedule(UUID workerId) {
+        jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:w, 0))").param("w", workerId.toString())
+            .query((rs, n) -> 1).list();
+    }
+
+    @Override
+    public java.util.Map<UUID, List<BusySlot>> busySlots(java.util.Collection<UUID> workerIds, Instant from,
+                                                        Instant to, UUID excludeServiceId) {
+        java.util.Map<UUID, List<BusySlot>> out = new java.util.HashMap<>();
+        if (workerIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                select a.worker_id, s.id, s.scheduled_start, s.scheduled_end, s.address, r.full_name, t.name
+                from service_assignment a
+                join service s on s.id = a.service_id
+                join care_recipient r on r.id = s.care_recipient_id
+                join service_type t on t.id = s.service_type_id
+                where a.worker_id in (:ids) and a.status = 'ACTIVA' and s.status = 'ASIGNADO'
+                  and s.scheduled_end > :from and s.scheduled_start < :to
+                  and (cast(:ex as uuid) is null or s.id <> :ex)
+                """)
+            .param("ids", List.copyOf(workerIds)).param("from", odt(from)).param("to", odt(to))
+            .param("ex", excludeServiceId)
+            .query((rs, n) -> {
+                out.computeIfAbsent(rs.getObject("worker_id", UUID.class), k -> new java.util.ArrayList<>())
+                    .add(new BusySlot(rs.getObject("id", UUID.class), instant(rs, "scheduled_start"),
+                        instant(rs, "scheduled_end"), rs.getString("address"),
+                        rs.getString("name") + ", " + rs.getString("full_name")));
+                return 1;
+            })
+            .list();
+        return out;
+    }
+
+    @Override
+    public List<AssignedService> assignedBetween(Instant from, Instant to) {
+        return jdbc.sql("""
+                select s.id, a.worker_id, s.scheduled_start, s.scheduled_end, s.address, r.full_name, t.name
+                from service s
+                join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
+                join care_recipient r on r.id = s.care_recipient_id
+                join service_type t on t.id = s.service_type_id
+                where s.status = 'ASIGNADO' and s.scheduled_end > :from and s.scheduled_start < :to
+                order by s.scheduled_start
+                """)
+            .param("from", odt(from)).param("to", odt(to))
+            .query((rs, n) -> new AssignedService(rs.getObject("id", UUID.class), rs.getObject("worker_id", UUID.class),
+                instant(rs, "scheduled_start"), instant(rs, "scheduled_end"), rs.getString("address"),
+                rs.getString("full_name"), rs.getString("name")))
+            .list();
     }
 
     // ================================================================== asignaciones
@@ -159,8 +219,10 @@ class JdbcServiceRepository implements ServiceRepository {
     @Override
     public void insertAssignment(Assignment a) {
         jdbc.sql("""
-                insert into service_assignment (id, service_id, worker_id, source, status, created_by, created_at)
-                values (:id, :service, :worker, :source, :status, :by, :at)
+                insert into service_assignment (id, service_id, worker_id, source, status, created_by, created_at,
+                                                service_range)
+                values (:id, :service, :worker, :source, :status, :by, :at,
+                        (select tstzrange(scheduled_start, scheduled_end, '[)') from service where id = :service))
                 """)
             .param("id", a.id()).param("service", a.serviceId()).param("worker", a.workerId())
             .param("source", a.source().name()).param("status", a.status().name())

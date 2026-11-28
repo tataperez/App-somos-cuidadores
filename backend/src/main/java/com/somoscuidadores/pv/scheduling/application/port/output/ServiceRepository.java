@@ -5,6 +5,7 @@ import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUs
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.BusySlot;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
 import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
@@ -43,6 +44,22 @@ public interface ServiceRepository {
 
     /** Propuestas abiertas al trabajador de servicios que aún no han empezado. */
     List<AgendaItem> offersOf(UUID workerId, Instant now);
+
+    // ------------------------------------------------------------------ conflictos (Fase 6)
+
+    /** Bloqueo transaccional por trabajador: serializa asignaciones simultáneas a la misma persona. */
+    void lockWorkerSchedule(UUID workerId);
+
+    /** Servicios ASIGNADOS a esos trabajadores que tocan [from, to), sin contar {@code excludeServiceId}. */
+    java.util.Map<UUID, List<BusySlot>> busySlots(java.util.Collection<UUID> workerIds, Instant from, Instant to,
+                                                 UUID excludeServiceId);
+
+    /** Servicios asignados en [from, to) con su trabajador (para revisar conflictos sobrevenidos). */
+    List<AssignedService> assignedBetween(Instant from, Instant to);
+
+    record AssignedService(UUID serviceId, UUID workerId, Instant start, Instant end, String address,
+                           String recipientName, String typeName) {
+    }
 
     // ------------------------------------------------------------------ tipos
 

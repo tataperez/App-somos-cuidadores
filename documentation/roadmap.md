@@ -10,7 +10,7 @@
 | 3 | Autenticación y roles | **Completada y verificada** ([resultados](phase3-verification.md)). C2 (paquetes) y C3/D4 (roles en español) aplicados; D7 con la propuesta recomendada |
 | 4 | Clientes y trabajadores | **Completada y verificada** ([resultados](phase4-verification.md)) |
 | 5 | Servicios y asignaciones | **Completada y verificada** ([resultados](phase5-verification.md)) |
-| 6 | Calendario y prevención de conflictos | — |
+| 6 | Calendario y prevención de conflictos | **Completada y verificada** ([resultados](phase6-verification.md)) |
 | 7 | Kilómetros, horas y mapas | — |
 | 8 | Tarifas y liquidaciones | — |
 | 9 | Notificaciones | — |

@@ -26,6 +26,12 @@ public interface WorkerRepository {
 
     List<Worker> findAllById(java.util.Collection<UUID> ids);
 
+    List<Worker> searchActive(String text, int limit);
+
+    List<Absence> blockingAbsences(java.util.Collection<UUID> workerIds, LocalDate from, LocalDate to);
+
+    java.util.Map<UUID, List<AvailabilitySlot>> availabilityOf(java.util.Collection<UUID> workerIds);
+
     boolean taxIdUsedByAnother(String taxId, UUID excludeWorkerId);
 
     void insert(Worker worker);

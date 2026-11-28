@@ -114,16 +114,20 @@ describe('servicios (oficina)', () => {
     expect(screen.queryByRole('button', { name: 'Asignar a un trabajador' })).not.toBeInTheDocument()
   })
 
-  it('para proponer solo se pueden elegir trabajadores con acceso a la app', async () => {
+  it('para proponer solo se pueden elegir trabajadores con acceso y sin conflictos (los avisos no bloquean)', async () => {
     let sent: unknown
     mockApi({
       'POST /api/v1/auth/refresh': () => json(session(officeUser())),
       'GET /api/v1/services/s1': () => json(detail()),
       'GET /api/v1/services/s1/history': () => json([]),
-      'GET /api/v1/workers': () => json(page([
-        { id: 'w1', fullName: 'Ana Con Acceso', taxId: '1', email: null, phone: null, status: 'ACTIVO', hasAccess: true, expiredQualifications: 0, pendingAbsences: 0 },
-        { id: 'w2', fullName: 'Berta Sin Acceso', taxId: '2', email: null, phone: null, status: 'ACTIVO', hasAccess: false, expiredQualifications: 0, pendingAbsences: 0 },
-      ])),
+      'GET /api/v1/services/s1/candidates': () => json([
+        { workerId: 'w1', fullName: 'Ana Con Acceso', phone: null, hasAccess: true, conflicts: [] },
+        { workerId: 'w2', fullName: 'Berta Sin Acceso', phone: null, hasAccess: false, conflicts: [] },
+        { workerId: 'w3', fullName: 'Carla Ocupada', phone: null, hasAccess: true, conflicts: [
+          { kind: 'SERVICIO_SOLAPADO', blocking: true, message: 'Tiene otro servicio de 09:00 a 11:00 (Aseo, Luis).' }] },
+        { workerId: 'w4', fullName: 'Dora Tardes', phone: null, hasAccess: true, conflicts: [
+          { kind: 'FUERA_DE_DISPONIBILIDAD', blocking: false, message: 'Está fuera de su disponibilidad habitual de ese día.' }] },
+      ]),
       'POST /api/v1/services/s1/offer': (body) => {
         sent = body
         return json(detail({ status: 'OFERTADO' }))
@@ -133,6 +137,10 @@ describe('servicios (oficina)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Proponer a trabajadores' }))
     const group = screen.getByRole('group', { name: 'Elegir trabajadores' })
     expect(await within(group).findByRole('checkbox', { name: /Berta Sin Acceso/ })).toBeDisabled()
+    expect(within(group).getByRole('checkbox', { name: /Carla Ocupada/ })).toBeDisabled()
+    expect(within(group).getByText('Tiene otro servicio de 09:00 a 11:00 (Aseo, Luis).')).toBeInTheDocument()
+    expect(within(group).getByRole('checkbox', { name: /Dora Tardes/ })).toBeEnabled() // un aviso no bloquea
+    expect(within(group).getByText(/Aviso: Está fuera de su disponibilidad/)).toBeInTheDocument()
     await userEvent.click(within(group).getByRole('checkbox', { name: /Ana Con Acceso/ }))
     await userEvent.click(within(group).getByRole('button', { name: 'Enviar propuesta' }))
     expect(await screen.findByText(/Propuesta enviada/)).toBeInTheDocument()

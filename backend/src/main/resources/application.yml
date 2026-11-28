@@ -54,6 +54,8 @@ app:
     access-token-ttl: PT15M
     refresh-token-ttl: P14D
     refresh-cookie-secure: true       # solo HTTPS; en desarrollo local se desactiva
+  scheduling:
+    travel-buffer: PT30M              # margen entre servicios en direcciones distintas (Fase 7: rutas reales)
   bootstrap:
     admin:                            # primer administrador; solo si no hay usuarios
       email: ${BOOTSTRAP_ADMIN_EMAIL:}

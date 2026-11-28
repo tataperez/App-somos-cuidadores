@@ -15,6 +15,7 @@ import WorkersPage from './pages/workers/WorkersPage'
 import ServiceDetailPage from './pages/services/ServiceDetailPage'
 import ServicesPage from './pages/services/ServicesPage'
 import ServiceTypesPage from './pages/services/ServiceTypesPage'
+import ConflictsPage from './pages/services/ConflictsPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 
 function Home() {
@@ -77,6 +78,7 @@ export function AppRoutes() {
           }
         />
         <Route path="servicios" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServicesPage /></RequirePermission>} />
+        <Route path="servicios/conflictos" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ConflictsPage /></RequirePermission>} />
         <Route path="servicios/:id" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceDetailPage /></RequirePermission>} />
         <Route path="tipos-servicio" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceTypesPage /></RequirePermission>} />
         <Route path="clientes" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientsPage /></RequirePermission>} />

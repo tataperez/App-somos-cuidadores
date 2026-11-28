@@ -22,6 +22,18 @@ import com.somoscuidadores.pv.scheduling.domain.exception.WorkerWithoutAccessExc
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.AbsenceSpan;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.BusySlot;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Candidate;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Conflict;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.WeeklySlot;
+import com.somoscuidadores.pv.scheduling.domain.exception.ScheduleConflictException;
+import com.somoscuidadores.pv.workers.application.port.input.WorkerDirectoryUseCase.AbsencePeriod;
+import com.somoscuidadores.pv.workers.domain.model.AbsenceStatus;
+import com.somoscuidadores.pv.workers.domain.model.AvailabilitySlot;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceSchedule;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
@@ -58,10 +70,13 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     private final RecordAuditEventUseCase audit;
     private final QueryAuditTrailUseCase auditTrail;
     private final Clock clock;
+    private final Duration travelBuffer;
 
     public SchedulingService(ServiceRepository services, CareRecipientDirectoryUseCase recipients,
                              WorkerDirectoryUseCase workers, RecordAuditEventUseCase audit,
-                             QueryAuditTrailUseCase auditTrail, Clock clock) {
+                             QueryAuditTrailUseCase auditTrail, Clock clock,
+                             @Value("${app.scheduling.travel-buffer:PT30M}") Duration travelBuffer) {
+        this.travelBuffer = travelBuffer;
         this.services = services;
         this.recipients = recipients;
         this.workers = workers;
@@ -122,6 +137,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             : activeType(in.serviceTypeId());
         ServiceSchedule schedule = ServiceSchedule.of(in.date(), in.startTime(), in.endTime());
         CareService next = current.reschedule(type.id(), schedule, in.instructions(), clock.instant());
+        if (current.status() == ServiceStatus.ASIGNADO) {
+            requireFree(workerInfo(activeAssignment(serviceId).workerId()), next);
+        }
         String oldTypeName = services.findType(current.serviceTypeId()).map(ServiceType::name).orElse("");
         Map<String, Object> changes = Changes.diff(auditFields(current, oldTypeName), auditFields(next, type.name()),
             Set.of());
@@ -139,8 +157,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     public ServiceDetail assign(UUID serviceId, UUID workerId, Actor actor) {
         CareService s = lock(serviceId);
         WorkerInfo w = assignableWorker(workerId);
-        Instant now = clock.instant();
         CareService next = s.assigned();
+        requireFree(w, s);
+        Instant now = clock.instant();
         for (Assignment open : openProposals(serviceId)) {
             services.updateAssignment(open.withdraw(now));
         }
@@ -171,6 +190,10 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             }
             if (!w.hasAccess()) {
                 throw new WorkerWithoutAccessException();
+            }
+            List<Conflict> conflicts = conflictsFor(List.of(w.id()), s).get(w.id());
+            if (ScheduleConflicts.blocks(conflicts)) {
+                throw conflictError(w, conflicts);
             }
             if (!alreadyProposed.contains(id)) {
                 services.insertAssignment(Assignment.proposal(serviceId, id, actor.userId(), now));
@@ -261,6 +284,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         if (!me.active()) {
             throw new WorkerNotAssignableException();
         }
+        requireFree(me, s);
         services.updateAssignment(current.accept(note, now));
         for (Assignment other : openProposals(s.id())) {
             if (!other.id().equals(current.id())) {
@@ -323,6 +347,107 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             id.toString(), Changes.diff(Changes.fields("nombre", t.name(), "activo", t.active()),
                 Changes.fields("nombre", next.name(), "activo", next.active()), Set.of()), actor.ipAddress()));
         return next;
+    }
+
+    // ================================================================== conflictos (Fase 6)
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CandidateView> candidates(UUID serviceId, String text) {
+        CareService s = load(serviceId);
+        List<WorkerInfo> found = workers.searchActive(text, 20);
+        Map<UUID, List<Conflict>> conflicts = conflictsFor(found.stream().map(WorkerInfo::id).toList(), s);
+        return found.stream()
+            .map(w -> new CandidateView(w.id(), w.fullName(), w.phone(), w.hasAccess(), conflicts.get(w.id())))
+            .sorted(java.util.Comparator.comparing((CandidateView c) -> ScheduleConflicts.blocks(c.conflicts()))
+                .thenComparing(c -> !c.conflicts().isEmpty()))
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConflictView> conflicts(LocalDate from, LocalDate to) {
+        LocalDate f = from == null ? LocalDate.now(clock) : from;
+        LocalDate t = to == null || to.isBefore(f) ? f.plusDays(30) : to;
+        Instant rangeStart = f.atStartOfDay(BusinessTime.ZONE).toInstant();
+        Instant rangeEnd = t.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant();
+        List<ServiceRepository.AssignedService> assigned = services.assignedBetween(rangeStart, rangeEnd);
+        Set<UUID> workerIds = assigned.stream().map(ServiceRepository.AssignedService::workerId)
+            .collect(java.util.stream.Collectors.toSet());
+        Map<UUID, WorkerInfo> names = workers.findAll(workerIds);
+        Map<UUID, List<AbsencePeriod>> absences = workers.blockingAbsences(workerIds, f.minusDays(1), t.plusDays(1));
+        Map<UUID, List<BusySlot>> busy = services.busySlots(workerIds, rangeStart.minus(Duration.ofDays(1)),
+            rangeEnd.plus(Duration.ofDays(1)), null);
+        List<ConflictView> out = new java.util.ArrayList<>();
+        for (ServiceRepository.AssignedService a : assigned) {
+            List<BusySlot> others = busy.getOrDefault(a.workerId(), List.of()).stream()
+                .filter(b -> !b.serviceId().equals(a.serviceId())).toList();
+            List<Conflict> found = ScheduleConflicts.evaluate(new Candidate(a.start(), a.end(), a.address()), others,
+                absenceSpans(absences.get(a.workerId())), List.of(), travelBuffer);
+            List<String> reasons = found.stream().filter(Conflict::blocking).map(Conflict::message).toList();
+            if (!reasons.isEmpty()) {
+                WorkerInfo w = names.get(a.workerId());
+                out.add(new ConflictView(a.serviceId(), a.start(), a.end(), a.typeName(), a.recipientName(),
+                    a.workerId(), w == null ? "(desconocido)" : w.fullName(), reasons));
+            }
+        }
+        return out;
+    }
+
+    /** Bloquea la agenda del trabajador y comprueba que puede hacer el servicio; si no, 409 con los motivos. */
+    private void requireFree(WorkerInfo w, CareService s) {
+        services.lockWorkerSchedule(w.id());
+        List<Conflict> conflicts = conflictsFor(List.of(w.id()), s).get(w.id());
+        if (ScheduleConflicts.blocks(conflicts)) {
+            throw conflictError(w, conflicts);
+        }
+    }
+
+    private static ScheduleConflictException conflictError(WorkerInfo w, List<Conflict> conflicts) {
+        return new ScheduleConflictException(w.fullName(),
+            conflicts.stream().filter(Conflict::blocking).map(Conflict::message).toList());
+    }
+
+    /** Conflictos de cada trabajador con el servicio (sin contar el propio servicio entre sus ocupaciones). */
+    private Map<UUID, List<Conflict>> conflictsFor(List<UUID> workerIds, CareService s) {
+        Instant start = s.schedule().start();
+        Instant end = s.schedule().end();
+        Duration margin = travelBuffer.plusHours(1);
+        Map<UUID, List<BusySlot>> busy = services.busySlots(workerIds, start.minus(margin), end.plus(margin), s.id());
+        LocalDate firstDay = start.atZone(BusinessTime.ZONE).toLocalDate();
+        LocalDate lastDay = end.atZone(BusinessTime.ZONE).toLocalDate();
+        Map<UUID, List<AbsencePeriod>> absences = workers.blockingAbsences(workerIds, firstDay, lastDay);
+        Map<UUID, List<AvailabilitySlot>> availability = workers.availability(workerIds);
+        Candidate candidate = new Candidate(start, end, s.address());
+        Map<UUID, List<Conflict>> out = new java.util.HashMap<>();
+        for (UUID id : workerIds) {
+            List<WeeklySlot> week = availability.getOrDefault(id, List.of()).stream()
+                .map(a -> new WeeklySlot(a.dayOfWeek(), a.start(), a.end())).toList();
+            out.put(id, ScheduleConflicts.evaluate(candidate, busy.getOrDefault(id, List.of()),
+                absenceSpans(absences.get(id)), week, travelBuffer));
+        }
+        return out;
+    }
+
+    private static List<AbsenceSpan> absenceSpans(List<AbsencePeriod> periods) {
+        if (periods == null) {
+            return List.of();
+        }
+        return periods.stream().map(p -> new AbsenceSpan(p.startDate(), p.endDate(), absenceLabel(p),
+            p.status() == AbsenceStatus.SOLICITADA)).toList();
+    }
+
+    private static String absenceLabel(AbsencePeriod p) {
+        return switch (p.type()) {
+            case VACACIONES -> "vacaciones";
+            case BAJA_MEDICA -> "baja médica";
+            case ASUNTOS_PROPIOS -> "asuntos propios";
+            case OTRA -> "otra";
+        };
+    }
+
+    private WorkerInfo workerInfo(UUID workerId) {
+        return workers.find(workerId).orElseThrow(WorkerNotAssignableException::new);
     }
 
     // ================================================================== auxiliares

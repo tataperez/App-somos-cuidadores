@@ -22,8 +22,13 @@ const ACTION_LABEL: Record<string, string> = {
   SERVICIO_CANCELADO: 'Cancelado',
 }
 
+/** Orden natural de los campos (jsonb no conserva el orden en que se guardaron). */
+const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'tipo', 'inicio', 'fin', 'instrucciones', 'modo', 'motivo']
+
 function describe(changes: Record<string, unknown>): string {
+  const rank = (k: string) => (FIELD_ORDER.indexOf(k) === -1 ? FIELD_ORDER.length : FIELD_ORDER.indexOf(k))
   return Object.entries(changes)
+    .sort(([a], [b]) => rank(a) - rank(b))
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
     .map(([k, v]) => {
       if (Array.isArray(v)) return `${k}: ${v.join(', ')}`
@@ -126,11 +131,11 @@ export default function ServiceDetailPage() {
         {s.status === 'PENDIENTE' && <p className="mb-3 text-ink/70">Sin asignar.</p>}
 
         {panel === 'assign' && (
-          <WorkerPicker mode="single" submitLabel="Asignar" busy={busy} onCancel={() => setPanel(null)}
+          <WorkerPicker mode="single" serviceId={s.id} submitLabel="Asignar" busy={busy} onCancel={() => setPanel(null)}
             onSubmit={([w]) => run(() => servicesApi.assign(s.id, w), 'Servicio asignado.')} />
         )}
         {panel === 'offer' && (
-          <WorkerPicker mode="multi" submitLabel="Enviar propuesta" busy={busy} onCancel={() => setPanel(null)}
+          <WorkerPicker mode="multi" serviceId={s.id} submitLabel="Enviar propuesta" busy={busy} onCancel={() => setPanel(null)}
             onSubmit={(ids) => run(() => servicesApi.offer(s.id, ids), 'Propuesta enviada. Verán el servicio en su agenda para aceptarlo.')} />
         )}
         {panel === 'cancel' && <CancelForm busy={busy} onCancel={() => setPanel(null)}

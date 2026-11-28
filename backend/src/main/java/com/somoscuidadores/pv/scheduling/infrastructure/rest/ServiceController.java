@@ -2,6 +2,8 @@ package com.somoscuidadores.pv.scheduling.infrastructure.rest;
 
 import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase.AuditEntry;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
+import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.CandidateView;
+import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ConflictView;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceDetail;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceInput;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceQuery;
@@ -114,6 +116,20 @@ class ServiceController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         return services.search(new ServiceQuery(from, to, status, workerId, clientId, q), new PageQuery(page, size));
+    }
+
+    @GetMapping("/conflicts")
+    @Operation(summary = "Servicios asignados cuyo trabajador ya no puede hacerlos (ausencia o solape sobrevenidos)")
+    List<ConflictView> conflicts(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return services.conflicts(from, to);
+    }
+
+    @GetMapping("/{id}/candidates")
+    @Operation(summary = "Trabajadores para este servicio con sus conflictos (bloqueantes) y avisos")
+    List<CandidateView> candidates(@PathVariable UUID id, @RequestParam(required = false) String q) {
+        return services.candidates(id, q);
     }
 
     @GetMapping("/{id}")

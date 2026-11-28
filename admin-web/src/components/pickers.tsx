@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { recipientsApi, workersApi } from '../api/records'
-import type { RecipientOption, WorkerSummary } from '../api/types'
+import { useCallback, useEffect, useState } from 'react'
+import { recipientsApi, servicesApi, workersApi } from '../api/records'
+import type { RecipientOption, ScheduleConflict } from '../api/types'
 
 const inputClass =
   'min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-pine'
@@ -65,20 +65,42 @@ export function RecipientPicker({ value, onChange, error }: {
   )
 }
 
-const searchWorkers = (q: string) => workersApi.search({ q, status: 'ACTIVO', size: 20 }).then((p) => p.content)
+/** Candidato normalizado: de la búsqueda general o de los candidatos del servicio (con conflictos). */
+interface Option {
+  id: string
+  fullName: string
+  phone: string | null
+  hasAccess: boolean
+  conflicts: ScheduleConflict[]
+}
 
-/** Elige uno (modo "single") o varios trabajadores (modo "multi"; solo los que tienen acceso a la app). */
-export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy }: {
+const searchWorkers = (q: string): Promise<Option[]> =>
+  workersApi.search({ q, status: 'ACTIVO', size: 20 }).then((p) =>
+    p.content.map((w) => ({ id: w.id, fullName: w.fullName, phone: w.phone, hasAccess: w.hasAccess, conflicts: [] })))
+
+/**
+ * Elige uno (modo "single") o varios trabajadores (modo "multi"; solo los que tienen acceso a la app).
+ * Con {@code serviceId} muestra, para ese servicio, quién está libre, quién tiene conflicto (no seleccionable,
+ * con el motivo) y quién queda fuera de su disponibilidad habitual (aviso).
+ */
+export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serviceId }: {
   mode: 'single' | 'multi'
   onSubmit: (ids: string[]) => void
   submitLabel: string
   onCancel: () => void
   busy?: boolean
+  serviceId?: string
 }) {
   const [text, setText] = useState('')
-  const [selected, setSelected] = useState<WorkerSummary[]>([])
-  const results = useDebouncedSearch(text, searchWorkers)
-  const toggle = (w: WorkerSummary) =>
+  const [selected, setSelected] = useState<Option[]>([])
+  const search = useCallback(
+    (q: string): Promise<Option[]> => serviceId
+      ? servicesApi.candidates(serviceId, q).then((list) => list.map((c) => ({
+        id: c.workerId, fullName: c.fullName, phone: c.phone, hasAccess: c.hasAccess, conflicts: c.conflicts })))
+      : searchWorkers(q),
+    [serviceId])
+  const results = useDebouncedSearch(text, search)
+  const toggle = (w: Option) =>
     setSelected((s) => (s.some((x) => x.id === w.id) ? s.filter((x) => x.id !== w.id) : mode === 'single' ? [w] : [...s, w]))
 
   return (
@@ -90,22 +112,30 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy }: {
       <input id="worker-search" type="search" className={inputClass} placeholder="Buscar por nombre"
         value={text} onChange={(e) => setText(e.target.value)} />
       {results && (
-        <ul className="max-h-60 divide-y divide-ink/10 overflow-y-auto rounded-md border border-ink/10 bg-white"
+        <ul className="max-h-72 divide-y divide-ink/10 overflow-y-auto rounded-md border border-ink/10 bg-white"
           aria-label="Resultados de trabajadores">
           {results.length === 0 && <li className="p-3 text-sm text-ink/60">Sin resultados.</li>}
           {results.map((w) => {
-            const disabled = mode === 'multi' && !w.hasAccess
+            const blocking = w.conflicts.filter((c) => c.blocking)
+            const warnings = w.conflicts.filter((c) => !c.blocking)
+            const noAccess = mode === 'multi' && !w.hasAccess
+            const disabled = noAccess || blocking.length > 0
             const checked = selected.some((x) => x.id === w.id)
             return (
               <li key={w.id}>
-                <label className={`flex min-h-11 items-center gap-3 p-3 ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-ink/5'}`}>
-                  <input type={mode === 'single' ? 'radio' : 'checkbox'} name="worker" checked={checked}
+                <label className={`flex min-h-11 items-start gap-3 p-3 ${disabled ? 'opacity-70' : 'cursor-pointer hover:bg-ink/5'}`}>
+                  <input className="mt-1" type={mode === 'single' ? 'radio' : 'checkbox'} name="worker" checked={checked}
                     disabled={disabled} onChange={() => toggle(w)} />
-                  <span>
-                    <span className="block font-medium">{w.fullName}</span>
-                    <span className="block text-sm text-ink/60">
-                      {disabled ? 'Sin acceso a la app: no puede recibir propuestas' : w.phone ?? ''}
+                  <span className="min-w-0">
+                    <span className="block font-medium">
+                      {w.fullName}
+                      {serviceId && !disabled && warnings.length === 0 && (
+                        <span className="ml-2 rounded bg-pine-soft px-1.5 py-0.5 text-xs text-pine">Libre</span>
+                      )}
                     </span>
+                    {noAccess && <span className="block text-sm text-ink/60">Sin acceso a la app: no puede recibir propuestas</span>}
+                    {blocking.map((c, i) => <span key={i} className="block text-sm text-alert">{c.message}</span>)}
+                    {warnings.map((c, i) => <span key={i} className="block text-sm text-amber-800">Aviso: {c.message}</span>)}
                   </span>
                 </label>
               </li>

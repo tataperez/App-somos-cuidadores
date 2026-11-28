@@ -11,6 +11,7 @@ interface Counts {
   workers: number
   pending: number
   unassigned: number
+  conflicts: number
 }
 
 export default function DashboardPage() {
@@ -26,11 +27,12 @@ export default function DashboardPage() {
       can('SERVICIOS_GESTIONAR')
         ? servicesApi.search({ from: todayMadrid(), to: addDays(todayMadrid(), 6), status: 'PENDIENTE', size: 1 })
         : null,
+      can('SERVICIOS_GESTIONAR') ? servicesApi.conflicts(todayMadrid(), addDays(todayMadrid(), 30)) : null,
     ])
-      .then(([c, w, p, u]) => {
+      .then(([c, w, p, u, k]) => {
         if (!cancelled) {
           setCounts({ clients: c?.totalElements ?? 0, workers: w?.totalElements ?? 0, pending: p?.length ?? 0,
-            unassigned: u?.totalElements ?? 0 })
+            unassigned: u?.totalElements ?? 0, conflicts: k?.length ?? 0 })
         }
       })
       .catch(() => undefined)
@@ -47,6 +49,9 @@ export default function DashboardPage() {
       </div>
       {counts && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {counts.conflicts > 0 && (
+            <Tile to="/panel/servicios/conflictos" label="Conflictos de agenda" value={counts.conflicts} highlight />
+          )}
           <Tile to="/panel/servicios?status=PENDIENTE" label="Servicios sin asignar (7 días)" value={counts.unassigned}
             highlight={counts.unassigned > 0} />
           <Tile to="/panel/clientes" label="Clientes activos" value={counts.clients} />

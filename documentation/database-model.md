@@ -226,6 +226,11 @@ erDiagram
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
 
+**Fase 6 (migración V6):** `service_assignment.service_range` (`tstzrange` [inicio, fin)) y restricción
+`EXCLUDE USING gist (worker_id WITH =, service_range WITH &&) WHERE status = 'ACTIVA'`: la base de datos impide dos
+servicios activos solapados del mismo trabajador (última defensa; el margen de desplazamiento, las ausencias y la
+disponibilidad se comprueban en la aplicación con un bloqueo por trabajador `pg_advisory_xact_lock`).
+
 **Fase 5 (migración V5):** `SERVICE_TYPE` (con catálogo inicial), `SERVICE` y `SERVICE_ASSIGNMENT`. Diferencias con el
 diseño inicial: estados en español (`PENDIENTE/OFERTADO/ASIGNADO/CANCELADO`); ofertas y asignaciones en una sola tabla
 (`source` DIRECTA/OFERTA; `status` PROPUESTA/ACTIVA/RECHAZADA/RETIRADA/ANULADA) en lugar de `SERVICE_OFFER`; índice

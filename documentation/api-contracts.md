@@ -88,6 +88,18 @@ siguiente (noches). Máx. 24 h. La respuesta incluye además `start`/`end` (inst
 | GET | `/api/v1/workers/me/offers` | `AGENDA_PROPIA` | Propuestas abiertas (sin notas de salud) |
 | POST | `/api/v1/workers/me/offers/{assignmentId}/accept` · `reject` | `AGENDA_PROPIA` | Gana la primera aceptación (bloqueo de fila + índice único): `409 oferta-no-disponible` al resto. Ajena → 404 |
 
+## Fase 6 — implementado (conflictos de agenda y calendario)
+
+Asignar, proponer, aceptar y reprogramar un servicio asignado comprueban si el trabajador puede hacerlo:
+otro servicio solapado o sin margen de desplazamiento (`app.scheduling.travel-buffer`, 30 min por defecto; 0 en la
+misma dirección), o una ausencia solicitada/aprobada que toca algún día del servicio (Europe/Madrid). Si no puede:
+`409 conflicto-agenda` con `trabajador` y `conflictos[]` (textos). Estar fuera de la disponibilidad habitual es solo un aviso.
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET | `/api/v1/services/{id}/candidates?q=` | `SERVICIOS_GESTIONAR` | Trabajadores de alta con `conflicts[{kind, blocking, message}]`; primero los libres |
+| GET | `/api/v1/services/conflicts?from=&to=` | `SERVICIOS_GESTIONAR` | Servicios asignados que su trabajador ya no puede hacer (p. ej. baja posterior) |
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

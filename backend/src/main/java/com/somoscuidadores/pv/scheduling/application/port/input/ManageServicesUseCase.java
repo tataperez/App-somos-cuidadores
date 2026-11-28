@@ -3,6 +3,7 @@ package com.somoscuidadores.pv.scheduling.application.port.input;
 import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase.AuditEntry;
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Conflict;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
@@ -38,6 +39,19 @@ public interface ManageServicesUseCase {
     ServiceDetail cancel(UUID serviceId, String reason, Actor actor);
 
     List<AuditEntry> history(UUID serviceId);
+
+    /** Trabajadores de alta para este servicio, cada uno con sus conflictos (bloqueantes o avisos). */
+    List<CandidateView> candidates(UUID serviceId, String text);
+
+    /** Servicios asignados en [from, to] cuyo trabajador ya no puede hacerlos (p. ej. baja registrada después). */
+    List<ConflictView> conflicts(LocalDate from, LocalDate to);
+
+    record CandidateView(UUID workerId, String fullName, String phone, boolean hasAccess, List<Conflict> conflicts) {
+    }
+
+    record ConflictView(UUID serviceId, Instant start, Instant end, String typeName, String recipientName,
+                        UUID workerId, String workerName, List<String> reasons) {
+    }
 
     record ServiceQuery(LocalDate from, LocalDate to, ServiceStatus status, UUID workerId, UUID clientId,
                         String text) {

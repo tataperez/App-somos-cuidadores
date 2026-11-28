@@ -11,7 +11,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 5 completada (servicios y asignaciones).** Además de lo anterior: servicios con horario de Madrid
+> **Estado: Fase 6 completada (conflictos de agenda y calendario).** No se puede asignar a quien tiene otro servicio
+> solapado, no llega a tiempo o está de ausencia; vista semanal y lista de conflictos sobrevenidos.
+>
+> **Fase 5 completada (servicios y asignaciones).** Además de lo anterior: servicios con horario de Madrid
 > (también nocturnos), asignación directa o por propuesta con aceptación del trabajador, cancelación e historial.
 >
 > **Fase 4 completada (clientes y trabajadores).** Inicio de sesión y roles, usuarios, clientes con personas
@@ -115,6 +118,8 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 6 (conflictos y calendario)](documentation/phase6-verification.md)
+- [Verificación de la Fase 5 (servicios)](documentation/phase5-verification.md)
 - [Verificación de la Fase 4 (clientes y trabajadores)](documentation/phase4-verification.md)
 - [Verificación de la Fase 3 (autenticación)](documentation/phase3-verification.md)
 - [Verificación de la Fase 2 (entorno)](documentation/phase2-verification.md)
