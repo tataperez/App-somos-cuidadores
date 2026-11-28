@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { absencesApi, clientsApi, servicesApi, workersApi } from '../api/records'
+import { absencesApi, clientsApi, mileageApi, servicesApi, workersApi } from '../api/records'
 import { addDays, todayMadrid } from '../components/common'
 import { ROLE_LABEL } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -12,6 +12,7 @@ interface Counts {
   pending: number
   unassigned: number
   conflicts: number
+  mileage: number
 }
 
 export default function DashboardPage() {
@@ -28,11 +29,14 @@ export default function DashboardPage() {
         ? servicesApi.search({ from: todayMadrid(), to: addDays(todayMadrid(), 6), status: 'PENDIENTE', size: 1 })
         : null,
       can('SERVICIOS_GESTIONAR') ? servicesApi.conflicts(todayMadrid(), addDays(todayMadrid(), 30)) : null,
+      can('SERVICIOS_GESTIONAR')
+        ? mileageApi.search({ status: 'PENDIENTE', from: addDays(todayMadrid(), -30), to: todayMadrid() })
+        : null,
     ])
-      .then(([c, w, p, u, k]) => {
+      .then(([c, w, p, u, k, m]) => {
         if (!cancelled) {
           setCounts({ clients: c?.totalElements ?? 0, workers: w?.totalElements ?? 0, pending: p?.length ?? 0,
-            unassigned: u?.totalElements ?? 0, conflicts: k?.length ?? 0 })
+            unassigned: u?.totalElements ?? 0, conflicts: k?.length ?? 0, mileage: m?.length ?? 0 })
         }
       })
       .catch(() => undefined)
@@ -54,6 +58,9 @@ export default function DashboardPage() {
           )}
           <Tile to="/panel/servicios?status=PENDIENTE" label="Servicios sin asignar (7 días)" value={counts.unassigned}
             highlight={counts.unassigned > 0} />
+          {counts.mileage > 0 && (
+            <Tile to="/panel/kilometros" label="Km por revisar (30 días)" value={counts.mileage} highlight />
+          )}
           <Tile to="/panel/clientes" label="Clientes activos" value={counts.clients} />
           <Tile to="/panel/trabajadores" label="Trabajadores de alta" value={counts.workers} />
           <Tile to="/panel/ausencias" label="Ausencias por decidir" value={counts.pending} highlight={counts.pending > 0} />

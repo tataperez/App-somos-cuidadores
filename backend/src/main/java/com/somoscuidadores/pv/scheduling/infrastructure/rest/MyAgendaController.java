@@ -1,11 +1,13 @@
 package com.somoscuidadores.pv.scheduling.infrastructure.rest;
 
+import com.somoscuidadores.pv.scheduling.application.port.input.ServiceExecutionUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
 import com.somoscuidadores.pv.shared.infrastructure.rest.RequestActor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -30,12 +32,32 @@ import org.springframework.web.bind.annotation.RestController;
 class MyAgendaController {
 
     private final WorkerAgendaUseCase agenda;
+    private final ServiceExecutionUseCase execution;
 
-    MyAgendaController(WorkerAgendaUseCase agenda) {
+    MyAgendaController(WorkerAgendaUseCase agenda, ServiceExecutionUseCase execution) {
         this.agenda = agenda;
+        this.execution = execution;
     }
 
     record NoteRequest(String note) {
+    }
+
+    /** {@code serviceKm}: km recorridos durante el servicio (acompañamientos, recados), opcional. */
+    record CheckOutRequest(String note, BigDecimal serviceKm) {
+    }
+
+    @PostMapping("/services/{serviceId}/check-in")
+    @Operation(summary = "Ficho la entrada (desde una hora antes del inicio)")
+    AgendaItem checkIn(@PathVariable UUID serviceId, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return execution.checkIn(serviceId, RequestActor.of(jwt, request));
+    }
+
+    @PostMapping("/services/{serviceId}/check-out")
+    @Operation(summary = "Ficho la salida; el servicio queda realizado")
+    AgendaItem checkOut(@PathVariable UUID serviceId, @RequestBody(required = false) CheckOutRequest body,
+                        @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return execution.checkOut(serviceId, body == null ? null : body.note(),
+            body == null ? null : body.serviceKm(), RequestActor.of(jwt, request));
     }
 
     @GetMapping("/services")

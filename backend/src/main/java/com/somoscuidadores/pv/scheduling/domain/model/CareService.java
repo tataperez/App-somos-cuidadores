@@ -14,7 +14,8 @@ import java.util.UUID;
  *       │  ▲                    │                       │
  *       │  └────desasignar──────┼───────────────────────┘
  *       └──asignar directo─────────────────────────────▶ ASIGNADO
- *   (cualquiera salvo CANCELADO) ──cancelar──▶ CANCELADO   (nunca se borra)
+ *   ASIGNADO ──salida fichada / horas registradas──▶ REALIZADO
+ *   (cualquiera salvo REALIZADO o CANCELADO) ──cancelar──▶ CANCELADO   (nunca se borra)
  * </pre>
  */
 public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID serviceTypeId, ServiceSchedule schedule,
@@ -41,6 +42,7 @@ public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID ser
 
     public CareService reschedule(UUID typeId, ServiceSchedule newSchedule, String newInstructions, Instant now) {
         requireNot(ServiceStatus.CANCELADO);
+        requireNot(ServiceStatus.REALIZADO);
         if (!newSchedule.start().equals(schedule.start()) || !newSchedule.end().equals(schedule.end())) {
             requireFuture(newSchedule, now);
         }
@@ -69,8 +71,15 @@ public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID ser
         return status == ServiceStatus.OFERTADO ? withStatus(ServiceStatus.PENDIENTE) : this;
     }
 
+    /** Horas reales completas: el servicio queda realizado. */
+    public CareService completed() {
+        requireOneOf(ServiceStatus.ASIGNADO, ServiceStatus.REALIZADO);
+        return withStatus(ServiceStatus.REALIZADO);
+    }
+
     public CareService cancel(String reason, Instant now) {
         requireNot(ServiceStatus.CANCELADO);
+        requireNot(ServiceStatus.REALIZADO);
         String r = Fields.required(reason, "El motivo de la cancelación", 500);
         return new CareService(id, careRecipientId, clientId, serviceTypeId, schedule, address, instructions,
             ServiceStatus.CANCELADO, r, now, createdBy, createdAt, version);

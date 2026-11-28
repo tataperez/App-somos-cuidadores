@@ -45,7 +45,9 @@ test('administración crea un trabajador; el trabajador entra a su agenda y no p
 
   // --- Trabajador
   await login(page, workerEmail, WORKER_PASSWORD)
-  await expect(page.getByRole('heading', { name: 'Mi agenda' })).toBeVisible()
+  // Usuario TRABAJADOR sin ficha de trabajador: entra en su zona y se le indica que avise a la oficina
+  await expect(page.getByRole('heading', { name: 'Hola, Prueba E2E Trabajador' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('no está vinculado a una ficha de trabajador')
   await expect(page).toHaveURL(/\/trabajador$/)
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-3-trabajador.png`, fullPage: true })
 
@@ -55,7 +57,7 @@ test('administración crea un trabajador; el trabajador entra a su agenda y no p
 
   // Recargar la página mantiene la sesión (renovación con la cookie HttpOnly)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Mi agenda' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hola, Prueba E2E Trabajador' })).toBeVisible()
   const cookies = await page.context().cookies()
   const refresh = cookies.find((c) => c.name === 'pv_refresh')
   expect(refresh?.httpOnly).toBe(true)

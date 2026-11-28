@@ -11,7 +11,11 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 6 completada (conflictos de agenda y calendario).** No se puede asignar a quien tiene otro servicio
+> **Estado: Fase 7 completada (horas reales y kilómetros).** Los trabajadores fichan entrada y salida desde su agenda;
+> la oficina registra o corrige horas con motivo; los km de desplazamiento entre servicios y los hechos durante el
+> servicio se revisan y autorizan. Todavía **sin proveedor de mapas** (margen fijo y km a mano): ver «Mapas» más abajo.
+>
+> **Fase 6 completada (conflictos de agenda y calendario).** No se puede asignar a quien tiene otro servicio
 > solapado, no llega a tiempo o está de ausencia; vista semanal y lista de conflictos sobrevenidos.
 >
 > **Fase 5 completada (servicios y asignaciones).** Además de lo anterior: servicios con horario de Madrid
@@ -110,6 +114,10 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - **Nunca** se versionan `.env` ni secretos; solo `*.env.example` con marcadores `CHANGE_ME_LOCAL_ONLY`.
 - Producción usa **PostgreSQL remoto** con TLS (`...?sslmode=require`). El contenedor de Compose es solo para desarrollo.
 - La aplicación web no guarda datos de negocio en el dispositivo.
+- **Mapas:** `app.routing.provider=none` (por defecto). Sin proveedor, la agenda exige 30 min entre servicios en casas
+  distintas (`app.scheduling.travel-buffer`) y los km de desplazamiento se introducen a mano en «Kilómetros». Para
+  conectar Google Routes u otro hace falta un adaptador de `RoutingPort` y su clave de API **solo en el backend**
+  (variable de entorno, nunca en el código ni en el navegador).
 
 ## Documentación
 
@@ -118,6 +126,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 7 (horas reales y kilómetros)](documentation/phase7-verification.md)
 - [Verificación de la Fase 6 (conflictos y calendario)](documentation/phase6-verification.md)
 - [Verificación de la Fase 5 (servicios)](documentation/phase5-verification.md)
 - [Verificación de la Fase 4 (clientes y trabajadores)](documentation/phase4-verification.md)

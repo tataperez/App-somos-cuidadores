@@ -5,5 +5,7 @@ public enum ServiceStatus {
     PENDIENTE,
     OFERTADO,
     ASIGNADO,
+    /** Con horas reales completas (entrada y salida). */
+    REALIZADO,
     CANCELADO
 }

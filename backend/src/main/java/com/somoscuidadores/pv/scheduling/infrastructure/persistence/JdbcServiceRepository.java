@@ -8,7 +8,9 @@ import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentSource;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ExecutionSource;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.BusySlot;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceSchedule;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
@@ -167,7 +169,7 @@ class JdbcServiceRepository implements ServiceRepository {
                 join service s on s.id = a.service_id
                 join care_recipient r on r.id = s.care_recipient_id
                 join service_type t on t.id = s.service_type_id
-                where a.worker_id in (:ids) and a.status = 'ACTIVA' and s.status = 'ASIGNADO'
+                where a.worker_id in (:ids) and a.status = 'ACTIVA' and s.status in ('ASIGNADO', 'REALIZADO')
                   and s.scheduled_end > :from and s.scheduled_start < :to
                   and (cast(:ex as uuid) is null or s.id <> :ex)
                 """)
@@ -247,12 +249,13 @@ class JdbcServiceRepository implements ServiceRepository {
         return jdbc.sql("""
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end,
                        t.name as type_name, r.full_name as recipient_name, s.address, r.phone, s.instructions,
-                       r.care_notes
+                       r.care_notes, s.status, e.actual_start, e.actual_end
                 from service_assignment a
                 join service s on s.id = a.service_id
                 join service_type t on t.id = s.service_type_id
                 join care_recipient r on r.id = s.care_recipient_id
-                where a.worker_id = :w and a.status = 'ACTIVA' and s.status = 'ASIGNADO'
+                left join service_execution e on e.service_id = s.id
+                where a.worker_id = :w and a.status = 'ACTIVA' and s.status in ('ASIGNADO', 'REALIZADO')
                   and s.scheduled_end > :from and s.scheduled_start < :to
                 order by s.scheduled_start
                 """)
@@ -265,7 +268,8 @@ class JdbcServiceRepository implements ServiceRepository {
     public List<AgendaItem> offersOf(UUID workerId, Instant now) {
         return jdbc.sql("""
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end,
-                       t.name as type_name, r.full_name as recipient_name, s.address, null as phone, s.instructions
+                       t.name as type_name, r.full_name as recipient_name, s.address, null as phone, s.instructions,
+                       s.status, null::timestamptz as actual_start, null::timestamptz as actual_end
                 from service_assignment a
                 join service s on s.id = a.service_id
                 join service_type t on t.id = s.service_type_id
@@ -277,6 +281,71 @@ class JdbcServiceRepository implements ServiceRepository {
             .param("w", workerId).param("now", odt(now))
             .query((rs, n) -> agendaItem(rs, null)) // sin notas de salud hasta que lo tenga asignado
             .list();
+    }
+
+    // ================================================================== horas reales
+
+    private static final String EXECUTION_COLUMNS = "service_id, assignment_id, worker_id, actual_start, actual_end, "
+        + "start_source, end_source, note, version";
+
+    @Override
+    public Optional<ServiceExecution> findExecution(UUID serviceId) {
+        return jdbc.sql("select " + EXECUTION_COLUMNS + " from service_execution where service_id = :s")
+            .param("s", serviceId)
+            .query((rs, n) -> new ServiceExecution(rs.getObject("service_id", UUID.class),
+                rs.getObject("assignment_id", UUID.class), rs.getObject("worker_id", UUID.class),
+                instant(rs, "actual_start"), instant(rs, "actual_end"),
+                ExecutionSource.valueOf(rs.getString("start_source")),
+                rs.getString("end_source") == null ? null : ExecutionSource.valueOf(rs.getString("end_source")),
+                rs.getString("note"), rs.getLong("version")))
+            .optional();
+    }
+
+    @Override
+    public void insertExecution(ServiceExecution e) {
+        jdbc.sql("""
+                insert into service_execution (service_id, assignment_id, worker_id, actual_start, actual_end,
+                                               start_source, end_source, note, version)
+                values (:s, :a, :w, :start, :end, :startSource, :endSource, :note, 0)
+                """)
+            .param("s", e.serviceId()).param("a", e.assignmentId()).param("w", e.workerId())
+            .param("start", odt(e.actualStart())).param("end", odt(e.actualEnd()))
+            .param("startSource", e.startSource().name())
+            .param("endSource", e.endSource() == null ? null : e.endSource().name()).param("note", e.note())
+            .update();
+    }
+
+    @Override
+    public void updateExecution(ServiceExecution e, long expectedVersion) {
+        int n = jdbc.sql("""
+                update service_execution set actual_start = :start, actual_end = :end, start_source = :startSource,
+                       end_source = :endSource, note = :note, updated_at = now(), version = version + 1
+                where service_id = :s and version = :version
+                """)
+            .param("s", e.serviceId()).param("version", expectedVersion)
+            .param("start", odt(e.actualStart())).param("end", odt(e.actualEnd()))
+            .param("startSource", e.startSource().name())
+            .param("endSource", e.endSource() == null ? null : e.endSource().name()).param("note", e.note())
+            .update();
+        if (n != 1) {
+            throw new OptimisticLockingFailureException("versión desactualizada");
+        }
+    }
+
+    @Override
+    public Optional<PreviousService> previousService(UUID workerId, UUID serviceId, Instant dayStart, Instant start) {
+        return jdbc.sql("""
+                select s.id, s.address
+                from service_assignment a
+                join service s on s.id = a.service_id
+                where a.worker_id = :w and a.status = 'ACTIVA' and s.status in ('ASIGNADO', 'REALIZADO')
+                  and s.id <> :s and s.scheduled_end > :dayStart and s.scheduled_end <= :start
+                order by s.scheduled_end desc, s.id
+                limit 1
+                """)
+            .param("w", workerId).param("s", serviceId).param("dayStart", odt(dayStart)).param("start", odt(start))
+            .query((rs, n) -> new PreviousService(rs.getObject("id", UUID.class), rs.getString("address")))
+            .optional();
     }
 
     // ================================================================== tipos
@@ -333,7 +402,8 @@ class JdbcServiceRepository implements ServiceRepository {
         return new AgendaItem(rs.getObject("service_id", UUID.class), rs.getObject("assignment_id", UUID.class),
             instant(rs, "scheduled_start"), instant(rs, "scheduled_end"), rs.getString("type_name"),
             rs.getString("recipient_name"), rs.getString("address"), rs.getString("phone"),
-            rs.getString("instructions"), careNotes);
+            rs.getString("instructions"), careNotes, ServiceStatus.valueOf(rs.getString("status")),
+            instant(rs, "actual_start"), instant(rs, "actual_end"));
     }
 
     private static CareService service(ResultSet rs, int n) throws SQLException {

@@ -6,6 +6,9 @@ import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCa
 import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
 import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase;
 import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase.RecipientInfo;
+import com.somoscuidadores.pv.mileage.application.port.input.TravelEstimateUseCase;
+import com.somoscuidadores.pv.scheduling.domain.exception.ServiceStartedException;
+import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.TravelTime;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServiceTypesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase;
@@ -70,13 +73,26 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     private final RecordAuditEventUseCase audit;
     private final QueryAuditTrailUseCase auditTrail;
     private final Clock clock;
+    private final TravelEstimateUseCase travel;
     private final Duration travelBuffer;
+    private final Duration travelSlack;
+    private final Duration lookaround;
 
+    /**
+     * @param travelBuffer margen entre direcciones distintas si no hay ruta (sin proveedor o si falla)
+     * @param travelSlack  margen que se suma al tiempo de una ruta real (aparcar, llegar a la puerta)
+     * @param lookaround   cuánto antes y después del servicio se buscan otros servicios con los que pueda chocar
+     */
     public SchedulingService(ServiceRepository services, CareRecipientDirectoryUseCase recipients,
                              WorkerDirectoryUseCase workers, RecordAuditEventUseCase audit,
-                             QueryAuditTrailUseCase auditTrail, Clock clock,
-                             @Value("${app.scheduling.travel-buffer:PT30M}") Duration travelBuffer) {
+                             QueryAuditTrailUseCase auditTrail, Clock clock, TravelEstimateUseCase travel,
+                             @Value("${app.scheduling.travel-buffer:PT30M}") Duration travelBuffer,
+                             @Value("${app.scheduling.travel-slack:PT10M}") Duration travelSlack,
+                             @Value("${app.scheduling.travel-lookaround:PT3H}") Duration lookaround) {
+        this.travel = travel;
         this.travelBuffer = travelBuffer;
+        this.travelSlack = travelSlack;
+        this.lookaround = lookaround;
         this.services = services;
         this.recipients = recipients;
         this.workers = workers;
@@ -137,6 +153,11 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             : activeType(in.serviceTypeId());
         ServiceSchedule schedule = ServiceSchedule.of(in.date(), in.startTime(), in.endTime());
         CareService next = current.reschedule(type.id(), schedule, in.instructions(), clock.instant());
+        boolean timeChanged = !next.schedule().start().equals(current.schedule().start())
+            || !next.schedule().end().equals(current.schedule().end());
+        if (timeChanged) {
+            requireNotStarted(serviceId);
+        }
         if (current.status() == ServiceStatus.ASIGNADO) {
             requireFree(workerInfo(activeAssignment(serviceId).workerId()), next);
         }
@@ -214,6 +235,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         Instant now = clock.instant();
         String why = Fields.optional(reason, "El motivo", 500);
         if (s.status() == ServiceStatus.ASIGNADO) {
+            requireNotStarted(serviceId);
             Assignment active = activeAssignment(serviceId);
             services.updateAssignment(active.annul(now));
             services.update(s.unassigned(), s.version());
@@ -237,6 +259,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         CareService s = lock(serviceId);
         Instant now = clock.instant();
         CareService cancelled = s.cancel(reason, now);
+        requireNotStarted(serviceId);
         for (Assignment a : services.assignmentsOf(serviceId)) {
             if (a.isOpen()) {
                 services.updateAssignment(a.annul(now));
@@ -378,12 +401,13 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         Map<UUID, List<AbsencePeriod>> absences = workers.blockingAbsences(workerIds, f.minusDays(1), t.plusDays(1));
         Map<UUID, List<BusySlot>> busy = services.busySlots(workerIds, rangeStart.minus(Duration.ofDays(1)),
             rangeEnd.plus(Duration.ofDays(1)), null);
+        TravelTime times = travelTimes();
         List<ConflictView> out = new java.util.ArrayList<>();
         for (ServiceRepository.AssignedService a : assigned) {
             List<BusySlot> others = busy.getOrDefault(a.workerId(), List.of()).stream()
                 .filter(b -> !b.serviceId().equals(a.serviceId())).toList();
             List<Conflict> found = ScheduleConflicts.evaluate(new Candidate(a.start(), a.end(), a.address()), others,
-                absenceSpans(absences.get(a.workerId())), List.of(), travelBuffer);
+                absenceSpans(absences.get(a.workerId())), List.of(), times);
             List<String> reasons = found.stream().filter(Conflict::blocking).map(Conflict::message).toList();
             if (!reasons.isEmpty()) {
                 WorkerInfo w = names.get(a.workerId());
@@ -412,21 +436,39 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     private Map<UUID, List<Conflict>> conflictsFor(List<UUID> workerIds, CareService s) {
         Instant start = s.schedule().start();
         Instant end = s.schedule().end();
-        Duration margin = travelBuffer.plusHours(1);
-        Map<UUID, List<BusySlot>> busy = services.busySlots(workerIds, start.minus(margin), end.plus(margin), s.id());
+        Map<UUID, List<BusySlot>> busy = services.busySlots(workerIds, start.minus(lookaround), end.plus(lookaround),
+            s.id());
         LocalDate firstDay = start.atZone(BusinessTime.ZONE).toLocalDate();
         LocalDate lastDay = end.atZone(BusinessTime.ZONE).toLocalDate();
         Map<UUID, List<AbsencePeriod>> absences = workers.blockingAbsences(workerIds, firstDay, lastDay);
         Map<UUID, List<AvailabilitySlot>> availability = workers.availability(workerIds);
         Candidate candidate = new Candidate(start, end, s.address());
+        TravelTime times = travelTimes();
         Map<UUID, List<Conflict>> out = new java.util.HashMap<>();
         for (UUID id : workerIds) {
             List<WeeklySlot> week = availability.getOrDefault(id, List.of()).stream()
                 .map(a -> new WeeklySlot(a.dayOfWeek(), a.start(), a.end())).toList();
             out.put(id, ScheduleConflicts.evaluate(candidate, busy.getOrDefault(id, List.of()),
-                absenceSpans(absences.get(id)), week, travelBuffer));
+                absenceSpans(absences.get(id)), week, times));
         }
         return out;
+    }
+
+    /**
+     * Tiempo de trayecto entre direcciones: ruta real + margen si el proveedor de mapas responde; si no, el margen
+     * fijo. Se memoriza durante la operación para no repetir la misma consulta al proveedor.
+     */
+    private TravelTime travelTimes() {
+        Map<String, Duration> memo = new java.util.HashMap<>();
+        return (from, to) -> memo.computeIfAbsent(from + "\n" + to, k -> travel.travelTime(from, to)
+            .map(d -> d.plus(travelSlack)).orElse(travelBuffer));
+    }
+
+    /** Con horas reales registradas (aunque sea solo la entrada) el horario y la asignación ya no se tocan. */
+    private void requireNotStarted(UUID serviceId) {
+        if (services.findExecution(serviceId).isPresent()) {
+            throw new ServiceStartedException();
+        }
     }
 
     private static List<AbsenceSpan> absenceSpans(List<AbsencePeriod> periods) {
@@ -510,7 +552,8 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         return new ServiceDetail(s, typeName,
             new RecipientView(r.id(), r.fullName(), r.clientId(), r.clientName(), r.phone(), r.careNotes()),
             assignments.stream().map(a -> new AssignmentView(a,
-                names.containsKey(a.workerId()) ? names.get(a.workerId()).fullName() : "(desconocido)")).toList());
+                names.containsKey(a.workerId()) ? names.get(a.workerId()).fullName() : "(desconocido)")).toList(),
+            services.findExecution(s.id()).orElse(null));
     }
 
     private static Map<String, Object> auditFields(CareService s, String typeName) {

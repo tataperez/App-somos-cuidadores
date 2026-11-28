@@ -4,6 +4,7 @@ import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCas
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Conflict;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
@@ -73,7 +74,8 @@ public interface ManageServicesUseCase {
     record AssignmentView(Assignment assignment, String workerName) {
     }
 
+    /** {@code execution}: horas reales, nula si nadie ha fichado ni registrado horas. */
     record ServiceDetail(CareService service, String typeName, RecipientView recipient,
-                         List<AssignmentView> assignments) {
+                         List<AssignmentView> assignments, ServiceExecution execution) {
     }
 }

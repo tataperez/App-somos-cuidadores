@@ -226,6 +226,13 @@ erDiagram
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
 
+**Fase 7 (migración V7):** estado `REALIZADO` del servicio; `SERVICE_EXECUTION` (una fila por servicio: entrada y
+salida reales, quién registró cada una —`TRABAJADOR`/`OFICINA`—, nota; máximo 24 h); `MILEAGE_RECORD` (una fila por
+asignación y tipo `DESPLAZAMIENTO`/`SERVICIO`: `km_calculated` + proveedor y minutos, `km_declared`, `km_authorized`
+con autor, fecha y motivo obligatorio, `billable_to_client`, `payable_to_worker`, `version`). Un **trigger** impide
+cambiar `km_calculated` una vez calculado (regla 3, última defensa). Los km que cuentan son
+`COALESCE(km_authorized, km_calculated)`; sin ninguno, el registro está pendiente de revisión.
+
 **Fase 6 (migración V6):** `service_assignment.service_range` (`tstzrange` [inicio, fin)) y restricción
 `EXCLUDE USING gist (worker_id WITH =, service_range WITH &&) WHERE status = 'ACTIVA'`: la base de datos impide dos
 servicios activos solapados del mismo trabajador (última defensa; el margen de desplazamiento, las ausencias y la
@@ -296,3 +303,8 @@ se sobrescribe y cada corrección queda en `audit_log`.
 |---|---|---|
 | V1 | `V1__baseline_extensions.sql` | `btree_gist` |
 | V2 | `V2__audit_log.sql` | `audit_log` + índices + triggers append-only (bloquean UPDATE/DELETE/TRUNCATE) |
+| V3 | `V3__identity.sql` | `app_user`, `refresh_token` |
+| V4 | `V4__clients_workers.sql` | `unaccent`, clientes, personas atendidas, trabajadores, cualificaciones, disponibilidad, ausencias |
+| V5 | `V5__services.sql` | Tipos de servicio, servicios y asignaciones |
+| V6 | `V6__schedule_conflicts.sql` | `service_range` + exclusión de solapes por trabajador |
+| V7 | `V7__execution_mileage.sql` | Estado `REALIZADO`, `service_execution`, `mileage_record` + trigger de km calculados inmutables |

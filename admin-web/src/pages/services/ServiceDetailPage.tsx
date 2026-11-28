@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
-import { servicesApi } from '../../api/records'
-import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type ServiceDetail } from '../../api/types'
-import { dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
+import { mileageApi, servicesApi, type ExecutionInput } from '../../api/records'
+import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type ServiceDetail } from '../../api/types'
+import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
+import MileageList from '../mileage/MileageList'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
 import { ServiceStatusBadge, useServiceTypes } from './ServicesPage'
 
-type Panel = 'edit' | 'assign' | 'offer' | 'cancel' | null
+type Panel = 'edit' | 'assign' | 'offer' | 'cancel' | 'hours' | null
 
 const ACTION_LABEL: Record<string, string> = {
   SERVICIO_CREADO: 'Servicio creado',
@@ -20,10 +21,16 @@ const ACTION_LABEL: Record<string, string> = {
   SERVICIO_DESASIGNADO: 'Desasignado',
   PROPUESTAS_RETIRADAS: 'Propuestas retiradas',
   SERVICIO_CANCELADO: 'Cancelado',
+  ENTRADA_FICHADA: 'Entrada fichada',
+  SALIDA_FICHADA: 'Salida fichada',
+  HORAS_REALES_REGISTRADAS: 'Horas reales registradas',
+  HORAS_REALES_CORREGIDAS: 'Horas reales corregidas',
 }
 
 /** Orden natural de los campos (jsonb no conserva el orden en que se guardaron). */
-const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'tipo', 'inicio', 'fin', 'instrucciones', 'modo', 'motivo']
+const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'tipo', 'inicio', 'fin', 'entrada', 'salida',
+  'minutosReales', 'kmDurante', 'instrucciones', 'modo', 'nota', 'motivo']
+const TIME_FIELDS = ['inicio', 'fin', 'entrada', 'salida']
 
 function describe(changes: Record<string, unknown>): string {
   const rank = (k: string) => (FIELD_ORDER.indexOf(k) === -1 ? FIELD_ORDER.length : FIELD_ORDER.indexOf(k))
@@ -34,19 +41,24 @@ function describe(changes: Record<string, unknown>): string {
       if (Array.isArray(v)) return `${k}: ${v.join(', ')}`
       if (typeof v === 'object') {
         const pair = v as { antes?: unknown; despues?: unknown }
-        return `${k}: ${pair.antes ?? '—'} → ${pair.despues ?? '—'}`
+        const fmt = (x: unknown) => (x === null || x === undefined ? '—' : TIME_FIELDS.includes(k) ? timeMadrid(String(x)) : String(x))
+        return `${k}: ${fmt(pair.antes)} → ${fmt(pair.despues)}`
       }
-      if (k === 'inicio' || k === 'fin') return `${k}: ${timeMadrid(String(v))}`
+      if (TIME_FIELDS.includes(k)) return `${k}: ${timeMadrid(String(v))}`
       return `${k}: ${String(v)}`
     })
     .join(' · ')
 }
+
+/** Los km son complementarios: si no se pueden cargar, la ficha del servicio se muestra igualmente. */
+const loadMileage = (serviceId: string) => mileageApi.search({ serviceId }).catch(() => [] as MileageRecord[])
 
 export default function ServiceDetailPage() {
   const { id = '' } = useParams()
   const location = useLocation()
   const [service, setService] = useState<ServiceDetail | null>(null)
   const [history, setHistory] = useState<AuditEntry[]>([])
+  const [mileage, setMileage] = useState<MileageRecord[]>([])
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(
     (location.state as { created?: boolean } | null)?.created ? 'Servicio creado. Asígnalo o propónselo a trabajadores.' : null,
@@ -56,9 +68,10 @@ export default function ServiceDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [s, h] = await Promise.all([servicesApi.get(id), servicesApi.history(id)])
+      const [s, h, m] = await Promise.all([servicesApi.get(id), servicesApi.history(id), loadMileage(id)])
       setService(s)
       setHistory(h)
+      setMileage(m)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo cargar el servicio.')
     }
@@ -73,7 +86,9 @@ export default function ServiceDetailPage() {
     setError(null)
     try {
       setService(await fn())
-      setHistory(await servicesApi.history(id))
+      const [h, m] = await Promise.all([servicesApi.history(id), loadMileage(id)])
+      setHistory(h)
+      setMileage(m)
       setMessage(text)
       setPanel(null)
     } catch (e) {
@@ -89,7 +104,10 @@ export default function ServiceDetailPage() {
   const s = service
   const active = s.assignments.find((a) => a.status === 'ACTIVA')
   const open = s.assignments.filter((a) => a.status === 'PROPUESTA')
-  const editable = s.status !== 'CANCELADO'
+  // Con horas reales (aunque sea solo la entrada) ya no se reprograma, desasigna ni cancela
+  const editable = s.status !== 'CANCELADO' && s.status !== 'REALIZADO' && !s.execution
+  const started = new Date(s.start).getTime() <= Date.now()
+  const showHours = !!s.execution || s.status === 'REALIZADO' || (s.status === 'ASIGNADO' && started)
 
   return (
     <div className="space-y-5">
@@ -173,6 +191,46 @@ export default function ServiceDetailPage() {
         )}
       </Section>
 
+      {showHours && (
+        <Section title="Horas reales" actions={panel !== 'hours' && (s.status === 'ASIGNADO' || s.status === 'REALIZADO') && (
+          <Button variant="secondary" onClick={() => setPanel('hours')}>
+            {s.execution?.actualEnd ? 'Corregir horas' : 'Registrar horas'}
+          </Button>
+        )}>
+          {panel === 'hours' ? (
+            <HoursForm service={s} busy={busy} onCancel={() => setPanel(null)}
+              onSave={(input) => run(() => servicesApi.recordExecution(s.id, input), 'Horas reales guardadas.')} />
+          ) : s.execution ? (
+            <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+              <dt className="text-ink/70">Programado</dt>
+              <dd>{timeMadrid(s.start)}–{timeMadrid(s.end)} · {hours(s.durationMinutes)}</dd>
+              <dt className="text-ink/70">Real</dt>
+              <dd>
+                {timeMadrid(s.execution.actualStart)}–{s.execution.actualEnd ? timeMadrid(s.execution.actualEnd) : 'en curso'}
+                {s.execution.actualMinutes !== undefined && ` · ${hours(s.execution.actualMinutes)}`}
+                {s.execution.differenceMinutes !== undefined && s.execution.differenceMinutes !== 0 && (
+                  <span className="text-ink/70"> ({s.execution.differenceMinutes > 0 ? '+' : '−'}{Math.abs(s.execution.differenceMinutes)} min)</span>
+                )}
+              </dd>
+              <dt className="text-ink/70">Registrado por</dt>
+              <dd>
+                {s.execution.startSource === 'TRABAJADOR' ? 'Entrada fichada por el trabajador' : 'Entrada registrada por la oficina'}
+                {s.execution.endSource && (s.execution.endSource === 'TRABAJADOR' ? ' · salida fichada por el trabajador' : ' · salida registrada por la oficina')}
+              </dd>
+              {s.execution.note && (<><dt className="text-ink/70">Nota</dt><dd>{s.execution.note}</dd></>)}
+            </dl>
+          ) : (
+            <p className="text-ink/70">El trabajador aún no ha fichado. Si lo hizo en papel, registra las horas.</p>
+          )}
+        </Section>
+      )}
+
+      {(mileage.length > 0 || s.status === 'REALIZADO') && (
+        <Section title="Kilómetros">
+          <MileageList records={mileage} onChanged={(u) => setMileage((ms) => ms.map((m) => (m.id === u.id ? u : m)))} />
+        </Section>
+      )}
+
       <Section title="Historial">
         <ol className="space-y-2 text-sm" aria-label="Historial">
           {history.map((h, i) => (
@@ -222,6 +280,57 @@ function EditForm({ service, busy, onSave, onCancel }: {
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
         <Button type="submit" disabled={busy}>Guardar</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </form>
+  )
+}
+
+function hours(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m === 0 ? `${h} h` : `${h} h ${m} min`
+}
+
+function HoursForm({ service, busy, onSave, onCancel }: {
+  service: ServiceDetail
+  busy: boolean
+  onSave: (input: ExecutionInput) => void
+  onCancel: () => void
+}) {
+  const e = service.execution
+  const [date, setDate] = useState(e ? dayKeyMadrid(e.actualStart) : service.date)
+  const [startTime, setStartTime] = useState(timeMadrid(e?.actualStart ?? service.start))
+  const [endTime, setEndTime] = useState(timeMadrid(e?.actualEnd ?? service.end))
+  const [serviceKm, setServiceKm] = useState('')
+  const [note, setNote] = useState(e?.note ?? '')
+  const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<{ km?: string; reason?: string }>({})
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault()
+    const kmValue = serviceKm.trim() === '' ? undefined : Number(serviceKm.replace(',', '.'))
+    const next: typeof errors = {}
+    if (kmValue !== undefined && (Number.isNaN(kmValue) || kmValue < 0 || kmValue > 2000)) next.km = 'Entre 0 y 2000 km'
+    if (!reason.trim()) next.reason = 'Indica el motivo'
+    setErrors(next)
+    if (next.km || next.reason) return
+    onSave({ date, startTime, endTime, reason: reason.trim(), note: note.trim() || undefined, serviceKm: kmValue })
+  }
+  return (
+    <form onSubmit={submit} aria-label="Horas reales" className="grid gap-4 sm:grid-cols-2">
+      <TextField label="Día de entrada" type="date" max={todayMadrid()} value={date} onChange={(ev) => setDate(ev.target.value)} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Entrada" type="time" value={startTime} onChange={(ev) => setStartTime(ev.target.value)} />
+        <TextField label="Salida" type="time" value={endTime} onChange={(ev) => setEndTime(ev.target.value)}
+          hint={endTime < startTime ? 'Sale al día siguiente' : undefined} />
+      </div>
+      <TextField label="Km durante el servicio (opcional)" inputMode="decimal" value={serviceKm} error={errors.km}
+        hint="Acompañamientos o recados con la persona atendida" onChange={(ev) => setServiceKm(ev.target.value)} />
+      <TextField label="Nota (opcional)" value={note} onChange={(ev) => setNote(ev.target.value)} />
+      <TextField label="Motivo" className="sm:col-span-2" value={reason} error={errors.reason}
+        hint="Queda en el historial, p. ej. «Olvidó fichar» o «Parte en papel»" onChange={(ev) => setReason(ev.target.value)} />
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Button type="submit" disabled={busy}>Guardar horas</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
       </div>
     </form>

@@ -100,6 +100,26 @@ misma dirección), o una ausencia solicitada/aprobada que toca algún día del s
 | GET | `/api/v1/services/{id}/candidates?q=` | `SERVICIOS_GESTIONAR` | Trabajadores de alta con `conflicts[{kind, blocking, message}]`; primero los libres |
 | GET | `/api/v1/services/conflicts?from=&to=` | `SERVICIOS_GESTIONAR` | Servicios asignados que su trabajador ya no puede hacer (p. ej. baja posterior) |
 
+## Fase 7 — implementado (horas reales y kilómetros)
+
+Sin proveedor de mapas (`app.routing.provider=none`, por defecto): la agenda usa el margen fijo y los km de
+desplazamiento quedan `PENDIENTE` para entrada manual. Con proveedor, el margen pasa a ser la ruta real +
+`app.scheduling.travel-slack` (10 min); si el proveedor falla, se vuelve al margen fijo sin error para el usuario.
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| POST | `/api/v1/workers/me/services/{id}/check-in` | `AGENDA_PROPIA` | Desde 1 h antes del inicio hasta el fin programado; `422 fichaje-demasiado-pronto` / `fichaje-fuera-de-plazo` / `entrada-ya-fichada`. Servicio ajeno → 404 |
+| POST | `/api/v1/workers/me/services/{id}/check-out` | `AGENDA_PROPIA` | `{note?, serviceKm?}`; el servicio queda `REALIZADO` y se dan de alta sus km. Sin entrada → `422 sin-entrada` |
+| PUT | `/api/v1/services/{id}/execution` | `SERVICIOS_GESTIONAR` | `{date, startTime, endTime, reason, note?, serviceKm?}`: registra o corrige las horas reales (auditado). `422 horas-en-futuro` / `horas-lejos-del-horario` |
+| GET | `/api/v1/mileage?from=&to=&serviceId=&workerId=&status=` | `SERVICIOS_GESTIONAR` | `status`: `PENDIENTE` (por revisar), `CALCULADO`, `AUTORIZADO` |
+| PUT | `/api/v1/mileage/{id}/authorized` | `KILOMETROS_AUTORIZAR` | `{km, reason, version}`: km que cuentan (corrección o entrada manual); `409` si la versión no coincide |
+| PUT | `/api/v1/mileage/{id}/billable` | `KILOMETROS_AUTORIZAR` | `{billable, version}`: si se cobran al cliente |
+| POST | `/api/v1/mileage/{id}/recalculate` | `SERVICIOS_GESTIONAR` | Vuelve a pedir la ruta; `409 km-ya-calculados` si ya hay cálculo |
+
+`GET /services/{id}` incluye `execution {actualStart, actualEnd, actualMinutes, differenceMinutes, startSource,
+endSource, note}`. Con horas reales registradas (aunque solo sea la entrada), reprogramar el horario, desasignar o
+cancelar responden `422 servicio-iniciado`. La agenda del trabajador incluye `status`, `actualStart` y `actualEnd`.
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

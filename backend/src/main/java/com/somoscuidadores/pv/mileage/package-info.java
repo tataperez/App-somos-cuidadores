@@ -7,6 +7,8 @@
  * Otros módulos solo pueden depender de sus puertos de entrada
  * ({@code application.port.input}) y de su modelo de dominio (regla verificada por ArchUnit). Ver documentation/modules.md.
  * <p>
- * Pendiente de implementación (ver documentation/roadmap.md).
+ * Fase 7: puerto de salida {@code RoutingPort} (sin proveedor por defecto; Google Routes u otro se conecta después),
+ * km de desplazamiento entre servicios del mismo día, km declarados durante el servicio, km autorizados por la
+ * oficina y marca de facturable al cliente.
  */
 package com.somoscuidadores.pv.mileage;

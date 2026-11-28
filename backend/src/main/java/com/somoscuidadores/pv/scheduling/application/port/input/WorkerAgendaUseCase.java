@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.application.port.input;
 
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,7 +21,9 @@ public interface WorkerAgendaUseCase {
 
     void rejectOffer(UUID assignmentId, String note, Actor actor);
 
+    /** {@code actualStart}/{@code actualEnd}: horas fichadas (nulas si aún no ha fichado). */
     record AgendaItem(UUID serviceId, UUID assignmentId, Instant start, Instant end, String typeName,
-                      String recipientName, String address, String phone, String instructions, String careNotes) {
+                      String recipientName, String address, String phone, String instructions, String careNotes,
+                      ServiceStatus status, Instant actualStart, Instant actualEnd) {
     }
 }

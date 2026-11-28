@@ -1,7 +1,8 @@
 import { apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType,
+  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, MileageRecord, MileageStatus, RecipientOption, ServiceDetail,
+  ServiceStatus, ServiceSummary, ServiceType,
 } from './types'
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -155,6 +156,35 @@ export const servicesApi = {
   candidates: (id: string, q: string) =>
     apiFetch<CandidateWorker[]>(`/api/v1/services/${id}/candidates${query({ q })}`),
   conflicts: (from: string, to: string) => apiFetch<ConflictItem[]>(`/api/v1/services/conflicts${query({ from, to })}`),
+  recordExecution: (id: string, e: ExecutionInput) =>
+    apiFetch<ServiceDetail>(`/api/v1/services/${id}/execution`, { method: 'PUT', body: e }),
+}
+
+/** Horas reales que registra o corrige la oficina (Europe/Madrid). */
+export interface ExecutionInput {
+  date: string
+  startTime: string
+  endTime: string
+  reason: string
+  note?: string
+  serviceKm?: number
+}
+
+export interface MileageSearch {
+  from?: string
+  to?: string
+  serviceId?: string
+  workerId?: string
+  status?: MileageStatus | ''
+}
+
+export const mileageApi = {
+  search: (p: MileageSearch) => apiFetch<MileageRecord[]>(`/api/v1/mileage${query({ ...p })}`),
+  authorize: (id: string, version: number, km: number, reason: string) =>
+    apiFetch<MileageRecord>(`/api/v1/mileage/${id}/authorized`, { method: 'PUT', body: { km, reason, version } }),
+  billable: (id: string, version: number, billable: boolean) =>
+    apiFetch<MileageRecord>(`/api/v1/mileage/${id}/billable`, { method: 'PUT', body: { billable, version } }),
+  recalculate: (id: string) => apiFetch<MileageRecord>(`/api/v1/mileage/${id}/recalculate`, { method: 'POST' }),
 }
 
 export const serviceTypesApi = {
@@ -176,4 +206,8 @@ export const agendaApi = {
     apiFetch<AgendaItem>(`/api/v1/workers/me/offers/${assignmentId}/accept`, { method: 'POST', body: {} }),
   reject: (assignmentId: string, note?: string) =>
     apiFetch<void>(`/api/v1/workers/me/offers/${assignmentId}/reject`, { method: 'POST', body: { note } }),
+  checkIn: (serviceId: string) =>
+    apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-in`, { method: 'POST' }),
+  checkOut: (serviceId: string, body: { note?: string; serviceKm?: number }) =>
+    apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-out`, { method: 'POST', body }),
 }

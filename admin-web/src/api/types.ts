@@ -6,6 +6,7 @@ export type Permission =
   | 'TRABAJADORES_GESTIONAR'
   | 'SERVICIOS_GESTIONAR'
   | 'CALENDARIO_VER_TODO'
+  | 'KILOMETROS_AUTORIZAR'
   | 'TARIFAS_GESTIONAR'
   | 'LIQUIDACIONES_GESTIONAR'
   | 'AUDITORIA_VER'
@@ -192,7 +193,7 @@ export const DAY_LABEL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Vierne
 
 // ------------------------------------------------------------------ Fase 5
 
-export type ServiceStatus = 'PENDIENTE' | 'OFERTADO' | 'ASIGNADO' | 'CANCELADO'
+export type ServiceStatus = 'PENDIENTE' | 'OFERTADO' | 'ASIGNADO' | 'REALIZADO' | 'CANCELADO'
 export type AssignmentStatus = 'PROPUESTA' | 'ACTIVA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA'
 
 export interface ServiceType {
@@ -247,6 +248,21 @@ export interface ServiceDetail {
   cancelledAt: string | null
   version: number
   assignments: ServiceAssignment[]
+  /** Horas reales; ausente si nadie ha fichado ni registrado horas. */
+  execution?: ServiceExecution
+}
+
+export type ExecutionSource = 'TRABAJADOR' | 'OFICINA'
+
+export interface ServiceExecution {
+  actualStart: string
+  actualEnd?: string
+  actualMinutes?: number
+  /** Reales − programados, en minutos. */
+  differenceMinutes?: number
+  startSource: ExecutionSource
+  endSource?: ExecutionSource
+  note?: string
 }
 
 export interface RecipientOption {
@@ -268,6 +284,9 @@ export interface AgendaItem {
   phone?: string | null
   instructions?: string | null
   careNotes?: string | null
+  status: ServiceStatus
+  actualStart?: string
+  actualEnd?: string
 }
 
 export interface AuditEntry {
@@ -281,6 +300,7 @@ export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
   PENDIENTE: 'Sin asignar',
   OFERTADO: 'Propuesto',
   ASIGNADO: 'Asignado',
+  REALIZADO: 'Realizado',
   CANCELADO: 'Cancelado',
 }
 
@@ -306,6 +326,50 @@ export interface CandidateWorker {
   phone: string | null
   hasAccess: boolean
   conflicts: ScheduleConflict[]
+}
+
+// ------------------------------------------------------------------ Fase 7
+
+export type MileageKind = 'DESPLAZAMIENTO' | 'SERVICIO'
+export type MileageStatus = 'PENDIENTE' | 'CALCULADO' | 'AUTORIZADO'
+
+export interface MileageRecord {
+  id: string
+  serviceId: string
+  assignmentId: string
+  workerId: string
+  workerName: string
+  recipientName: string
+  typeName: string
+  serviceStart: string
+  kind: MileageKind
+  status: MileageStatus
+  originAddress?: string
+  destinationAddress?: string
+  kmCalculated?: number
+  travelMinutes?: number
+  routingProvider?: string
+  calculationError?: string
+  kmDeclared?: number
+  kmAuthorized?: number
+  authorizedAt?: string
+  authorizationReason?: string
+  /** Km que cuentan: autorizados o, si no hay, calculados. Ausente mientras está pendiente. */
+  effectiveKm?: number
+  billableToClient: boolean
+  payableToWorker: boolean
+  version: number
+}
+
+export const MILEAGE_KIND_LABEL: Record<MileageKind, string> = {
+  DESPLAZAMIENTO: 'Desplazamiento desde el servicio anterior',
+  SERVICIO: 'Km durante el servicio',
+}
+
+export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
+  PENDIENTE: 'Por revisar',
+  CALCULADO: 'Calculado por mapas',
+  AUTORIZADO: 'Autorizado',
 }
 
 export interface ConflictItem {

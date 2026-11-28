@@ -16,6 +16,7 @@ export const STATUS_STYLE: Record<ServiceStatus, string> = {
   PENDIENTE: 'bg-amber-100 text-amber-900',
   OFERTADO: 'bg-sky-100 text-sky-900',
   ASIGNADO: 'bg-pine-soft text-pine',
+  REALIZADO: 'bg-emerald-100 text-emerald-900',
   CANCELADO: 'bg-ink/10 text-ink/60 line-through',
 }
 

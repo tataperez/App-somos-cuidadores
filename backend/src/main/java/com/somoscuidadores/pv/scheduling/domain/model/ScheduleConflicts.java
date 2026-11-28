@@ -17,8 +17,9 @@ import java.util.UUID;
 /**
  * Reglas de conflicto de agenda (regla de negocio 2). Puro: recibe los datos y decide, sin base de datos.
  * <ul>
- *   <li><b>Servicio solapado</b> (bloquea): otro servicio activo del trabajador se solapa, contando un margen de
- *       desplazamiento entre direcciones distintas. Dos servicios en la misma dirección pueden ir seguidos.</li>
+ *   <li><b>Servicio solapado</b> (bloquea): otro servicio activo del trabajador se solapa, o entre direcciones
+ *       distintas no queda tiempo para el trayecto (ruta real si hay proveedor de mapas; si no, margen fijo).
+ *       Dos servicios en la misma dirección pueden ir seguidos.</li>
  *   <li><b>Ausencia</b> (bloquea): una ausencia solicitada o aprobada cubre algún día (Europe/Madrid) del servicio.</li>
  *   <li><b>Fuera de disponibilidad</b> (solo aviso): el servicio no cabe en ninguna franja habitual de ese día.</li>
  * </ul>
@@ -51,18 +52,38 @@ public final class ScheduleConflicts {
     public record Candidate(Instant start, Instant end, String address) {
     }
 
+    /** Tiempo necesario para ir de una dirección a otra (ruta real o margen fijo si no hay proveedor). */
+    @FunctionalInterface
+    public interface TravelTime {
+        Duration between(String origin, String destination);
+    }
+
+    /** Con un margen fijo entre direcciones distintas. */
     public static List<Conflict> evaluate(Candidate c, List<BusySlot> busy, List<AbsenceSpan> absences,
                                           List<WeeklySlot> availability, Duration travelBuffer) {
+        return evaluate(c, busy, absences, availability, (from, to) -> travelBuffer);
+    }
+
+    public static List<Conflict> evaluate(Candidate c, List<BusySlot> busy, List<AbsenceSpan> absences,
+                                          List<WeeklySlot> availability, TravelTime travel) {
         List<Conflict> out = new ArrayList<>();
         for (BusySlot b : busy) {
-            Duration gap = sameAddress(c.address(), b.address()) ? Duration.ZERO : travelBuffer;
-            boolean overlaps = c.start().isBefore(b.end().plus(gap)) && b.start().isBefore(c.end().plus(gap));
-            if (overlaps) {
-                String why = c.start().isBefore(b.end()) && b.start().isBefore(c.end())
-                    ? "Tiene otro servicio"
-                    : "No le da tiempo a desplazarse desde/hasta otro servicio";
-                out.add(new Conflict(Kind.SERVICIO_SOLAPADO, true,
-                    why + " de " + hour(b.start()) + " a " + hour(b.end()) + " (" + b.label() + ")."));
+            String slot = " de " + hour(b.start()) + " a " + hour(b.end()) + " (" + b.label() + ")";
+            if (c.start().isBefore(b.end()) && b.start().isBefore(c.end())) {
+                out.add(new Conflict(Kind.SERVICIO_SOLAPADO, true, "Tiene otro servicio" + slot + "."));
+                continue;
+            }
+            if (sameAddress(c.address(), b.address())) {
+                continue; // en la misma casa pueden ir seguidos
+            }
+            boolean busyFirst = !b.end().isAfter(c.start());
+            Duration gap = busyFirst ? Duration.between(b.end(), c.start()) : Duration.between(c.end(), b.start());
+            Duration needed = busyFirst ? travel.between(b.address(), c.address())
+                : travel.between(c.address(), b.address());
+            if (gap.compareTo(needed) < 0) {
+                out.add(new Conflict(Kind.SERVICIO_SOLAPADO, true, "No le da tiempo a desplazarse "
+                    + (busyFirst ? "desde" : "hasta") + " otro servicio" + slot + ": necesita "
+                    + needed.toMinutes() + " min de trayecto."));
             }
         }
         LocalDate firstDay = c.start().atZone(BusinessTime.ZONE).toLocalDate();
@@ -96,7 +117,8 @@ public final class ScheduleConflicts {
             && !s.toLocalTime().isBefore(w.start()) && !endTime.isAfter(w.end().equals(LocalTime.MIDNIGHT) ? LocalTime.MAX : w.end()));
     }
 
-    static boolean sameAddress(String a, String b) {
+    /** Misma dirección aunque esté escrita distinto (mayúsculas, acentos, signos). */
+    public static boolean sameAddress(String a, String b) {
         return a != null && b != null && normalize(a).equals(normalize(b));
     }
 

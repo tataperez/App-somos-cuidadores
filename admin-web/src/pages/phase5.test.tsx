@@ -155,7 +155,7 @@ describe('agenda del trabajador', () => {
   }
   const offer: AgendaItem = {
     serviceId: 's1', assignmentId: 'a1', start: summary.start, end: summary.end, typeName: 'Acompañamiento',
-    recipientName: 'Dolores Pérez', address: 'Calle Luna 5',
+    recipientName: 'Dolores Pérez', address: 'Calle Luna 5', status: 'OFERTADO',
   }
 
   it('acepta una propuesta y, si otra persona se adelantó, lo explica', async () => {

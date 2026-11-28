@@ -8,6 +8,10 @@ import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUs
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceInput;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceQuery;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceSummary;
+import com.somoscuidadores.pv.scheduling.application.port.input.ServiceExecutionUseCase;
+import com.somoscuidadores.pv.scheduling.application.port.input.ServiceExecutionUseCase.ExecutionInput;
+import com.somoscuidadores.pv.scheduling.domain.model.ExecutionSource;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentSource;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
@@ -18,6 +22,7 @@ import com.somoscuidadores.pv.shared.infrastructure.rest.RequestVersion;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,9 +51,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ServiceController {
 
     private final ManageServicesUseCase services;
+    private final ServiceExecutionUseCase execution;
 
-    ServiceController(ManageServicesUseCase services) {
+    ServiceController(ManageServicesUseCase services, ServiceExecutionUseCase execution) {
         this.services = services;
+        this.execution = execution;
     }
 
     // ------------------------------------------------------------------ DTO
@@ -71,6 +78,25 @@ class ServiceController {
     record ReasonRequest(String reason) {
     }
 
+    /** Horas reales que registra o corrige la oficina (Europe/Madrid); el motivo es obligatorio. */
+    record ExecutionRequest(LocalDate date, LocalTime startTime, LocalTime endTime, String note, BigDecimal serviceKm,
+                            String reason) {
+    }
+
+    /** {@code differenceMinutes}: reales − programados (positivo si duró más de lo previsto). */
+    record ExecutionResponse(Instant actualStart, Instant actualEnd, Long actualMinutes, Long differenceMinutes,
+                             ExecutionSource startSource, ExecutionSource endSource, String note) {
+
+        static ExecutionResponse from(ServiceExecution e, long scheduledMinutes) {
+            if (e == null) {
+                return null;
+            }
+            Long minutes = e.actualMinutes();
+            return new ExecutionResponse(e.actualStart(), e.actualEnd(), minutes,
+                minutes == null ? null : minutes - scheduledMinutes, e.startSource(), e.endSource(), e.note());
+        }
+    }
+
     record AssignmentResponse(UUID id, UUID workerId, String workerName, AssignmentSource source,
                               AssignmentStatus status, String responseNote, Instant respondedAt, Instant createdAt) {
     }
@@ -83,7 +109,7 @@ class ServiceController {
                            LocalTime startTime, LocalTime endTime, Instant start, Instant end, boolean overnight,
                            long durationMinutes, String address, String instructions, ServiceStatus status,
                            String cancelReason, Instant cancelledAt, long version,
-                           List<AssignmentResponse> assignments) {
+                           List<AssignmentResponse> assignments, ExecutionResponse execution) {
 
         static ServiceResponse from(ServiceDetail d) {
             var s = d.service();
@@ -98,7 +124,8 @@ class ServiceController {
                     var a = v.assignment();
                     return new AssignmentResponse(a.id(), a.workerId(), v.workerName(), a.source(), a.status(),
                         a.responseNote(), a.respondedAt(), a.createdAt());
-                }).toList());
+                }).toList(),
+                ExecutionResponse.from(d.execution(), sch.duration().toMinutes()));
         }
     }
 
@@ -181,6 +208,14 @@ class ServiceController {
                            HttpServletRequest request) {
         return ServiceResponse.from(services.cancel(id, body == null ? null : body.reason(),
             RequestActor.of(jwt, request)));
+    }
+
+    @PutMapping("/{id}/execution")
+    @Operation(summary = "Registra o corrige las horas reales (si alguien olvidó fichar); queda REALIZADO")
+    ServiceResponse recordExecution(@PathVariable UUID id, @RequestBody ExecutionRequest body,
+                                    @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return ServiceResponse.from(execution.recordByOffice(id, new ExecutionInput(body.date(), body.startTime(),
+            body.endTime(), body.note(), body.serviceKm(), body.reason()), RequestActor.of(jwt, request)));
     }
 
     @GetMapping("/{id}/history")

@@ -6,6 +6,7 @@ import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseC
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.BusySlot;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
 import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
@@ -59,6 +60,20 @@ public interface ServiceRepository {
 
     record AssignedService(UUID serviceId, UUID workerId, Instant start, Instant end, String address,
                            String recipientName, String typeName) {
+    }
+
+    // ------------------------------------------------------------------ horas reales (Fase 7)
+
+    Optional<ServiceExecution> findExecution(UUID serviceId);
+
+    void insertExecution(ServiceExecution execution);
+
+    void updateExecution(ServiceExecution execution, long expectedVersion);
+
+    /** Último servicio del trabajador que termina en [dayStart, start] (para el desplazamiento desde él). */
+    Optional<PreviousService> previousService(UUID workerId, UUID serviceId, Instant dayStart, Instant start);
+
+    record PreviousService(UUID serviceId, String address) {
     }
 
     // ------------------------------------------------------------------ tipos

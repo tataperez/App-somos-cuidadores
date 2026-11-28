@@ -59,6 +59,25 @@ class ScheduleConflictsTest {
     }
 
     @Test
+    void realTravelTimeIsUsedPerDirectionWhenAvailable() {
+        // De B a A se tarda 50 min; de A a B, 20 min (p. ej. calles de un solo sentido)
+        ScheduleConflicts.TravelTime travel = (from, to) -> from.equals(HOME_B) ? Duration.ofMinutes(50)
+            : Duration.ofMinutes(20);
+        BusySlot morningAtB = busy("2026-12-01", "09:00", "11:00", HOME_B);
+        assertThat(ScheduleConflicts.evaluate(cand("2026-12-01", "11:40", "12:30", HOME_A), List.of(morningAtB),
+            List.of(), List.of(), travel)).singleElement().satisfies(x -> assertThat(x.message())
+                .contains("No le da tiempo a desplazarse desde otro servicio", "necesita 50 min de trayecto"));
+        assertThat(ScheduleConflicts.evaluate(cand("2026-12-01", "11:50", "12:30", HOME_A), List.of(morningAtB),
+            List.of(), List.of(), travel)).isEmpty();
+        // El candidato va antes: se mira el trayecto de A hacia B (20 min)
+        assertThat(ScheduleConflicts.evaluate(cand("2026-12-01", "08:00", "08:45", HOME_A), List.of(morningAtB),
+            List.of(), List.of(), travel)).singleElement()
+            .satisfies(x -> assertThat(x.message()).contains("hasta otro servicio", "20 min"));
+        assertThat(ScheduleConflicts.evaluate(cand("2026-12-01", "08:00", "08:40", HOME_A), List.of(morningAtB),
+            List.of(), List.of(), travel)).isEmpty();
+    }
+
+    @Test
     void nightServiceConflictsWithEarlyMorningServiceNextDay() {
         BusySlot night = busy("2026-12-01", "22:00", "08:00", HOME_B); // termina el 2 a las 08:00
         assertThat(eval(cand("2026-12-02", "07:00", "09:00", HOME_A), List.of(night))).hasSize(1);

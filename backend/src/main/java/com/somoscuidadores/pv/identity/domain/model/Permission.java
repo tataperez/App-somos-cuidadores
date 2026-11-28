@@ -7,6 +7,8 @@ public enum Permission {
     TRABAJADORES_GESTIONAR,
     SERVICIOS_GESTIONAR,
     CALENDARIO_VER_TODO,
+    /** Fijar km autorizados y si se cobran al cliente (afecta a importes): solo ADMINISTRADOR. */
+    KILOMETROS_AUTORIZAR,
     TARIFAS_GESTIONAR,
     LIQUIDACIONES_GESTIONAR,
     AUDITORIA_VER,

@@ -1,9 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { agendaApi } from '../api/records'
 import type { AgendaItem } from '../api/types'
 import { dayLabelMadrid, groupByDay, Section, timeMadrid } from '../components/common'
-import { Alert, Button } from '../components/ui'
+import { Alert, Button, TextField } from '../components/ui'
+
+const HOUR = 60 * 60 * 1000
+
+/** Qué puede hacer el trabajador con el servicio ahora mismo (la entrada se abre una hora antes). */
+type Stage = 'pronto' | 'entrada' | 'en-curso' | 'realizado' | 'avisar'
+
+function stage(s: AgendaItem, now: number): Stage {
+  if (s.actualEnd || s.status === 'REALIZADO') return 'realizado'
+  if (s.actualStart) return 'en-curso'
+  const start = new Date(s.start).getTime()
+  const end = new Date(s.end).getTime()
+  if (now < start - HOUR) return 'pronto'
+  return now < end ? 'entrada' : 'avisar'
+}
 
 function mapsLink(address: string) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
@@ -16,6 +30,13 @@ export default function WorkerAgenda() {
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [closing, setClosing] = useState<string | null>(null)
+  // Reloj de la pantalla: el botón de fichar aparece solo cuando llega la hora, sin recargar
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +64,22 @@ export default function WorkerAgenda() {
     } finally {
       setBusy(null)
       await load()
+    }
+  }
+
+  const clock = async (s: AgendaItem, action: 'in' | 'out', body: { note?: string; serviceKm?: number } = {}) => {
+    setBusy(s.serviceId)
+    setError(null)
+    try {
+      const updated = action === 'in' ? await agendaApi.checkIn(s.serviceId) : await agendaApi.checkOut(s.serviceId, body)
+      setServices((list) => (list ?? []).map((x) => (x.serviceId === updated.serviceId ? updated : x)))
+      setMessage(action === 'in' ? `Entrada fichada a las ${timeMadrid(updated.actualStart ?? '')}.`
+        : `Salida fichada a las ${timeMadrid(updated.actualEnd ?? '')}. ¡Gracias!`)
+      setClosing(null)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo fichar. Inténtalo de nuevo.')
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -85,6 +122,11 @@ export default function WorkerAgenda() {
                   </p>
                   {s.instructions && <p className="text-sm"><span className="font-medium">Instrucciones:</span> {s.instructions}</p>}
                   {s.careNotes && <p className="rounded bg-paper p-2 text-sm"><span className="font-medium">Notas de cuidado:</span> {s.careNotes}</p>}
+                  <ClockControls item={s} stage={stage(s, now)} busy={busy !== null} closing={closing === s.serviceId}
+                    onCheckIn={() => void clock(s, 'in')}
+                    onStartClosing={() => setClosing(s.serviceId)}
+                    onCancelClosing={() => setClosing(null)}
+                    onCheckOut={(body) => void clock(s, 'out', body)} />
                 </li>
               ))}
             </ul>
@@ -92,5 +134,68 @@ export default function WorkerAgenda() {
         ))}
       </Section>
     </>
+  )
+}
+
+function ClockControls({ item, stage, busy, closing, onCheckIn, onStartClosing, onCancelClosing, onCheckOut }: {
+  item: AgendaItem
+  stage: Stage
+  busy: boolean
+  closing: boolean
+  onCheckIn: () => void
+  onStartClosing: () => void
+  onCancelClosing: () => void
+  onCheckOut: (body: { note?: string; serviceKm?: number }) => void
+}) {
+  if (stage === 'realizado') {
+    return (
+      <p className="text-sm text-emerald-800">
+        Realizado{item.actualStart && item.actualEnd && `: ${timeMadrid(item.actualStart)}–${timeMadrid(item.actualEnd)}`}
+      </p>
+    )
+  }
+  if (stage === 'pronto') return null
+  if (stage === 'avisar') {
+    return <p className="text-sm text-amber-900">No fichaste este servicio. Avisa a la oficina para que registre las horas.</p>
+  }
+  if (stage === 'entrada') {
+    return <div className="pt-1"><Button disabled={busy} onClick={onCheckIn}>Fichar entrada</Button></div>
+  }
+  return (
+    <div className="space-y-2 pt-1">
+      <p className="text-sm font-medium text-pine">En curso desde las {timeMadrid(item.actualStart ?? '')}</p>
+      {closing ? <CheckOutForm busy={busy} onCancel={onCancelClosing} onSubmit={onCheckOut} />
+        : <Button disabled={busy} onClick={onStartClosing}>Fichar salida</Button>}
+    </div>
+  )
+}
+
+function CheckOutForm({ busy, onSubmit, onCancel }: {
+  busy: boolean
+  onSubmit: (body: { note?: string; serviceKm?: number }) => void
+  onCancel: () => void
+}) {
+  const [serviceKm, setServiceKm] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState<string | undefined>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const km = serviceKm.trim() === '' ? undefined : Number(serviceKm.replace(',', '.'))
+    if (km !== undefined && (Number.isNaN(km) || km < 0 || km > 2000)) {
+      setError('Indica un número de km entre 0 y 2000')
+      return
+    }
+    onSubmit({ serviceKm: km, note: note.trim() || undefined })
+  }
+  return (
+    <form onSubmit={submit} aria-label="Fichar salida" className="grid gap-3 rounded-md border border-ink/10 p-3 sm:grid-cols-2">
+      <TextField label="Km con la persona (opcional)" inputMode="decimal" value={serviceKm} error={error}
+        hint="Solo si la acompañaste o hiciste recados en coche" onChange={(e) => setServiceKm(e.target.value)} />
+      <TextField label="Nota (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <Button type="submit" disabled={busy}>Confirmar salida</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Volver</Button>
+      </div>
+    </form>
   )
 }

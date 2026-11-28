@@ -55,7 +55,11 @@ app:
     refresh-token-ttl: P14D
     refresh-cookie-secure: true       # solo HTTPS; en desarrollo local se desactiva
   scheduling:
-    travel-buffer: PT30M              # margen entre servicios en direcciones distintas (Fase 7: rutas reales)
+    travel-buffer: PT30M              # margen entre direcciones distintas si no hay ruta (sin proveedor o si falla)
+    travel-slack: PT10M               # se suma al tiempo de una ruta real (aparcar, llegar a la puerta)
+    travel-lookaround: PT3H           # ventana alrededor del servicio en la que se buscan choques
+  routing:
+    provider: none                    # none = sin mapas: margen fijo y km de desplazamiento a mano (Fase 7)
   bootstrap:
     admin:                            # primer administrador; solo si no hay usuarios
       email: ${BOOTSTRAP_ADMIN_EMAIL:}
