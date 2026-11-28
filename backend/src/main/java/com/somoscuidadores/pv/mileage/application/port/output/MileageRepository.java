@@ -22,4 +22,7 @@ public interface MileageRepository {
     List<MileageView> search(MileageQuery query);
 
     Optional<MileageView> view(UUID id);
+
+    java.util.Map<UUID, com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm> totals(
+        java.util.Collection<UUID> serviceIds);
 }

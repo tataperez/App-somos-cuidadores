@@ -17,6 +17,9 @@ import ServicesPage from './pages/services/ServicesPage'
 import ServiceTypesPage from './pages/services/ServiceTypesPage'
 import ConflictsPage from './pages/services/ConflictsPage'
 import MileagePage from './pages/mileage/MileagePage'
+import RatesPage from './pages/billing/RatesPage'
+import SettlementsPage from './pages/billing/SettlementsPage'
+import SettlementDetailPage from './pages/billing/SettlementDetailPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 
 function Home() {
@@ -36,6 +39,8 @@ function OfficeLayout() {
         { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR') },
         { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
+        { to: '/panel/liquidaciones', label: 'Liquidaciones', show: can('LIQUIDACIONES_GESTIONAR') },
+        { to: '/panel/tarifas', label: 'Tarifas', show: can('TARIFAS_GESTIONAR') },
         { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR') },
         { to: '/panel/cuenta', label: 'Mi cuenta' },
       ]}
@@ -89,6 +94,9 @@ export function AppRoutes() {
         <Route path="trabajadores" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><WorkersPage /></RequirePermission>} />
         <Route path="trabajadores/:id" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><WorkerDetailPage /></RequirePermission>} />
         <Route path="ausencias" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><AbsencesPage /></RequirePermission>} />
+        <Route path="tarifas" element={<RequirePermission permission="TARIFAS_GESTIONAR"><RatesPage /></RequirePermission>} />
+        <Route path="liquidaciones" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementsPage /></RequirePermission>} />
+        <Route path="liquidaciones/:id" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementDetailPage /></RequirePermission>} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
       <Route

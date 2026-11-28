@@ -119,6 +119,32 @@ class JdbcMileageRepository implements MileageRepository {
         return jdbc.sql(VIEW + " where m.id = :id").param("id", id).query(JdbcMileageRepository::view).optional();
     }
 
+    @Override
+    public java.util.Map<UUID, com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm>
+            totals(java.util.Collection<UUID> serviceIds) {
+        java.util.Map<UUID, com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm> out =
+            new java.util.HashMap<>();
+        jdbc.sql("""
+                select service_id,
+                       coalesce(sum(coalesce(km_authorized, km_calculated)) filter (where billable_to_client), 0) as billable,
+                       coalesce(sum(coalesce(km_authorized, km_calculated)) filter (where payable_to_worker), 0) as payable,
+                       count(*) filter (where billable_to_client and km_authorized is null and km_calculated is null)
+                           as pending_billable,
+                       count(*) filter (where payable_to_worker and km_authorized is null and km_calculated is null)
+                           as pending_payable
+                from mileage_record
+                where service_id in (:ids)
+                group by service_id
+                """)
+            .param("ids", java.util.List.copyOf(serviceIds))
+            .query((rs, n) -> out.put(rs.getObject("service_id", UUID.class),
+                new com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm(
+                    rs.getBigDecimal("billable"), rs.getBigDecimal("payable"), rs.getInt("pending_billable"),
+                    rs.getInt("pending_payable"))))
+            .list();
+        return out;
+    }
+
     // ------------------------------------------------------------------ mapeo
 
     private static java.util.Map<String, Object> mutable(MileageRecord m) {

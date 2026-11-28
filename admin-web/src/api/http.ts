@@ -31,9 +31,23 @@ interface RequestOptions {
   body?: unknown
   /** false para endpoints públicos (login, refresh, logout): no se intenta renovar ante un 401. */
   auth?: boolean
+  accept?: string
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await authorized(path, options)
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+/** Descarga un archivo (p. ej. CSV) con la sesión actual. */
+export async function apiDownload(path: string, accept: string): Promise<Blob> {
+  return (await authorized(path, { accept })).blob()
+}
+
+async function authorized(path: string, options: RequestOptions): Promise<Response> {
   const { auth = true } = options
   let response = await send(path, options)
   if (response.status === 401 && auth) {
@@ -47,14 +61,11 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (!response.ok) {
     throw await toApiError(response)
   }
-  if (response.status === 204) {
-    return undefined as T
-  }
-  return (await response.json()) as T
+  return response
 }
 
-async function send(path: string, { method = 'GET', body, auth = true }: RequestOptions): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+async function send(path: string, { method = 'GET', body, auth = true, accept }: RequestOptions): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept ?? 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`
   try {

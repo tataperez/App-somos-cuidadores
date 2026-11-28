@@ -182,6 +182,12 @@ class MileageServiceTest {
             return findById(id).map(r -> new MileageView(r, null, "w", "r", "t"));
         }
 
+        @Override
+        public Map<UUID, com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm> totals(
+                java.util.Collection<UUID> serviceIds) {
+            return Map.of();
+        }
+
         private void refresh() {
             rows.clear();
             rows.addAll(rowsById.values());

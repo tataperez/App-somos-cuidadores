@@ -16,7 +16,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-ink/10 bg-white">
+      <header className="border-b border-ink/10 bg-white print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold">Somos Cuidadores PV</span>
           <div className="flex items-center gap-3 text-sm">

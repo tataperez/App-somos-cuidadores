@@ -372,6 +372,101 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
   AUTORIZADO: 'Autorizado',
 }
 
+// ------------------------------------------------------------------ Fase 8
+
+export type Party = 'CLIENTE' | 'TRABAJADOR'
+export type SettlementStatus = 'BORRADOR' | 'APROBADA' | 'PAGADA' | 'ANULADA'
+
+export interface Rate {
+  id: string
+  party: Party
+  partyId?: string
+  partyName?: string
+  serviceTypeId?: string
+  typeName?: string
+  hourlyAmount: number
+  perKmAmount: number
+  nightPct: number
+  holidayPct: number
+  validFrom: string
+  validTo?: string
+  version: number
+}
+
+export interface Holiday {
+  day: string
+  name: string
+}
+
+export interface SettlementSummary {
+  id: string
+  party: Party
+  partyId: string
+  partyName: string
+  periodFrom: string
+  periodTo: string
+  status: SettlementStatus
+  total: number
+  lines: number
+  linesWithIssues: number
+  createdAt: string
+}
+
+export interface SettlementLine {
+  id: string
+  serviceId: string
+  serviceStart: string
+  label: string
+  minutes: number
+  nightMinutes: number
+  holidayMinutes: number
+  hourlyAmount?: number
+  perKmAmount?: number
+  nightPct?: number
+  holidayPct?: number
+  baseAmount: number
+  supplementAmount: number
+  km: number
+  kmAmount: number
+  total: number
+  issues: string[]
+}
+
+export interface SettlementDetail {
+  id: string
+  party: Party
+  partyId: string
+  partyName: string
+  periodFrom: string
+  periodTo: string
+  status: SettlementStatus
+  linesTotal: number
+  adjustmentsTotal: number
+  total: number
+  createdAt: string
+  approvedAt?: string
+  paidAt?: string
+  cancelledAt?: string
+  cancelReason?: string
+  version: number
+  lines: SettlementLine[]
+  adjustments: { id: string; amount: number; reason: string; createdAt: string }[]
+}
+
+export const PARTY_LABEL: Record<Party, string> = { CLIENTE: 'Cliente', TRABAJADOR: 'Trabajador' }
+
+export const SETTLEMENT_KIND_LABEL: Record<Party, string> = {
+  TRABAJADOR: 'Liquidación de trabajador',
+  CLIENTE: 'Cobro a cliente',
+}
+
+export const SETTLEMENT_STATUS_LABEL: Record<SettlementStatus, string> = {
+  BORRADOR: 'Borrador',
+  APROBADA: 'Aprobada',
+  PAGADA: 'Pagada',
+  ANULADA: 'Anulada',
+}
+
 export interface ConflictItem {
   serviceId: string
   start: string

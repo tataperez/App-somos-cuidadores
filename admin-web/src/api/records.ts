@@ -1,8 +1,9 @@
-import { apiFetch } from './http'
+import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, MileageRecord, MileageStatus, RecipientOption, ServiceDetail,
-  ServiceStatus, ServiceSummary, ServiceType,
+  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
+  SettlementSummary,
 } from './types'
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -197,6 +198,54 @@ export const serviceTypesApi = {
 
 export const recipientsApi = {
   search: (q: string) => apiFetch<RecipientOption[]>(`/api/v1/care-recipients${query({ q, limit: 20 })}`),
+}
+
+// ------------------------------------------------------------------ Fase 8
+
+export interface RateInput {
+  party: Party
+  partyId?: string
+  serviceTypeId?: string
+  hourlyAmount: number
+  perKmAmount: number
+  nightPct: number
+  holidayPct: number
+  validFrom: string
+  validTo?: string
+}
+
+export const ratesApi = {
+  list: (party: Party) => apiFetch<Rate[]>(`/api/v1/rates${query({ party })}`),
+  create: (r: RateInput) => apiFetch<Rate>('/api/v1/rates', { method: 'POST', body: r }),
+  update: (id: string, version: number, r: RateInput) =>
+    apiFetch<Rate>(`/api/v1/rates/${id}`, { method: 'PUT', body: { ...r, version } }),
+  holidays: (year: number) => apiFetch<Holiday[]>(`/api/v1/holidays${query({ year })}`),
+  addHoliday: (h: Holiday) => apiFetch<Holiday>('/api/v1/holidays', { method: 'POST', body: h }),
+  removeHoliday: (day: string) => apiFetch<void>(`/api/v1/holidays/${day}`, { method: 'DELETE' }),
+}
+
+export interface SettlementSearch {
+  party?: Party | ''
+  status?: SettlementStatus | ''
+  from?: string
+  to?: string
+}
+
+export const settlementsApi = {
+  search: (p: SettlementSearch) => apiFetch<SettlementSummary[]>(`/api/v1/settlements${query({ ...p })}`),
+  get: (id: string) => apiFetch<SettlementDetail>(`/api/v1/settlements/${id}`),
+  create: (party: Party, partyId: string, from: string, to: string) =>
+    apiFetch<SettlementDetail>('/api/v1/settlements', { method: 'POST', body: { party, partyId, from, to } }),
+  recalculate: (id: string) => apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/recalculate`, { method: 'POST' }),
+  adjust: (id: string, amount: number, reason: string) =>
+    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/adjustments`, { method: 'POST', body: { amount, reason } }),
+  approve: (id: string, version: number) =>
+    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/approve`, { method: 'POST', body: { version } }),
+  pay: (id: string, version: number) =>
+    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/pay`, { method: 'POST', body: { version } }),
+  cancel: (id: string, version: number, reason: string) =>
+    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/cancel`, { method: 'POST', body: { version, reason } }),
+  csv: (id: string) => apiDownload(`/api/v1/settlements/${id}/export.csv`, 'text/csv'),
 }
 
 export const agendaApi = {

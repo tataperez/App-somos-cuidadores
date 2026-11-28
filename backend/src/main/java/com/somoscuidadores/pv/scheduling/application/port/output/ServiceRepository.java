@@ -76,6 +76,10 @@ public interface ServiceRepository {
     record PreviousService(UUID serviceId, String address) {
     }
 
+    /** Servicios REALIZADOS con inicio programado en [from, to), filtrados por trabajador o cliente. */
+    List<com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CompletedService> completed(
+        Instant from, Instant to, UUID workerId, UUID clientId);
+
     // ------------------------------------------------------------------ tipos
 
     List<ServiceType> types(boolean includeInactive);

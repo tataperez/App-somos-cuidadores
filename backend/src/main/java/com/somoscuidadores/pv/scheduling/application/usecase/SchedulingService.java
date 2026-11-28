@@ -9,6 +9,7 @@ import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirect
 import com.somoscuidadores.pv.mileage.application.port.input.TravelEstimateUseCase;
 import com.somoscuidadores.pv.scheduling.domain.exception.ServiceStartedException;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.TravelTime;
+import com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServiceTypesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase;
@@ -61,7 +62,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUseCase, ManageServiceTypesUseCase {
+public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUseCase, ManageServiceTypesUseCase,
+    CompletedServicesQuery {
 
     static final String ENTITY = "SERVICIO";
     static final int MAX_PROPOSALS = 20;
@@ -336,6 +338,15 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         }
         record(actor, "PROPUESTA_RECHAZADA", s.id(), Changes.fields("trabajador", me.fullName(),
             "motivo", Fields.optional(note, "El motivo", 500)));
+    }
+
+    // ================================================================== servicios realizados (Fase 8)
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CompletedService> completed(LocalDate from, LocalDate to, UUID workerId, UUID clientId) {
+        return services.completed(from.atStartOfDay(BusinessTime.ZONE).toInstant(),
+            to.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant(), workerId, clientId);
     }
 
     // ================================================================== tipos de servicio

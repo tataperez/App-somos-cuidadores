@@ -3,6 +3,7 @@ package com.somoscuidadores.pv.mileage.application.usecase;
 import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCase;
 import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
 import com.somoscuidadores.pv.mileage.application.port.input.ManageMileageUseCase;
+import com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery;
 import com.somoscuidadores.pv.mileage.application.port.input.RecordMileageUseCase;
 import com.somoscuidadores.pv.mileage.application.port.input.TravelEstimateUseCase;
 import com.somoscuidadores.pv.mileage.application.port.output.MileageRepository;
@@ -32,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  * el margen fijo y los km quedan PENDIENTES para que la oficina los introduzca a mano (alternativa manual exigida).
  */
 @Service
-public class MileageService implements TravelEstimateUseCase, RecordMileageUseCase, ManageMileageUseCase {
+public class MileageService implements TravelEstimateUseCase, RecordMileageUseCase, ManageMileageUseCase,
+    MileageTotalsQuery {
 
     static final String ENTITY = "KILOMETROS";
     static final String NO_PROVIDER = "Sin proveedor de mapas configurado: introduce los km a mano.";
@@ -89,6 +91,14 @@ public class MileageService implements TravelEstimateUseCase, RecordMileageUseCa
         } else {
             mileage.insert(MileageRecord.duringService(assignmentId, serviceId, workerId, km, now));
         }
+    }
+
+    // ================================================================== totales (Fase 8)
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, ServiceKm> totals(java.util.Collection<UUID> serviceIds) {
+        return serviceIds.isEmpty() ? Map.of() : mileage.totals(serviceIds);
     }
 
     // ================================================================== revisión (oficina)
