@@ -24,6 +24,8 @@ public interface WorkerRepository {
 
     Optional<Worker> findByUserId(UUID userId);
 
+    List<Worker> findAllById(java.util.Collection<UUID> ids);
+
     boolean taxIdUsedByAnother(String taxId, UUID excludeWorkerId);
 
     void insert(Worker worker);

@@ -5,6 +5,7 @@ import type { Worker } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Section, todayMadrid } from '../components/common'
 import { Alert, Button } from '../components/ui'
+import WorkerAgenda from './WorkerAgenda'
 import { AbsenceFormCard, AbsenceList, AvailabilityView, QualificationList } from './workers/shared'
 
 /** Pantalla principal del trabajador: su agenda (próximamente), disponibilidad, ausencias y habilitaciones. */
@@ -36,11 +37,7 @@ export default function WorkerHomePage() {
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
 
-      <Section title="Mi agenda">
-        <p className="text-ink/70">
-          Aquí verás tus próximos servicios, con su dirección y horario, en cuanto se habilite la planificación.
-        </p>
-      </Section>
+      {me && <WorkerAgenda />}
 
       {me && (
         <>

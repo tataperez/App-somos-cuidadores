@@ -1,6 +1,9 @@
 package com.somoscuidadores.pv.audit.infrastructure.persistence;
 
+import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase.AuditEntry;
 import com.somoscuidadores.pv.audit.application.port.output.AuditLogRepository;
+import java.util.List;
+import java.util.Map;
 import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -32,5 +35,19 @@ class JdbcAuditLogRepository implements AuditLogRepository {
             .param("changes", e.changes().isEmpty() ? null : json.writeValueAsString(e.changes()))
             .param("ip", e.ipAddress())
             .update();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<AuditEntry> findByEntity(String entityType, String entityId) {
+        return jdbc.sql("""
+                select occurred_at, actor_label, action, changes::text as changes from audit_log
+                where entity_type = :type and entity_id = :id order by occurred_at, id
+                """)
+            .param("type", entityType).param("id", entityId)
+            .query((rs, n) -> new AuditEntry(rs.getTimestamp("occurred_at").toInstant(), rs.getString("actor_label"),
+                rs.getString("action"),
+                rs.getString("changes") == null ? Map.of() : json.readValue(rs.getString("changes"), Map.class)))
+            .list();
     }
 }

@@ -98,3 +98,38 @@ export function clean<T extends Record<string, unknown>>(v: T): T {
   for (const [k, val] of Object.entries(v)) out[k] = val === '' ? undefined : val
   return out as T
 }
+
+const MADRID = 'Europe/Madrid'
+
+/** Hora "HH:mm" de un instante ISO, en Europe/Madrid. */
+export function timeMadrid(iso: string): string {
+  return new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: MADRID }).format(new Date(iso))
+}
+
+/** "lunes, 1 de diciembre" de un instante ISO, en Europe/Madrid. */
+export function dayLabelMadrid(iso: string): string {
+  const s = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: MADRID })
+    .format(new Date(iso))
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Día (yyyy-mm-dd) de un instante ISO en Europe/Madrid. */
+export function dayKeyMadrid(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: MADRID }).format(new Date(iso))
+}
+
+export function addDays(isoDay: string, days: number): string {
+  const [y, m, d] = isoDay.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return dt.toISOString().slice(0, 10)
+}
+
+/** Agrupa elementos por día de Madrid conservando el orden. */
+export function groupByDay<T>(items: T[], startOf: (t: T) => string): [string, T[]][] {
+  const groups = new Map<string, T[]>()
+  for (const it of items) {
+    const key = dayKeyMadrid(startOf(it))
+    groups.set(key, [...(groups.get(key) ?? []), it])
+  }
+  return [...groups.entries()]
+}

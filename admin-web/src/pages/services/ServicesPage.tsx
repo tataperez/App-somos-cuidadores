@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { ApiError } from '../../api/client'
+import { servicesApi, serviceTypesApi } from '../../api/records'
+import {
+  SERVICE_STATUS_LABEL, type Page, type RecipientOption, type ServiceStatus, type ServiceSummary, type ServiceType,
+} from '../../api/types'
+import {
+  addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid,
+} from '../../components/common'
+import { RecipientPicker } from '../../components/pickers'
+import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
+
+export const STATUS_STYLE: Record<ServiceStatus, string> = {
+  PENDIENTE: 'bg-amber-100 text-amber-900',
+  OFERTADO: 'bg-sky-100 text-sky-900',
+  ASIGNADO: 'bg-pine-soft text-pine',
+  CANCELADO: 'bg-ink/10 text-ink/60 line-through',
+}
+
+export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
+  return <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[status]}`}>{SERVICE_STATUS_LABEL[status]}</span>
+}
+
+export default function ServicesPage() {
+  const [params, setParams] = useSearchParams()
+  const today = todayMadrid()
+  const from = params.get('from') ?? today
+  const to = params.get('to') ?? addDays(from, 13)
+  const status = (params.get('status') ?? '') as ServiceStatus | ''
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(0)
+  const [data, setData] = useState<Page<ServiceSummary> | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+
+  const set = (patch: Record<string, string>) => {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
+    setParams(next, { replace: true })
+    setPage(0)
+  }
+
+  const load = useCallback(async () => {
+    try {
+      setData(await servicesApi.search({ from, to, status, q, page, size: 50 }))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los servicios.')
+    }
+  }, [from, to, status, q, page])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const onSearch = useCallback((v: string) => {
+    setQ(v)
+    setPage(0)
+  }, [])
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Servicios</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/panel/tipos-servicio" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
+            Tipos de servicio
+          </Link>
+          {!creating && <Button onClick={() => setCreating(true)}>Nuevo servicio</Button>}
+        </div>
+      </div>
+
+      {creating && <NewServiceForm defaultDate={from > today ? from : today} onCancel={() => setCreating(false)} />}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <TextField label="Desde" type="date" className="w-40" value={from} onChange={(e) => set({ from: e.target.value })} />
+        <TextField label="Hasta" type="date" className="w-40" value={to} onChange={(e) => set({ to: e.target.value })} />
+        <SelectField label="Estado" className="w-44" value={status} onChange={(e) => set({ status: e.target.value })}>
+          <option value="">Todos</option>
+          {(Object.keys(SERVICE_STATUS_LABEL) as ServiceStatus[]).map((s) => (
+            <option key={s} value={s}>{SERVICE_STATUS_LABEL[s]}</option>
+          ))}
+        </SelectField>
+        <SearchBox value={q} onChange={onSearch} placeholder="Persona, cliente o trabajador" />
+      </div>
+
+      {error && <Alert>{error}</Alert>}
+      {!data && !error && <p>Cargando…</p>}
+      {data && data.content.length === 0 && (
+        <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">No hay servicios en estas fechas.</p>
+      )}
+      {data && groupByDay(data.content, (s) => s.start).map(([day, items]) => (
+        <section key={day} aria-label={dayLabelMadrid(items[0].start)}>
+          <h2 className="mb-2 font-medium text-ink/80">{dayLabelMadrid(items[0].start)}</h2>
+          <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white">
+            {items.map((s) => (
+              <li key={s.id}>
+                <Link to={`/panel/servicios/${s.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine">
+                  <span className="min-w-0">
+                    <span className="block font-medium">
+                      {timeMadrid(s.start)}–{timeMadrid(s.end)} · {s.recipientName}
+                    </span>
+                    <span className="block text-sm text-ink/70">{s.typeName} · {s.address}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2 text-sm">
+                    {s.workerName && <span>{s.workerName}</span>}
+                    {s.status === 'OFERTADO' && <span className="text-ink/60">{s.openProposals} propuesta(s)</span>}
+                    <ServiceStatusBadge status={s.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {data && <Pagination page={data.page} totalPages={data.totalPages} onPage={setPage} />}
+    </div>
+  )
+}
+
+export function useServiceTypes() {
+  const [types, setTypes] = useState<ServiceType[]>([])
+  useEffect(() => {
+    serviceTypesApi.list().then(setTypes).catch(() => setTypes([]))
+  }, [])
+  return types
+}
+
+function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCancel: () => void }) {
+  const navigate = useNavigate()
+  const types = useServiceTypes()
+  const [recipient, setRecipient] = useState<RecipientOption | null>(null)
+  const [typeId, setTypeId] = useState('')
+  const [date, setDate] = useState(defaultDate)
+  const [startTime, setStartTime] = useState('09:00')
+  const [endTime, setEndTime] = useState('11:00')
+  const [instructions, setInstructions] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const errs: Record<string, string> = {}
+    if (!recipient) errs.recipient = 'Elige la persona atendida'
+    if (!(typeId || types[0]?.id)) errs.type = 'Elige el tipo de servicio'
+    if (!date) errs.date = 'Indica el día'
+    if (startTime && startTime === endTime) errs.endTime = 'La hora de fin no puede ser igual a la de inicio'
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+    setBusy(true)
+    setError(null)
+    try {
+      const s = await servicesApi.create({
+        careRecipientId: recipient!.id, serviceTypeId: typeId || types[0].id, date, startTime, endTime,
+        instructions: instructions || undefined,
+      })
+      navigate(`/panel/servicios/${s.id}`, { state: { created: true } })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo crear el servicio.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-label="Nuevo servicio"
+      className="grid gap-4 rounded-md border border-ink/10 bg-white p-5 sm:grid-cols-2">
+      <h2 className="text-lg font-medium sm:col-span-2">Nuevo servicio</h2>
+      {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+      <div className="sm:col-span-2">
+        <RecipientPicker value={recipient} onChange={setRecipient} error={errors.recipient} />
+      </div>
+      <SelectField label="Tipo de servicio" className="sm:col-span-2" value={typeId || types[0]?.id || ''}
+        error={errors.type} onChange={(e) => setTypeId(e.target.value)}>
+        {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </SelectField>
+      <TextField label="Día" type="date" min={todayMadrid()} value={date} error={errors.date}
+        onChange={(e) => setDate(e.target.value)} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Desde" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+        <TextField label="Hasta" type="time" value={endTime} error={errors.endTime}
+          hint={endTime && startTime && endTime < startTime ? 'Termina al día siguiente' : undefined}
+          onChange={(e) => setEndTime(e.target.value)} />
+      </div>
+      <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
+        onChange={(e) => setInstructions(e.target.value)} />
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Crear servicio'}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </form>
+  )
+}

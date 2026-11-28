@@ -1,0 +1,293 @@
+package com.somoscuidadores.pv.scheduling.infrastructure.persistence;
+
+import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceQuery;
+import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceSummary;
+import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
+import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository;
+import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
+import com.somoscuidadores.pv.scheduling.domain.model.AssignmentSource;
+import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
+import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceSchedule;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
+import com.somoscuidadores.pv.shared.domain.model.PageResult;
+import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
+import com.somoscuidadores.pv.shared.infrastructure.persistence.SqlSearch;
+import com.somoscuidadores.pv.shared.time.BusinessTime;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Persistencia de servicios. Las consultas de LECTURA (listados y agenda) unen tablas de otros módulos para
+ * mostrar nombres sin N+1 consultas; las ESCRITURAS solo tocan tablas propias y las reglas se comprueban
+ * a través de los puertos de entrada de clients y workers.
+ */
+@Repository
+class JdbcServiceRepository implements ServiceRepository {
+
+    private static final String SERVICE_COLUMNS = "id, care_recipient_id, client_id, service_type_id, scheduled_start, "
+        + "scheduled_end, address, instructions, status, cancel_reason, cancelled_at, created_by, created_at, version";
+    private static final String ASSIGNMENT_COLUMNS = "id, service_id, worker_id, source, status, response_note, "
+        + "responded_at, created_by, created_at, closed_at";
+
+    private final JdbcClient jdbc;
+
+    JdbcServiceRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    // ================================================================== servicios
+
+    @Override
+    public PageResult<ServiceSummary> search(ServiceQuery q, PageQuery page) {
+        String where = """
+            where (cast(:fromTs as timestamptz) is null or s.scheduled_end > :fromTs)
+              and (cast(:toTs as timestamptz) is null or s.scheduled_start < :toTs)
+              and (cast(:status as varchar) is null or s.status = :status)
+              and (cast(:client as uuid) is null or s.client_id = :client)
+              and (cast(:worker as uuid) is null or a.worker_id = :worker
+                   or exists (select 1 from service_assignment p
+                              where p.service_id = s.id and p.worker_id = :worker and p.status = 'PROPUESTA'))
+              and (cast(:q as varchar) is null or unaccent_lower(r.full_name) like :q
+                   or unaccent_lower(c.full_name) like :q or unaccent_lower(coalesce(w.full_name, '')) like :q)
+            """;
+        String from = """
+            from service s
+            join service_type t on t.id = s.service_type_id
+            join care_recipient r on r.id = s.care_recipient_id
+            join client c on c.id = s.client_id
+            left join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
+            left join worker w on w.id = a.worker_id
+            """;
+        OffsetDateTime fromTs = q.from() == null ? null : odt(q.from().atStartOfDay(BusinessTime.ZONE).toInstant());
+        OffsetDateTime toTs = q.to() == null ? null : odt(q.to().plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant());
+        String status = q.status() == null ? null : q.status().name();
+        String text = SqlSearch.likePattern(q.text());
+
+        long total = jdbc.sql("select count(*) " + from + where)
+            .param("fromTs", fromTs).param("toTs", toTs).param("status", status).param("client", q.clientId())
+            .param("worker", q.workerId()).param("q", text)
+            .query(Long.class).single();
+        List<ServiceSummary> rows = jdbc.sql("""
+                select s.id, s.scheduled_start, s.scheduled_end, s.status, t.name as type_name, s.care_recipient_id,
+                       r.full_name as recipient_name, c.full_name as client_name, s.address, a.worker_id,
+                       w.full_name as worker_name,
+                       (select count(*) from service_assignment p where p.service_id = s.id and p.status = 'PROPUESTA')
+                           as open_proposals
+                """ + from + where + " order by s.scheduled_start, s.id limit :limit offset :offset")
+            .param("fromTs", fromTs).param("toTs", toTs).param("status", status).param("client", q.clientId())
+            .param("worker", q.workerId()).param("q", text)
+            .param("limit", page.size()).param("offset", page.offset())
+            .query((rs, n) -> new ServiceSummary(rs.getObject("id", UUID.class), instant(rs, "scheduled_start"),
+                instant(rs, "scheduled_end"), ServiceStatus.valueOf(rs.getString("status")), rs.getString("type_name"),
+                rs.getObject("care_recipient_id", UUID.class), rs.getString("recipient_name"),
+                rs.getString("client_name"), rs.getString("address"), rs.getObject("worker_id", UUID.class),
+                rs.getString("worker_name"), rs.getInt("open_proposals")))
+            .list();
+        return PageResult.of(rows, page, total);
+    }
+
+    @Override
+    public Optional<CareService> findById(UUID id) {
+        return jdbc.sql("select " + SERVICE_COLUMNS + " from service where id = :id")
+            .param("id", id).query(JdbcServiceRepository::service).optional();
+    }
+
+    @Override
+    public Optional<CareService> lockById(UUID id) {
+        return jdbc.sql("select " + SERVICE_COLUMNS + " from service where id = :id for update")
+            .param("id", id).query(JdbcServiceRepository::service).optional();
+    }
+
+    @Override
+    public void insert(CareService s) {
+        jdbc.sql("""
+                insert into service (id, care_recipient_id, client_id, service_type_id, scheduled_start, scheduled_end,
+                                     address, instructions, status, created_by, created_at, updated_at, version)
+                values (:id, :recipient, :client, :type, :start, :end, :address, :instructions, :status, :by, :at, :at, 0)
+                """)
+            .param("id", s.id()).param("recipient", s.careRecipientId()).param("client", s.clientId())
+            .param("type", s.serviceTypeId()).param("start", odt(s.schedule().start()))
+            .param("end", odt(s.schedule().end())).param("address", s.address())
+            .param("instructions", s.instructions()).param("status", s.status().name())
+            .param("by", s.createdBy()).param("at", odt(s.createdAt()))
+            .update();
+    }
+
+    @Override
+    public void update(CareService s, long expectedVersion) {
+        int n = jdbc.sql("""
+                update service set service_type_id = :type, scheduled_start = :start, scheduled_end = :end,
+                       instructions = :instructions, status = :status, cancel_reason = :reason,
+                       cancelled_at = :cancelledAt, updated_at = now(), version = version + 1
+                where id = :id and version = :version
+                """)
+            .param("id", s.id()).param("version", expectedVersion).param("type", s.serviceTypeId())
+            .param("start", odt(s.schedule().start())).param("end", odt(s.schedule().end()))
+            .param("instructions", s.instructions()).param("status", s.status().name())
+            .param("reason", s.cancelReason()).param("cancelledAt", odt(s.cancelledAt()))
+            .update();
+        if (n != 1) {
+            throw new OptimisticLockingFailureException("versión desactualizada");
+        }
+    }
+
+    // ================================================================== asignaciones
+
+    @Override
+    public List<Assignment> assignmentsOf(UUID serviceId) {
+        return jdbc.sql("select " + ASSIGNMENT_COLUMNS + " from service_assignment where service_id = :s order by created_at, id")
+            .param("s", serviceId).query(JdbcServiceRepository::assignment).list();
+    }
+
+    @Override
+    public Optional<Assignment> findAssignment(UUID assignmentId) {
+        return jdbc.sql("select " + ASSIGNMENT_COLUMNS + " from service_assignment where id = :id")
+            .param("id", assignmentId).query(JdbcServiceRepository::assignment).optional();
+    }
+
+    @Override
+    public void insertAssignment(Assignment a) {
+        jdbc.sql("""
+                insert into service_assignment (id, service_id, worker_id, source, status, created_by, created_at)
+                values (:id, :service, :worker, :source, :status, :by, :at)
+                """)
+            .param("id", a.id()).param("service", a.serviceId()).param("worker", a.workerId())
+            .param("source", a.source().name()).param("status", a.status().name())
+            .param("by", a.createdBy()).param("at", odt(a.createdAt()))
+            .update();
+    }
+
+    @Override
+    public void updateAssignment(Assignment a) {
+        jdbc.sql("""
+                update service_assignment set status = :status, response_note = :note, responded_at = :responded,
+                       closed_at = :closed
+                where id = :id
+                """)
+            .param("id", a.id()).param("status", a.status().name()).param("note", a.responseNote())
+            .param("responded", odt(a.respondedAt())).param("closed", odt(a.closedAt()))
+            .update();
+    }
+
+    @Override
+    public List<AgendaItem> agendaOf(UUID workerId, Instant from, Instant to) {
+        return jdbc.sql("""
+                select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end,
+                       t.name as type_name, r.full_name as recipient_name, s.address, r.phone, s.instructions,
+                       r.care_notes
+                from service_assignment a
+                join service s on s.id = a.service_id
+                join service_type t on t.id = s.service_type_id
+                join care_recipient r on r.id = s.care_recipient_id
+                where a.worker_id = :w and a.status = 'ACTIVA' and s.status = 'ASIGNADO'
+                  and s.scheduled_end > :from and s.scheduled_start < :to
+                order by s.scheduled_start
+                """)
+            .param("w", workerId).param("from", odt(from)).param("to", odt(to))
+            .query((rs, n) -> agendaItem(rs, rs.getString("care_notes")))
+            .list();
+    }
+
+    @Override
+    public List<AgendaItem> offersOf(UUID workerId, Instant now) {
+        return jdbc.sql("""
+                select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end,
+                       t.name as type_name, r.full_name as recipient_name, s.address, null as phone, s.instructions
+                from service_assignment a
+                join service s on s.id = a.service_id
+                join service_type t on t.id = s.service_type_id
+                join care_recipient r on r.id = s.care_recipient_id
+                where a.worker_id = :w and a.status = 'PROPUESTA' and s.status = 'OFERTADO'
+                  and s.scheduled_start > :now
+                order by s.scheduled_start
+                """)
+            .param("w", workerId).param("now", odt(now))
+            .query((rs, n) -> agendaItem(rs, null)) // sin notas de salud hasta que lo tenga asignado
+            .list();
+    }
+
+    // ================================================================== tipos
+
+    @Override
+    public List<ServiceType> types(boolean includeInactive) {
+        return jdbc.sql("select id, code, name, active from service_type"
+                + (includeInactive ? "" : " where active") + " order by lower(name)")
+            .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("name"), rs.getBoolean("active")))
+            .list();
+    }
+
+    @Override
+    public Optional<ServiceType> findType(UUID id) {
+        return jdbc.sql("select id, code, name, active from service_type where id = :id").param("id", id)
+            .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
+                rs.getString("name"), rs.getBoolean("active")))
+            .optional();
+    }
+
+    @Override
+    public boolean typeCodeExists(String code) {
+        return jdbc.sql("select exists (select 1 from service_type where code = :c)").param("c", code)
+            .query(Boolean.class).single();
+    }
+
+    @Override
+    public void insertType(ServiceType t) {
+        jdbc.sql("insert into service_type (id, code, name, active) values (:id, :code, :name, :active)")
+            .param("id", t.id()).param("code", t.code()).param("name", t.name()).param("active", t.active())
+            .update();
+    }
+
+    @Override
+    public void updateType(ServiceType t) {
+        jdbc.sql("update service_type set name = :name, active = :active where id = :id")
+            .param("id", t.id()).param("name", t.name()).param("active", t.active())
+            .update();
+    }
+
+    // ================================================================== mapeo
+
+    private static OffsetDateTime odt(Instant i) {
+        return i == null ? null : i.atOffset(ZoneOffset.UTC);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime v = rs.getObject(column, OffsetDateTime.class);
+        return v == null ? null : v.toInstant();
+    }
+
+    private static AgendaItem agendaItem(ResultSet rs, String careNotes) throws SQLException {
+        return new AgendaItem(rs.getObject("service_id", UUID.class), rs.getObject("assignment_id", UUID.class),
+            instant(rs, "scheduled_start"), instant(rs, "scheduled_end"), rs.getString("type_name"),
+            rs.getString("recipient_name"), rs.getString("address"), rs.getString("phone"),
+            rs.getString("instructions"), careNotes);
+    }
+
+    private static CareService service(ResultSet rs, int n) throws SQLException {
+        return new CareService(rs.getObject("id", UUID.class), rs.getObject("care_recipient_id", UUID.class),
+            rs.getObject("client_id", UUID.class), rs.getObject("service_type_id", UUID.class),
+            ServiceSchedule.fromInstants(instant(rs, "scheduled_start"), instant(rs, "scheduled_end")),
+            rs.getString("address"), rs.getString("instructions"), ServiceStatus.valueOf(rs.getString("status")),
+            rs.getString("cancel_reason"), instant(rs, "cancelled_at"), rs.getObject("created_by", UUID.class),
+            instant(rs, "created_at"), rs.getLong("version"));
+    }
+
+    private static Assignment assignment(ResultSet rs, int n) throws SQLException {
+        return new Assignment(rs.getObject("id", UUID.class), rs.getObject("service_id", UUID.class),
+            rs.getObject("worker_id", UUID.class), AssignmentSource.valueOf(rs.getString("source")),
+            AssignmentStatus.valueOf(rs.getString("status")), rs.getString("response_note"),
+            instant(rs, "responded_at"), rs.getObject("created_by", UUID.class), instant(rs, "created_at"),
+            instant(rs, "closed_at"));
+    }
+}

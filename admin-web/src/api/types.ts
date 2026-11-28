@@ -189,3 +189,105 @@ export const ABSENCE_STATUS_LABEL: Record<AbsenceStatus, string> = {
 }
 
 export const DAY_LABEL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+// ------------------------------------------------------------------ Fase 5
+
+export type ServiceStatus = 'PENDIENTE' | 'OFERTADO' | 'ASIGNADO' | 'CANCELADO'
+export type AssignmentStatus = 'PROPUESTA' | 'ACTIVA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA'
+
+export interface ServiceType {
+  id: string
+  code: string
+  name: string
+  active: boolean
+}
+
+export interface ServiceSummary {
+  id: string
+  start: string
+  end: string
+  status: ServiceStatus
+  typeName: string
+  careRecipientId: string
+  recipientName: string
+  clientName: string
+  address: string
+  workerId: string | null
+  workerName: string | null
+  openProposals: number
+}
+
+export interface ServiceAssignment {
+  id: string
+  workerId: string
+  workerName: string
+  source: 'DIRECTA' | 'OFERTA'
+  status: AssignmentStatus
+  responseNote: string | null
+  respondedAt: string | null
+  createdAt: string
+}
+
+export interface ServiceDetail {
+  id: string
+  recipient: { id: string; fullName: string; clientId: string; clientName: string; phone: string | null; careNotes: string | null }
+  serviceTypeId: string
+  typeName: string
+  date: string
+  startTime: string
+  endTime: string
+  start: string
+  end: string
+  overnight: boolean
+  durationMinutes: number
+  address: string
+  instructions: string | null
+  status: ServiceStatus
+  cancelReason: string | null
+  cancelledAt: string | null
+  version: number
+  assignments: ServiceAssignment[]
+}
+
+export interface RecipientOption {
+  id: string
+  fullName: string
+  clientId: string
+  clientName: string
+  address: string
+}
+
+export interface AgendaItem {
+  serviceId: string
+  assignmentId: string
+  start: string
+  end: string
+  typeName: string
+  recipientName: string
+  address: string
+  phone?: string | null
+  instructions?: string | null
+  careNotes?: string | null
+}
+
+export interface AuditEntry {
+  occurredAt: string
+  actorLabel: string | null
+  action: string
+  changes: Record<string, unknown>
+}
+
+export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
+  PENDIENTE: 'Sin asignar',
+  OFERTADO: 'Propuesto',
+  ASIGNADO: 'Asignado',
+  CANCELADO: 'Cancelado',
+}
+
+export const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
+  PROPUESTA: 'Esperando respuesta',
+  ACTIVA: 'Asignado',
+  RECHAZADA: 'Rechazada',
+  RETIRADA: 'Retirada',
+  ANULADA: 'Anulada',
+}

@@ -71,7 +71,7 @@ describe('acceso y rutas por rol', () => {
     await userEvent.type(await screen.findByLabelText('Correo electrónico'), 'toni@pv.test')
     await userEvent.type(screen.getByLabelText('Contraseña'), 'una contraseña larga')
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-    expect(await screen.findByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Hola, Toni Trabajador' })).toBeInTheDocument()
   })
 
   it('administración ve el panel con la sección Usuarios', async () => {
@@ -94,7 +94,7 @@ describe('acceso y rutas por rol', () => {
   it('un trabajador que intenta entrar al panel vuelve a su agenda', async () => {
     loggedInAs('TRABAJADOR')
     renderAt('/panel/usuarios')
-    expect(await screen.findByRole('heading', { name: 'Mi agenda' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Hola, Toni Trabajador' })).toBeInTheDocument()
   })
 
   it('cerrar sesión llama al servidor y vuelve al login', async () => {

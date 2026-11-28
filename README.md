@@ -11,7 +11,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 4 completada (clientes y trabajadores).** Inicio de sesión y roles, usuarios, clientes con personas
+> **Estado: Fase 5 completada (servicios y asignaciones).** Además de lo anterior: servicios con horario de Madrid
+> (también nocturnos), asignación directa o por propuesta con aceptación del trabajador, cancelación e historial.
+>
+> **Fase 4 completada (clientes y trabajadores).** Inicio de sesión y roles, usuarios, clientes con personas
 > atendidas, trabajadores con habilitaciones, disponibilidad y ausencias, y zona del trabajador; verificados en ejecución
 > real ([`documentation/phase4-verification.md`](documentation/phase4-verification.md)). Siguiente: servicios y asignaciones (Fase 5).
 

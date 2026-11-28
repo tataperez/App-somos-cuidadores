@@ -226,6 +226,12 @@ erDiagram
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
 
+**Fase 5 (migración V5):** `SERVICE_TYPE` (con catálogo inicial), `SERVICE` y `SERVICE_ASSIGNMENT`. Diferencias con el
+diseño inicial: estados en español (`PENDIENTE/OFERTADO/ASIGNADO/CANCELADO`); ofertas y asignaciones en una sola tabla
+(`source` DIRECTA/OFERTA; `status` PROPUESTA/ACTIVA/RECHAZADA/RETIRADA/ANULADA) en lugar de `SERVICE_OFFER`; índice
+único parcial "una asignación ACTIVA por servicio" y "una propuesta abierta por servicio y trabajador"; el servicio
+guarda una copia de la dirección. `blocked_range` y la exclusión por solapes llegan en la Fase 6.
+
 **Fase 4 (migración V4):** `CLIENT`, `CARE_RECIPIENT`, `WORKER`, `WORKER_QUALIFICATION`, `WORKER_AVAILABILITY` y
 `WORKER_ABSENCE` implementadas. Diferencias con el diseño inicial: la dirección del servicio va en `care_recipient`
 (una por persona; `SERVICE_LOCATION` se creará si hace falta más de una); las ausencias son por **días completos**

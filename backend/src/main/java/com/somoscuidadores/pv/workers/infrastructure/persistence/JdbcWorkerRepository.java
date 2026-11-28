@@ -94,6 +94,15 @@ class JdbcWorkerRepository implements WorkerRepository {
     }
 
     @Override
+    public List<Worker> findAllById(java.util.Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select " + WORKER_COLUMNS + " from worker where id in (:ids)")
+            .param("ids", List.copyOf(ids)).query(JdbcWorkerRepository::worker).list();
+    }
+
+    @Override
     public boolean taxIdUsedByAnother(String taxId, UUID excludeWorkerId) {
         return jdbc.sql("select exists (select 1 from worker where tax_id = :t and (cast(:ex as uuid) is null or id <> :ex))")
             .param("t", taxId).param("ex", excludeWorkerId).query(Boolean.class).single();

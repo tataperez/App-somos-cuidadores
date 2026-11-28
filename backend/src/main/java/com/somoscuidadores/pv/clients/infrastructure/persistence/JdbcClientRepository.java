@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.clients.infrastructure.persistence;
 
+import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase.RecipientInfo;
 import com.somoscuidadores.pv.clients.application.port.input.ManageClientsUseCase.ClientSummary;
 import com.somoscuidadores.pv.clients.application.port.output.ClientRepository;
 import com.somoscuidadores.pv.clients.domain.model.CareRecipient;
@@ -150,6 +151,39 @@ class JdbcClientRepository implements ClientRepository {
             .param("notes", d.careNotes()).param("status", r.status().name())
             .update();
         requireOne(n);
+    }
+
+    private static final String RECIPIENT_INFO = """
+        select r.id, r.full_name, r.client_id, c.full_name as client_name, r.address, r.postal_code, r.city,
+               r.phone, r.care_notes, (r.status = 'ACTIVO' and c.status = 'ACTIVO') as schedulable
+        from care_recipient r join client c on c.id = r.client_id
+        """;
+
+    @Override
+    public Optional<RecipientInfo> recipientInfo(UUID recipientId) {
+        return jdbc.sql(RECIPIENT_INFO + " where r.id = :id").param("id", recipientId)
+            .query(JdbcClientRepository::recipientInfo).optional();
+    }
+
+    @Override
+    public List<RecipientInfo> searchRecipientInfo(String text, int limit) {
+        return jdbc.sql(RECIPIENT_INFO + """
+                 where r.status = 'ACTIVO' and c.status = 'ACTIVO'
+                   and (cast(:q as varchar) is null or unaccent_lower(r.full_name) like :q
+                        or unaccent_lower(c.full_name) like :q)
+                 order by lower(r.full_name) limit :limit
+                """)
+            .param("q", SqlSearch.likePattern(text)).param("limit", limit)
+            .query(JdbcClientRepository::recipientInfo).list();
+    }
+
+    private static RecipientInfo recipientInfo(ResultSet rs, int n) throws SQLException {
+        String cityLine = String.join(" ", java.util.stream.Stream.of(rs.getString("postal_code"), rs.getString("city"))
+            .filter(java.util.Objects::nonNull).toList());
+        String address = cityLine.isEmpty() ? rs.getString("address") : rs.getString("address") + ", " + cityLine;
+        return new RecipientInfo(rs.getObject("id", UUID.class), rs.getString("full_name"),
+            rs.getObject("client_id", UUID.class), rs.getString("client_name"), address, rs.getString("phone"),
+            rs.getString("care_notes"), rs.getBoolean("schedulable"));
     }
 
     private static void requireOne(int updated) {

@@ -67,6 +67,27 @@ Listados paginados: `?q=&status=ACTIVO|INACTIVO&page=0&size=20` → `{content, p
 | GET | `/api/v1/workers/me` | `AGENDA_PROPIA` | Ficha propia (sin notas internas). `404 perfil-no-vinculado` |
 | POST | `/api/v1/workers/me/absences` · `…/{id}/cancel` | `AGENDA_PROPIA` | Solicitud (SOLICITADA, no en el pasado) / retirada. Una ausencia ajena → 404 |
 
+## Fase 5 — implementado (servicios y asignaciones)
+
+Horario: `date` + `startTime`/`endTime` en **Europe/Madrid**; si `endTime <= startTime` el servicio termina al día
+siguiente (noches). Máx. 24 h. La respuesta incluye además `start`/`end` (instantes UTC), `overnight` y
+`durationMinutes` reales (los cambios de hora cuentan). Estados: `PENDIENTE` → `OFERTADO` → `ASIGNADO`; `CANCELADO`
+(nunca se borra).
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET / POST | `/api/v1/services` | `SERVICIOS_GESTIONAR` | `?from=&to=` (días), `status`, `workerId`, `clientId`, `q`. Alta: `{careRecipientId, serviceTypeId, date, startTime, endTime, instructions}`. `400 servicio-en-pasado`, `422 persona-no-programable` |
+| GET / PUT | `/api/v1/services/{id}` | `SERVICIOS_GESTIONAR` | Ficha con `recipient` (incl. notas de cuidado) y `assignments[]`. `PUT` con `version` |
+| POST | `/api/v1/services/{id}/assign` | `SERVICIOS_GESTIONAR` | `{workerId}` — asignación directa; retira propuestas abiertas |
+| POST | `/api/v1/services/{id}/offer` | `SERVICIOS_GESTIONAR` | `{workerIds[]}` (1–20, con acceso a la app). `422 trabajador-sin-acceso` |
+| POST | `/api/v1/services/{id}/unassign` · `cancel` | `SERVICIOS_GESTIONAR` | `{reason}` (obligatorio al cancelar). `422 estado-no-permite` |
+| GET | `/api/v1/services/{id}/history` | `SERVICIOS_GESTIONAR` | Historial desde `audit_log` |
+| GET / POST / PATCH | `/api/v1/service-types[/{id}]` | `SERVICIOS_GESTIONAR` | Catálogo; desactivar no afecta a servicios existentes |
+| GET | `/api/v1/care-recipients?q=` | `SERVICIOS_GESTIONAR` o `CLIENTES_GESTIONAR` | Buscador para programar (sin notas de salud) |
+| GET | `/api/v1/workers/me/services?from=&to=` | `AGENDA_PROPIA` | Mis servicios asignados (30 días por defecto, máx. 62); incluye notas de cuidado |
+| GET | `/api/v1/workers/me/offers` | `AGENDA_PROPIA` | Propuestas abiertas (sin notas de salud) |
+| POST | `/api/v1/workers/me/offers/{assignmentId}/accept` · `reject` | `AGENDA_PROPIA` | Gana la primera aceptación (bloqueo de fila + índice único): `409 oferta-no-disponible` al resto. Ajena → 404 |
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

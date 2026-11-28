@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.clients.application.port.output;
 
+import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase.RecipientInfo;
 import com.somoscuidadores.pv.clients.application.port.input.ManageClientsUseCase.ClientSummary;
 import com.somoscuidadores.pv.clients.domain.model.CareRecipient;
 import com.somoscuidadores.pv.clients.domain.model.Client;
@@ -30,4 +31,8 @@ public interface ClientRepository {
     void insertRecipient(CareRecipient recipient);
 
     void updateRecipient(CareRecipient recipient, long expectedVersion);
+
+    Optional<RecipientInfo> recipientInfo(UUID recipientId);
+
+    List<RecipientInfo> searchRecipientInfo(String text, int limit);
 }

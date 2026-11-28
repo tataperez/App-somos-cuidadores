@@ -9,7 +9,7 @@
 | 2 | Verificación del entorno y PostgreSQL (+ ajustes C1–C3, C6) | **Verificación ejecutada y en verde** ([resultados](phase2-verification.md)). **Completada y verificada.** C1 y C6 hechos (Spring Boot 4.1.2) |
 | 3 | Autenticación y roles | **Completada y verificada** ([resultados](phase3-verification.md)). C2 (paquetes) y C3/D4 (roles en español) aplicados; D7 con la propuesta recomendada |
 | 4 | Clientes y trabajadores | **Completada y verificada** ([resultados](phase4-verification.md)) |
-| 5 | Servicios y asignaciones | — |
+| 5 | Servicios y asignaciones | **Completada y verificada** ([resultados](phase5-verification.md)) |
 | 6 | Calendario y prevención de conflictos | — |
 | 7 | Kilómetros, horas y mapas | — |
 | 8 | Tarifas y liquidaciones | — |

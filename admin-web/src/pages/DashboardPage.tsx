@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { absencesApi, clientsApi, workersApi } from '../api/records'
+import { absencesApi, clientsApi, servicesApi, workersApi } from '../api/records'
+import { addDays, todayMadrid } from '../components/common'
 import { ROLE_LABEL } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import ConnectionStatus from '../components/ConnectionStatus'
@@ -9,6 +10,7 @@ interface Counts {
   clients: number
   workers: number
   pending: number
+  unassigned: number
 }
 
 export default function DashboardPage() {
@@ -21,9 +23,15 @@ export default function DashboardPage() {
       can('CLIENTES_GESTIONAR') ? clientsApi.search({ status: 'ACTIVO', size: 1 }) : null,
       can('TRABAJADORES_GESTIONAR') ? workersApi.search({ status: 'ACTIVO', size: 1 }) : null,
       can('TRABAJADORES_GESTIONAR') ? absencesApi.pending() : null,
+      can('SERVICIOS_GESTIONAR')
+        ? servicesApi.search({ from: todayMadrid(), to: addDays(todayMadrid(), 6), status: 'PENDIENTE', size: 1 })
+        : null,
     ])
-      .then(([c, w, p]) => {
-        if (!cancelled) setCounts({ clients: c?.totalElements ?? 0, workers: w?.totalElements ?? 0, pending: p?.length ?? 0 })
+      .then(([c, w, p, u]) => {
+        if (!cancelled) {
+          setCounts({ clients: c?.totalElements ?? 0, workers: w?.totalElements ?? 0, pending: p?.length ?? 0,
+            unassigned: u?.totalElements ?? 0 })
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -38,7 +46,9 @@ export default function DashboardPage() {
         <p className="mt-1 text-ink/70">Has entrado como {user && ROLE_LABEL[user.role].toLowerCase()}.</p>
       </div>
       {counts && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Tile to="/panel/servicios?status=PENDIENTE" label="Servicios sin asignar (7 días)" value={counts.unassigned}
+            highlight={counts.unassigned > 0} />
           <Tile to="/panel/clientes" label="Clientes activos" value={counts.clients} />
           <Tile to="/panel/trabajadores" label="Trabajadores de alta" value={counts.workers} />
           <Tile to="/panel/ausencias" label="Ausencias por decidir" value={counts.pending} highlight={counts.pending > 0} />

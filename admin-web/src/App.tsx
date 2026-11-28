@@ -12,6 +12,9 @@ import ClientsPage from './pages/clients/ClientsPage'
 import AbsencesPage from './pages/workers/AbsencesPage'
 import WorkerDetailPage from './pages/workers/WorkerDetailPage'
 import WorkersPage from './pages/workers/WorkersPage'
+import ServiceDetailPage from './pages/services/ServiceDetailPage'
+import ServicesPage from './pages/services/ServicesPage'
+import ServiceTypesPage from './pages/services/ServiceTypesPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 
 function Home() {
@@ -26,6 +29,7 @@ function OfficeLayout() {
     <AppLayout
       nav={[
         { to: '/panel', label: 'Inicio' },
+        { to: '/panel/servicios', label: 'Servicios', show: can('SERVICIOS_GESTIONAR') },
         { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR') },
         { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
@@ -72,6 +76,9 @@ export function AppRoutes() {
             </RequirePermission>
           }
         />
+        <Route path="servicios" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServicesPage /></RequirePermission>} />
+        <Route path="servicios/:id" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceDetailPage /></RequirePermission>} />
+        <Route path="tipos-servicio" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceTypesPage /></RequirePermission>} />
         <Route path="clientes" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientsPage /></RequirePermission>} />
         <Route path="clientes/:id" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientDetailPage /></RequirePermission>} />
         <Route path="trabajadores" element={<RequirePermission permission="TRABAJADORES_GESTIONAR"><WorkersPage /></RequirePermission>} />
