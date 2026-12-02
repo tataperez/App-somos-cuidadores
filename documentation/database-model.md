@@ -226,6 +226,13 @@ erDiagram
 
 `AUDIT_LOG` está implementada (migración V2) y carece deliberadamente de claves foráneas.
 
+**Fase 8 (migración V8):** `RATE` (cliente o trabajador; ámbito persona/tipo/general; €/h, €/km, % nocturno y
+% festivo; vigencia con **exclusión de solapes** por ámbito), `HOLIDAY`, `SETTLEMENT` (BORRADOR/APROBADA/PAGADA/
+ANULADA; `total = lines_total + adjustments_total`), `SETTLEMENT_LINE` (instantánea de minutos, km, tarifa e importes;
+**índice único parcial** `(service_id, party) WHERE active`: sin doble contabilización; **trigger** que congela las
+líneas fuera de BORRADOR) y `SETTLEMENT_ADJUSTMENT`. Sustituyen a `client_rate`/`worker_rate`/`client_charge`/
+`worker_payment` del diseño inicial.
+
 **Fase 7 (migración V7):** estado `REALIZADO` del servicio; `SERVICE_EXECUTION` (una fila por servicio: entrada y
 salida reales, quién registró cada una —`TRABAJADOR`/`OFICINA`—, nota; máximo 24 h); `MILEAGE_RECORD` (una fila por
 asignación y tipo `DESPLAZAMIENTO`/`SERVICIO`: `km_calculated` + proveedor y minutos, `km_declared`, `km_authorized`
@@ -308,3 +315,4 @@ se sobrescribe y cada corrección queda en `audit_log`.
 | V5 | `V5__services.sql` | Tipos de servicio, servicios y asignaciones |
 | V6 | `V6__schedule_conflicts.sql` | `service_range` + exclusión de solapes por trabajador |
 | V7 | `V7__execution_mileage.sql` | Estado `REALIZADO`, `service_execution`, `mileage_record` + trigger de km calculados inmutables |
+| V8 | `V8__rates_settlements.sql` | Tarifas, festivos, liquidaciones, líneas (sin doble contabilización, congeladas) y ajustes |

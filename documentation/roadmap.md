@@ -12,7 +12,7 @@
 | 5 | Servicios y asignaciones | **Completada y verificada** ([resultados](phase5-verification.md)) |
 | 6 | Calendario y prevención de conflictos | **Completada y verificada** ([resultados](phase6-verification.md)) |
 | 7 | Kilómetros, horas y mapas | **Completada y verificada** sin proveedor de mapas ([resultados](phase7-verification.md)). El adaptador de Google Routes u otro se conecta cuando haya clave |
-| 8 | Tarifas y liquidaciones | — |
+| 8 | Tarifas y liquidaciones | **Completada y verificada** con las opciones recomendadas ([resultados](phase8-verification.md)) |
 | 9 | Notificaciones | — |
 | 10 | Dashboard e informes | — |
 | 11 | PWA y experiencia móvil | — |

@@ -11,7 +11,11 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 7 completada (horas reales y kilómetros).** Los trabajadores fichan entrada y salida desde su agenda;
+> **Estado: Fase 8 completada (tarifas y liquidaciones).** Tarifas de clientes y de trabajadores por separado, con
+> vigencias, suplementos nocturno y festivo, y festivos; liquidaciones y cobros con incidencias, ajustes, aprobación,
+> pago, exportación a Excel (CSV) e impresión. No son nóminas ni facturas legales.
+>
+> **Fase 7 completada (horas reales y kilómetros).** Los trabajadores fichan entrada y salida desde su agenda;
 > la oficina registra o corrige horas con motivo; los km de desplazamiento entre servicios y los hechos durante el
 > servicio se revisan y autorizan. Todavía **sin proveedor de mapas** (margen fijo y km a mano): ver «Mapas» más abajo.
 >
@@ -126,6 +130,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 8 (tarifas y liquidaciones)](documentation/phase8-verification.md)
 - [Verificación de la Fase 7 (horas reales y kilómetros)](documentation/phase7-verification.md)
 - [Verificación de la Fase 6 (conflictos y calendario)](documentation/phase6-verification.md)
 - [Verificación de la Fase 5 (servicios)](documentation/phase5-verification.md)

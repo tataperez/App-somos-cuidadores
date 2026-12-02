@@ -120,6 +120,25 @@ desplazamiento quedan `PENDIENTE` para entrada manual. Con proveedor, el margen 
 endSource, note}`. Con horas reales registradas (aunque solo sea la entrada), reprogramar el horario, desasignar o
 cancelar responden `422 servicio-iniciado`. La agenda del trabajador incluye `status`, `actualStart` y `actualEnd`.
 
+## Fase 8 — implementado (tarifas y liquidaciones)
+
+Cliente y trabajador **por separado**. Cliente: horas programadas; trabajador: horas reales redondeadas al cuarto de
+hora; suplementos % nocturno (22–06 h) y % domingo/festivo; km que cuentan × €/km. Se aplica la tarifa vigente más
+específica (persona y tipo > persona > tipo > general).
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET | `/api/v1/rates?party=CLIENTE\|TRABAJADOR` | `TARIFAS_GESTIONAR` | |
+| POST | `/api/v1/rates` | `TARIFAS_GESTIONAR` | `{party, partyId?, serviceTypeId?, hourlyAmount, perKmAmount, nightPct?, holidayPct?, validFrom, validTo?}`; `409 tarifa-solapada` |
+| PUT | `/api/v1/rates/{id}` | `TARIFAS_GESTIONAR` | Importes y vigencia + `version` (el ámbito no cambia) |
+| GET/POST/DELETE | `/api/v1/holidays?year=` · `/api/v1/holidays` · `/api/v1/holidays/{día}` | `TARIFAS_GESTIONAR` | `409 festivo-duplicado` |
+| GET | `/api/v1/settlements?party=&status=&from=&to=` | `LIQUIDACIONES_GESTIONAR` | |
+| POST | `/api/v1/settlements` | `LIQUIDACIONES_GESTIONAR` | `{party, partyId, from, to}` → BORRADOR; `422 sin-servicios`; `409 servicio-ya-liquidado` (concurrencia) |
+| GET | `/api/v1/settlements/{id}` | `LIQUIDACIONES_GESTIONAR` | Líneas con instantánea de tarifa e `issues[]` |
+| POST | `/api/v1/settlements/{id}/recalculate` · `/adjustments` | `LIQUIDACIONES_GESTIONAR` | Solo en BORRADOR; ajuste `{amount ≠ 0, reason}` |
+| POST | `/api/v1/settlements/{id}/approve` · `/pay` · `/cancel` | `LIQUIDACIONES_GESTIONAR` | `{version, reason?}`; aprobar con incidencias → `422 liquidacion-estado` |
+| GET | `/api/v1/settlements/{id}/export.csv` | `LIQUIDACIONES_GESTIONAR` | CSV para Excel (`;`, coma decimal, UTF-8 con BOM) |
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**
