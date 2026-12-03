@@ -39,6 +39,7 @@ async function seed(request: APIRequestContext, tag: string) {
 }
 
 test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda', async ({ page, request }, info) => {
+  test.setTimeout(120_000) // cuatro inicios de sesión
   const tag = `${info.project.name}-${Date.now()}`
   const [first, second] = await seed(request, tag)
   const shot = (n: string) => page.screenshot({ path: `test-results/capturas/fase5-${info.project.name}-${n}.png`, fullPage: true })
@@ -61,7 +62,7 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
   await expect(page.getByText('Servicio creado. Asígnalo o propónselo a trabajadores.')).toBeVisible()
   await expect(page.getByText('(termina al día siguiente)')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Proponer a trabajadores' }).click()
+  await page.getByRole('button', { name: 'Ofrecer a trabajadores concretos' }).click()
   const picker = page.getByRole('group', { name: 'Elegir trabajadores' })
   await picker.getByRole('searchbox').fill(`E2E ${tag}`)
   await picker.getByRole('checkbox', { name: new RegExp(first.name) }).check()
@@ -73,10 +74,10 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
 
   // ---------------------------------------------------------------- la primera acepta
   await login(page, first.email, WORKER_PASSWORD)
-  const offers = page.getByRole('list', { name: 'Propuestas' })
+  const offers = page.getByRole('list', { name: 'Servicios disponibles' })
   await expect(offers).toContainText(`Abuela E2E ${tag}`)
   await offers.getByRole('button', { name: 'Aceptar' }).click()
-  await expect(page.getByText('Servicio aceptado: ya está en tu agenda.')).toBeVisible()
+  await expect(page.getByText('Servicio aceptado: es tuyo y ya está en tu agenda.')).toBeVisible()
   await expect(page.getByText('La llave está en conserjería.')).toBeVisible()
   await shot('2-agenda-trabajadora')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
@@ -84,7 +85,8 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
   // ---------------------------------------------------------------- a la segunda ya no le aparece
   await login(page, second.email, WORKER_PASSWORD)
   await expect(page.getByRole('heading', { name: 'Mi agenda' })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Propuestas' })).toHaveCount(0)
+  // Puede tener otros servicios publicados a todos (otras E2E en paralelo), pero no este
+  await expect(page.getByText(`Abuela E2E ${tag}`)).toHaveCount(0)
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
 
   // ---------------------------------------------------------------- la oficina lo ve asignado con historial
@@ -92,9 +94,9 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
   await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible() // sesión iniciada antes de navegar
   await page.goto(`/panel/servicios?from=${tomorrow}&to=${tomorrow}`)
   await page.getByRole('link', { name: new RegExp(`Abuela E2E ${tag}`) }).click()
-  await expect(page.getByText(`Asignado a ${first.name} (aceptó la propuesta).`)).toBeVisible()
+  await expect(page.getByLabel('Trabajador asignado')).toContainText(`Asignado a ${first.name}: aceptó el servicio el`)
   const history = page.getByRole('list', { name: 'Historial' })
-  await expect(history).toContainText('Propuesto')
+  await expect(history).toContainText('Ofrecido a trabajadores')
   await expect(history).toContainText('Propuesta aceptada')
   await shot('3-servicio-asignado')
 })

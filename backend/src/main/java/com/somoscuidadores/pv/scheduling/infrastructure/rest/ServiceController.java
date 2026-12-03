@@ -194,6 +194,12 @@ class ServiceController {
         return ServiceResponse.from(services.offer(id, body.workerIds(), RequestActor.of(jwt, request)));
     }
 
+    @PostMapping("/{id}/publish")
+    @Operation(summary = "Publica a todos los trabajadores disponibles (con acceso y sin conflicto); el primero que acepta se lo queda")
+    ServiceResponse publish(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return ServiceResponse.from(services.publish(id, RequestActor.of(jwt, request)));
+    }
+
     @PostMapping("/{id}/unassign")
     @Operation(summary = "Quita al trabajador asignado o retira las propuestas; vuelve a PENDIENTE")
     ServiceResponse unassign(@PathVariable UUID id, @RequestBody(required = false) ReasonRequest body,

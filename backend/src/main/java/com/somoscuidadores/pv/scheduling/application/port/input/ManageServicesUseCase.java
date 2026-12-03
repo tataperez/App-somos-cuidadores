@@ -34,6 +34,12 @@ public interface ManageServicesUseCase {
     /** Propone el servicio a uno o varios trabajadores; el primero que acepta se lo queda. */
     ServiceDetail offer(UUID serviceId, Set<UUID> workerIds, Actor actor);
 
+    /**
+     * Publica el servicio a todos los trabajadores de alta con acceso a la app y sin conflicto de agenda bloqueante;
+     * cada uno recibe un aviso y lo ve en su lista. Se asigna al primero que lo acepte.
+     */
+    ServiceDetail publish(UUID serviceId, Actor actor);
+
     /** Quita al trabajador asignado o retira las propuestas abiertas; el servicio vuelve a PENDIENTE. */
     ServiceDetail unassign(UUID serviceId, String reason, Actor actor);
 

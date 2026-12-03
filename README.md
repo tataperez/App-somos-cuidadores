@@ -11,6 +11,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
+> **Nuevo: asignación exclusiva de servicios.** La oficina publica un servicio a todos los trabajadores disponibles;
+> el primero que lo acepta se lo queda y los demás reciben el aviso de que ya no está disponible. Avisos dentro de la
+> app (campana con contador); correo y push llegan en la Fase 9.
+>
 > **Estado: Fase 8 completada (tarifas y liquidaciones).** Tarifas de clientes y de trabajadores por separado, con
 > vigencias, suplementos nocturno y festivo, y festivos; liquidaciones y cobros con incidencias, ajustes, aprobación,
 > pago, exportación a Excel (CSV) e impresión. No son nóminas ni facturas legales.
@@ -130,6 +134,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la asignación exclusiva de servicios](documentation/available-services-verification.md)
 - [Verificación de la Fase 8 (tarifas y liquidaciones)](documentation/phase8-verification.md)
 - [Verificación de la Fase 7 (horas reales y kilómetros)](documentation/phase7-verification.md)
 - [Verificación de la Fase 6 (conflictos y calendario)](documentation/phase6-verification.md)

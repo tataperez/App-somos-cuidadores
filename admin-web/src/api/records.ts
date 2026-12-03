@@ -1,7 +1,7 @@
 import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AuditEntry, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  AgendaItem, AppNotification, AuditEntry, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
   RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
@@ -157,6 +157,7 @@ export const servicesApi = {
   candidates: (id: string, q: string) =>
     apiFetch<CandidateWorker[]>(`/api/v1/services/${id}/candidates${query({ q })}`),
   conflicts: (from: string, to: string) => apiFetch<ConflictItem[]>(`/api/v1/services/conflicts${query({ from, to })}`),
+  publish: (id: string) => apiFetch<ServiceDetail>(`/api/v1/services/${id}/publish`, { method: 'POST' }),
   recordExecution: (id: string, e: ExecutionInput) =>
     apiFetch<ServiceDetail>(`/api/v1/services/${id}/execution`, { method: 'PUT', body: e }),
 }
@@ -198,6 +199,13 @@ export const serviceTypesApi = {
 
 export const recipientsApi = {
   search: (q: string) => apiFetch<RecipientOption[]>(`/api/v1/care-recipients${query({ q, limit: 20 })}`),
+}
+
+export const notificationsApi = {
+  mine: () => apiFetch<AppNotification[]>('/api/v1/notifications/me'),
+  unread: () => apiFetch<{ unread: number }>('/api/v1/notifications/me/unread-count'),
+  read: (id: string) => apiFetch<void>(`/api/v1/notifications/me/${id}/read`, { method: 'POST' }),
+  readAll: () => apiFetch<void>('/api/v1/notifications/me/read-all', { method: 'POST' }),
 }
 
 // ------------------------------------------------------------------ Fase 8

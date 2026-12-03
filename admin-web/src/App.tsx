@@ -21,6 +21,7 @@ import RatesPage from './pages/billing/RatesPage'
 import SettlementsPage from './pages/billing/SettlementsPage'
 import SettlementDetailPage from './pages/billing/SettlementDetailPage'
 import WorkerHomePage from './pages/WorkerHomePage'
+import NotificationsPage from './pages/NotificationsPage'
 
 function Home() {
   const { status, user } = useAuth()
@@ -97,6 +98,7 @@ export function AppRoutes() {
         <Route path="tarifas" element={<RequirePermission permission="TARIFAS_GESTIONAR"><RatesPage /></RequirePermission>} />
         <Route path="liquidaciones" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementsPage /></RequirePermission>} />
         <Route path="liquidaciones/:id" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementDetailPage /></RequirePermission>} />
+        <Route path="avisos" element={<NotificationsPage />} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
       <Route
@@ -110,6 +112,7 @@ export function AppRoutes() {
         }
       >
         <Route index element={<WorkerHomePage />} />
+        <Route path="avisos" element={<NotificationsPage />} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
       <Route path="*" element={<FullPageMessage title="Página no encontrada" />} />

@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router'
 import { ROLE_LABEL } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
+import NotificationBell from '../components/NotificationBell'
 
 export interface NavItem {
   to: string
@@ -20,6 +21,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold">Somos Cuidadores PV</span>
           <div className="flex items-center gap-3 text-sm">
+            <NotificationBell to={user?.role === 'TRABAJADOR' ? '/trabajador/avisos' : '/panel/avisos'} />
             <span className="text-right leading-tight">
               <span className="block font-medium">{user?.fullName}</span>
               <span className="block text-ink/60">{user && ROLE_LABEL[user.role]}</span>

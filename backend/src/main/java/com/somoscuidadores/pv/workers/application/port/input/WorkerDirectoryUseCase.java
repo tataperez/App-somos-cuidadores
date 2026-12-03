@@ -32,7 +32,13 @@ public interface WorkerDirectoryUseCase {
                          AbsenceStatus status) {
     }
 
-    /** @param hasAccess tiene usuario en la app (necesario para recibir y aceptar propuestas) */
-    record WorkerInfo(UUID id, String fullName, String phone, boolean active, boolean hasAccess) {
+    /** Trabajadores de alta con usuario en la app (pueden recibir avisos y aceptar servicios). */
+    List<WorkerInfo> activeWithAccess();
+
+    /**
+     * @param hasAccess tiene usuario en la app (necesario para recibir y aceptar propuestas)
+     * @param userId    su usuario de la app (nulo si no tiene acceso)
+     */
+    record WorkerInfo(UUID id, String fullName, String phone, boolean active, boolean hasAccess, UUID userId) {
     }
 }

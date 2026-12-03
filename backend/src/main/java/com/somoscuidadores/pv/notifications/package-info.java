@@ -7,6 +7,7 @@
  * Otros módulos solo pueden depender de sus puertos de entrada
  * ({@code application.port.input}) y de su modelo de dominio (regla verificada por ArchUnit). Ver documentation/modules.md.
  * <p>
- * Pendiente de implementación (ver documentation/roadmap.md).
+ * Implementado: avisos dentro de la aplicación (servicios disponibles, aceptados, confirmados y retirados).
+ * Pendiente (Fase 9): recordatorios, correo y push al móvil a partir de estos mismos avisos.
  */
 package com.somoscuidadores.pv.notifications;

@@ -13,7 +13,7 @@
 | 6 | Calendario y prevención de conflictos | **Completada y verificada** ([resultados](phase6-verification.md)) |
 | 7 | Kilómetros, horas y mapas | **Completada y verificada** sin proveedor de mapas ([resultados](phase7-verification.md)). El adaptador de Google Routes u otro se conecta cuando haya clave |
 | 8 | Tarifas y liquidaciones | **Completada y verificada** con las opciones recomendadas ([resultados](phase8-verification.md)) |
-| 9 | Notificaciones | — |
+| 9 | Notificaciones | **Avisos en la app hechos** con la asignación exclusiva de servicios ([resultados](available-services-verification.md)). Pendiente: correo (proveedor D8) y push |
 | 10 | Dashboard e informes | — |
 | 11 | PWA y experiencia móvil | — |
 | 12 | Pruebas integrales | — |
