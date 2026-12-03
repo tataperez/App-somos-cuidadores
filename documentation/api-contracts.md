@@ -139,6 +139,25 @@ específica (persona y tipo > persona > tipo > general).
 | POST | `/api/v1/settlements/{id}/approve` · `/pay` · `/cancel` | `LIQUIDACIONES_GESTIONAR` | `{version, reason?}`; aprobar con incidencias → `422 liquidacion-estado` |
 | GET | `/api/v1/settlements/{id}/export.csv` | `LIQUIDACIONES_GESTIONAR` | CSV para Excel (`;`, coma decimal, UTF-8 con BOM) |
 
+## Servicios disponibles y avisos — implementado
+
+Asignación exclusiva: la oficina publica el servicio a **todos los trabajadores disponibles** (activos, con acceso y
+sin conflicto de agenda bloqueante); el **primero que acepta** se lo queda y a los demás se les avisa.
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| POST | `/api/v1/services/{id}/publish` | `SERVICIOS_GESTIONAR` | Crea las propuestas que falten y avisa. Estado OFERTADO (en pantalla «Disponible»). `422 sin-trabajadores-disponibles`; `409 oferta-no-disponible` si ya está asignado o ha empezado |
+| POST | `/api/v1/workers/me/offers/{id}/accept` | `AGENDA_PROPIA` | (Fase 5) Solo uno gana: el resto recibe `409 oferta-no-disponible` «El servicio ya fue asignado a otra persona o ya no está disponible.» |
+| GET | `/api/v1/notifications/me?limit=` | sesión | Avisos propios, los más recientes primero |
+| GET | `/api/v1/notifications/me/unread-count` | sesión | `{unread}` (la campana lo consulta cada 30 s) |
+| POST | `/api/v1/notifications/me/{id}/read` · `/read-all` | sesión | `204`; aviso ajeno → `404` |
+
+Avisos que se generan: **Servicio disponible** (a cada trabajador propuesto), **Servicio confirmado** (a quien acepta),
+**«{nombre} ha aceptado un servicio»** (a la oficina: usuarios con `SERVICIOS_GESTIONAR`), **Servicio ya no
+disponible** (a los demás propuestos), **Te han asignado un servicio**, **Ya no tienes este servicio** y **Servicio
+cancelado**. El texto describe tipo, persona atendida, día y horas, nunca datos de salud. Sin duplicados
+(`dedupe_key` única por destinatario). Correo y push: Fase 9.
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

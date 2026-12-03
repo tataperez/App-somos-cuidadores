@@ -79,6 +79,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     private final Duration travelBuffer;
     private final Duration travelSlack;
     private final Duration lookaround;
+    private final ServiceNotices notices;
 
     /**
      * @param travelBuffer margen entre direcciones distintas si no hay ruta (sin proveedor o si falla)
@@ -90,7 +91,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
                              QueryAuditTrailUseCase auditTrail, Clock clock, TravelEstimateUseCase travel,
                              @Value("${app.scheduling.travel-buffer:PT30M}") Duration travelBuffer,
                              @Value("${app.scheduling.travel-slack:PT10M}") Duration travelSlack,
-                             @Value("${app.scheduling.travel-lookaround:PT3H}") Duration lookaround) {
+                             @Value("${app.scheduling.travel-lookaround:PT3H}") Duration lookaround,
+                             ServiceNotices notices) {
+        this.notices = notices;
         this.travel = travel;
         this.travelBuffer = travelBuffer;
         this.travelSlack = travelSlack;
@@ -183,12 +186,16 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         CareService next = s.assigned();
         requireFree(w, s);
         Instant now = clock.instant();
+        List<Assignment> withdrawn = new java.util.ArrayList<>();
         for (Assignment open : openProposals(serviceId)) {
             services.updateAssignment(open.withdraw(now));
+            withdrawn.add(open);
         }
-        services.insertAssignment(Assignment.direct(serviceId, w.id(), actor.userId(), now));
+        Assignment direct = Assignment.direct(serviceId, w.id(), actor.userId(), now);
+        services.insertAssignment(direct);
         services.update(next, s.version());
         record(actor, "SERVICIO_ASIGNADO", serviceId, Changes.fields("trabajador", w.fullName(), "modo", "DIRECTA"));
+        notices.assignedByOffice(s, direct, w, withdrawn);
         return get(serviceId);
     }
 
@@ -206,6 +213,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             .collect(java.util.stream.Collectors.toSet());
         Map<UUID, WorkerInfo> found = workers.findAll(workerIds);
         List<String> names = new java.util.ArrayList<>();
+        Map<Assignment, WorkerInfo> created = new java.util.LinkedHashMap<>();
         for (UUID id : workerIds) {
             WorkerInfo w = found.get(id);
             if (w == null || !w.active()) {
@@ -219,7 +227,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
                 throw conflictError(w, conflicts);
             }
             if (!alreadyProposed.contains(id)) {
-                services.insertAssignment(Assignment.proposal(serviceId, id, actor.userId(), now));
+                Assignment p = Assignment.proposal(serviceId, id, actor.userId(), now);
+                services.insertAssignment(p);
+                created.put(p, w);
                 names.add(w.fullName());
             }
         }
@@ -227,6 +237,40 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             services.update(next, s.version());
         }
         record(actor, "SERVICIO_PROPUESTO", serviceId, Changes.fields("trabajadores", names));
+        notices.available(s, created);
+        return get(serviceId);
+    }
+
+    @Override
+    @Transactional
+    public ServiceDetail publish(UUID serviceId, Actor actor) {
+        CareService s = lock(serviceId);
+        CareService next = s.offered();
+        Instant now = clock.instant();
+        if (s.hasStarted(now)) {
+            throw new OfferNotAvailableException();
+        }
+        List<WorkerInfo> all = workers.activeWithAccess();
+        Map<UUID, List<Conflict>> conflicts = conflictsFor(all.stream().map(WorkerInfo::id).toList(), s);
+        Set<UUID> alreadyProposed = openProposals(serviceId).stream().map(Assignment::workerId)
+            .collect(java.util.stream.Collectors.toSet());
+        Map<Assignment, WorkerInfo> created = new java.util.LinkedHashMap<>();
+        for (WorkerInfo w : all) {
+            if (!alreadyProposed.contains(w.id()) && !ScheduleConflicts.blocks(conflicts.get(w.id()))) {
+                Assignment p = Assignment.proposal(serviceId, w.id(), actor.userId(), now);
+                services.insertAssignment(p);
+                created.put(p, w);
+            }
+        }
+        if (created.isEmpty() && alreadyProposed.isEmpty()) {
+            throw new com.somoscuidadores.pv.scheduling.domain.exception.NoWorkersAvailableException();
+        }
+        if (s.status() != ServiceStatus.OFERTADO) {
+            services.update(next, s.version());
+        }
+        record(actor, "SERVICIO_PUBLICADO", serviceId, Changes.fields("trabajadoresAvisados", created.size(),
+            "descartadosPorAgenda", all.size() - created.size() - alreadyProposed.size()));
+        notices.available(s, created);
         return get(serviceId);
     }
 
@@ -243,12 +287,15 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             services.update(s.unassigned(), s.version());
             record(actor, "SERVICIO_DESASIGNADO", serviceId, Changes.fields("trabajador",
                 workerName(active.workerId()), "motivo", why));
+            notices.removed(s, List.of(active), false);
         } else if (s.status() == ServiceStatus.OFERTADO) {
-            for (Assignment open : openProposals(serviceId)) {
-                services.updateAssignment(open.withdraw(now));
+            List<Assignment> open = openProposals(serviceId);
+            for (Assignment p : open) {
+                services.updateAssignment(p.withdraw(now));
             }
             services.update(s.noOpenProposals(), s.version());
             record(actor, "PROPUESTAS_RETIRADAS", serviceId, Changes.fields("motivo", why));
+            notices.withdrawn(s, open);
         } else {
             throw new ServiceStateException();
         }
@@ -262,13 +309,13 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         Instant now = clock.instant();
         CareService cancelled = s.cancel(reason, now);
         requireNotStarted(serviceId);
-        for (Assignment a : services.assignmentsOf(serviceId)) {
-            if (a.isOpen()) {
-                services.updateAssignment(a.annul(now));
-            }
+        List<Assignment> open = services.assignmentsOf(serviceId).stream().filter(Assignment::isOpen).toList();
+        for (Assignment a : open) {
+            services.updateAssignment(a.annul(now));
         }
         services.update(cancelled, s.version());
         record(actor, "SERVICIO_CANCELADO", serviceId, Changes.fields("motivo", cancelled.cancelReason()));
+        notices.removed(s, open, true);
         return get(serviceId);
     }
 
@@ -311,13 +358,16 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         }
         requireFree(me, s);
         services.updateAssignment(current.accept(note, now));
+        List<Assignment> withdrawn = new java.util.ArrayList<>();
         for (Assignment other : openProposals(s.id())) {
             if (!other.id().equals(current.id())) {
                 services.updateAssignment(other.withdraw(now));
+                withdrawn.add(other);
             }
         }
         services.update(s.assigned(), s.version());
         record(actor, "PROPUESTA_ACEPTADA", s.id(), Changes.fields("trabajador", me.fullName()));
+        notices.accepted(s, current, me, now, withdrawn);
         return services.agendaOf(me.id(), s.schedule().start(), s.schedule().end()).stream()
             .filter(i -> i.serviceId().equals(s.id())).findFirst().orElseThrow();
     }

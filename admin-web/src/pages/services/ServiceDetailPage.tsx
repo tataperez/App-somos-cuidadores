@@ -15,7 +15,8 @@ const ACTION_LABEL: Record<string, string> = {
   SERVICIO_CREADO: 'Servicio creado',
   SERVICIO_MODIFICADO: 'Servicio modificado',
   SERVICIO_ASIGNADO: 'Asignado',
-  SERVICIO_PROPUESTO: 'Propuesto',
+  SERVICIO_PROPUESTO: 'Ofrecido a trabajadores',
+  SERVICIO_PUBLICADO: 'Publicado a los trabajadores disponibles',
   PROPUESTA_ACEPTADA: 'Propuesta aceptada',
   PROPUESTA_RECHAZADA: 'Propuesta rechazada',
   SERVICIO_DESASIGNADO: 'Desasignado',
@@ -28,7 +29,7 @@ const ACTION_LABEL: Record<string, string> = {
 }
 
 /** Orden natural de los campos (jsonb no conserva el orden en que se guardaron). */
-const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'tipo', 'inicio', 'fin', 'entrada', 'salida',
+const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'trabajadoresAvisados', 'descartadosPorAgenda', 'tipo', 'inicio', 'fin', 'entrada', 'salida',
   'minutosReales', 'kmDurante', 'instrucciones', 'modo', 'nota', 'motivo']
 const TIME_FIELDS = ['inicio', 'fin', 'entrada', 'salida']
 
@@ -103,6 +104,8 @@ export default function ServiceDetailPage() {
 
   const s = service
   const active = s.assignments.find((a) => a.status === 'ACTIVA')
+  const current = s.assignments.filter((a) => a.status !== 'RETIRADA')
+  const withdrawn = s.assignments.filter((a) => a.status === 'RETIRADA')
   const open = s.assignments.filter((a) => a.status === 'PROPUESTA')
   // Con horas reales (aunque sea solo la entrada) ya no se reprograma, desasigna ni cancela
   const editable = s.status !== 'CANCELADO' && s.status !== 'REALIZADO' && !s.execution
@@ -144,8 +147,21 @@ export default function ServiceDetailPage() {
       </Section>
 
       <Section title="Asignación">
-        {active && <p className="mb-3">Asignado a <span className="font-medium">{active.workerName}</span>{active.source === 'OFERTA' && ' (aceptó la propuesta)'}.</p>}
-        {s.status === 'OFERTADO' && <p className="mb-3">Propuesto a {open.map((a) => a.workerName).join(', ')}. Se asignará al primero que acepte.</p>}
+        {active && (
+          <p className="mb-3" aria-label="Trabajador asignado">
+            Asignado a <span className="font-medium">{active.workerName}</span>
+            {active.source === 'OFERTA' && active.respondedAt
+              ? `: aceptó el servicio el ${when(active.respondedAt)}.`
+              : `: asignado por la oficina el ${when(active.createdAt)}.`}
+          </p>
+        )}
+        {s.status === 'OFERTADO' && (
+          <p className="mb-3">
+            Disponible: ofrecido a {open.length === 1 ? '1 trabajador' : `${open.length} trabajadores`}
+            {' '}({open.slice(0, 5).map((a) => a.workerName).join(', ')}{open.length > 5 ? '…' : ''}).
+            {' '}Se asignará al primero que lo acepte.
+          </p>
+        )}
         {s.status === 'PENDIENTE' && <p className="mb-3 text-ink/70">Sin asignar.</p>}
 
         {panel === 'assign' && (
@@ -163,9 +179,13 @@ export default function ServiceDetailPage() {
           <div className="flex flex-wrap gap-2">
             {(s.status === 'PENDIENTE' || s.status === 'OFERTADO') && (
               <>
-                <Button onClick={() => setPanel('assign')}>Asignar a un trabajador</Button>
+                <Button disabled={busy} onClick={() => run(() => servicesApi.publish(s.id),
+                  'Publicado: los trabajadores disponibles han recibido un aviso. Se asignará al primero que lo acepte.')}>
+                  Publicar a todos los disponibles
+                </Button>
+                <Button variant="secondary" onClick={() => setPanel('assign')}>Asignar a un trabajador</Button>
                 <Button variant="secondary" onClick={() => setPanel('offer')}>
-                  {s.status === 'OFERTADO' ? 'Proponer a más trabajadores' : 'Proponer a trabajadores'}
+                  {s.status === 'OFERTADO' ? 'Ofrecer a más trabajadores' : 'Ofrecer a trabajadores concretos'}
                 </Button>
               </>
             )}
@@ -179,15 +199,15 @@ export default function ServiceDetailPage() {
           </div>
         )}
 
-        {s.assignments.length > 0 && (
-          <ul className="mt-4 divide-y divide-ink/10 text-sm" aria-label="Asignaciones y propuestas">
-            {s.assignments.map((a) => (
-              <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
-                <span>{a.workerName} · {a.source === 'DIRECTA' ? 'asignación directa' : 'propuesta'}{a.responseNote && ` · «${a.responseNote}»`}</span>
-                <span className="text-ink/70">{ASSIGNMENT_STATUS_LABEL[a.status]}</span>
-              </li>
-            ))}
-          </ul>
+        {current.length > 0 && <AssignmentList items={current} label="Asignaciones y propuestas" />}
+        {withdrawn.length > 0 && (
+          // Al publicar a todos, las propuestas retiradas pueden ser decenas: se pliegan
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-ink/70">
+              {withdrawn.length === 1 ? '1 propuesta retirada' : `${withdrawn.length} propuestas retiradas`}
+            </summary>
+            <AssignmentList items={withdrawn} label="Propuestas retiradas" />
+          </details>
         )}
       </Section>
 
@@ -284,6 +304,25 @@ function EditForm({ service, busy, onSave, onCancel }: {
       </div>
     </form>
   )
+}
+
+function AssignmentList({ items, label }: { items: ServiceDetail['assignments']; label: string }) {
+  return (
+    <ul className="mt-4 divide-y divide-ink/10 text-sm" aria-label={label}>
+      {items.map((a) => (
+        <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
+          <span>{a.workerName} · {a.source === 'DIRECTA' ? 'asignación directa' : 'propuesta'}{a.responseNote && ` · «${a.responseNote}»`}</span>
+          <span className="text-ink/70">{ASSIGNMENT_STATUS_LABEL[a.status]}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** "1/12/26, 10:05" en Europe/Madrid. */
+function when(iso: string): string {
+  return new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' })
+    .format(new Date(iso))
 }
 
 function hours(minutes: number): string {

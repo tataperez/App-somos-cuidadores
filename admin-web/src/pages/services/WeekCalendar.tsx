@@ -31,7 +31,7 @@ export default function WeekCalendar({ monday, services }: { monday: string; ser
                     className={`block rounded px-2 py-1 text-xs hover:opacity-80 focus-visible:outline-2 focus-visible:outline-pine ${STATUS_STYLE[s.status]}`}>
                     <span className="block font-medium">{timeMadrid(s.start)}–{timeMadrid(s.end)}</span>
                     <span className="block truncate">{s.recipientName}</span>
-                    <span className="block truncate opacity-80">{s.workerName ?? (s.status === 'OFERTADO' ? 'Propuesto' : 'Sin asignar')}</span>
+                    <span className="block truncate opacity-80">{s.workerName ?? (s.status === 'OFERTADO' ? 'Disponible' : 'Sin asignar')}</span>
                   </Link>
                 </li>
               ))}

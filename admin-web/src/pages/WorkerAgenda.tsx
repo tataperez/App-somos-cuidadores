@@ -33,10 +33,6 @@ export default function WorkerAgenda() {
   const [closing, setClosing] = useState<string | null>(null)
   // Reloj de la pantalla: el botón de fichar aparece solo cuando llega la hora, sin recargar
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(t)
-  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -52,13 +48,21 @@ export default function WorkerAgenda() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setNow(Date.now())
+      void load() // los servicios disponibles cambian cuando otra persona acepta
+    }, 60_000)
+    return () => window.clearInterval(t)
+  }, [load])
+
   const respond = async (item: AgendaItem, accept: boolean) => {
     setBusy(item.assignmentId)
     setError(null)
     try {
       if (accept) await agendaApi.accept(item.assignmentId)
       else await agendaApi.reject(item.assignmentId)
-      setMessage(accept ? 'Servicio aceptado: ya está en tu agenda.' : 'Propuesta rechazada.')
+      setMessage(accept ? 'Servicio aceptado: es tuyo y ya está en tu agenda.' : 'Has rechazado el servicio.')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo enviar tu respuesta.')
     } finally {
@@ -88,9 +92,9 @@ export default function WorkerAgenda() {
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
       {offers.length > 0 && (
-        <Section title={`Propuestas (${offers.length})`}>
+        <Section title={`Servicios disponibles (${offers.length})`}>
           <p className="mb-2 text-sm text-ink/70">Se asigna a la primera persona que acepta.</p>
-          <ul className="divide-y divide-ink/10" aria-label="Propuestas">
+          <ul className="divide-y divide-ink/10" aria-label="Servicios disponibles">
             {offers.map((o) => (
               <li key={o.assignmentId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">

@@ -298,7 +298,7 @@ export interface AuditEntry {
 
 export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
   PENDIENTE: 'Sin asignar',
-  OFERTADO: 'Propuesto',
+  OFERTADO: 'Disponible',
   ASIGNADO: 'Asignado',
   REALIZADO: 'Realizado',
   CANCELADO: 'Cancelado',
@@ -370,6 +370,22 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
   PENDIENTE: 'Por revisar',
   CALCULADO: 'Calculado por mapas',
   AUTORIZADO: 'Autorizado',
+}
+
+// ------------------------------------------------------------------ Avisos
+
+export type NotificationKind =
+  | 'SERVICIO_DISPONIBLE' | 'SERVICIO_CONFIRMADO' | 'SERVICIO_NO_DISPONIBLE' | 'SERVICIO_CANCELADO' | 'SERVICIO_ACEPTADO'
+
+export interface AppNotification {
+  id: string
+  kind: NotificationKind
+  title: string
+  body: string
+  link?: string
+  serviceId?: string
+  createdAt: string
+  readAt?: string
 }
 
 // ------------------------------------------------------------------ Fase 8

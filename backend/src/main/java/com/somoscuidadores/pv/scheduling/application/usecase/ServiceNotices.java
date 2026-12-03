@@ -1,0 +1,135 @@
+package com.somoscuidadores.pv.scheduling.application.usecase;
+
+import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase;
+import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.Message;
+import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
+import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository;
+import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
+import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
+import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
+import com.somoscuidadores.pv.shared.time.BusinessTime;
+import com.somoscuidadores.pv.workers.application.port.input.WorkerDirectoryUseCase;
+import com.somoscuidadores.pv.workers.application.port.input.WorkerDirectoryUseCase.WorkerInfo;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+
+/**
+ * Avisos de servicios: a los trabajadores (disponible, confirmado, ya no disponible, cancelado) y a la oficina
+ * (aceptado). Cada aviso lleva como clave la propuesta/asignación que lo origina, así nunca se duplica.
+ * Las notas de salud no se incluyen nunca en los avisos.
+ */
+@Component
+class ServiceNotices {
+
+    private static final Locale ES = Locale.forLanguageTag("es-ES");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES);
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm", ES);
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d/M 'a las' HH:mm", ES);
+    static final String WORKER_LINK = "/trabajador";
+
+    private final SendNotificationsUseCase notifications;
+    private final ServiceRepository services;
+    private final CareRecipientDirectoryUseCase recipients;
+    private final WorkerDirectoryUseCase workers;
+
+    ServiceNotices(SendNotificationsUseCase notifications, ServiceRepository services,
+                   CareRecipientDirectoryUseCase recipients, WorkerDirectoryUseCase workers) {
+        this.notifications = notifications;
+        this.services = services;
+        this.recipients = recipients;
+        this.workers = workers;
+    }
+
+    /** A cada trabajador al que se le ofrece el servicio. */
+    void available(CareService s, Map<Assignment, WorkerInfo> proposals) {
+        String what = describe(s);
+        proposals.forEach((p, w) -> notifications.send(user(w), new Message(NotificationKind.SERVICIO_DISPONIBLE,
+            "Servicio disponible", what + ". Si puedes hacerlo, acéptalo en tu agenda: se asigna a la primera persona "
+                + "que lo acepte.", WORKER_LINK, s.id(), "DISPONIBLE:" + p.id())));
+    }
+
+    /** Un trabajador aceptó: confirmación para él, aviso a la oficina y «ya no disponible» para el resto. */
+    void accepted(CareService s, Assignment accepted, WorkerInfo worker, Instant at, List<Assignment> withdrawn) {
+        String what = describe(s);
+        notifications.send(user(worker), new Message(NotificationKind.SERVICIO_CONFIRMADO, "Servicio confirmado",
+            "El servicio es tuyo: " + what + ".", WORKER_LINK, s.id(), "CONFIRMADO:" + accepted.id()));
+        notifications.sendToOffice(new Message(NotificationKind.SERVICIO_ACEPTADO,
+            worker.fullName() + " ha aceptado un servicio",
+            what + ". Aceptado el " + at.atZone(BusinessTime.ZONE).format(WHEN) + ".",
+            "/panel/servicios/" + s.id(), s.id(), "ACEPTADO:" + accepted.id()));
+        noLongerAvailable(s, withdrawn, "ya fue asignado a otra persona");
+    }
+
+    /** La oficina asignó directamente: confirmación para el trabajador y «ya no disponible» para las propuestas. */
+    void assignedByOffice(CareService s, Assignment assignment, WorkerInfo worker, List<Assignment> withdrawn) {
+        notifications.send(user(worker), new Message(NotificationKind.SERVICIO_CONFIRMADO,
+            "Te han asignado un servicio", describe(s) + ".", WORKER_LINK, s.id(), "CONFIRMADO:" + assignment.id()));
+        noLongerAvailable(s, withdrawn, "ya fue asignado a otra persona");
+    }
+
+    /** Propuestas retiradas por la oficina. */
+    void withdrawn(CareService s, List<Assignment> withdrawn) {
+        noLongerAvailable(s, withdrawn, "lo ha retirado la oficina");
+    }
+
+    /** Se quita al trabajador asignado o se cancela el servicio: avisa a quien lo tenía o se lo habían ofrecido. */
+    void removed(CareService s, Collection<Assignment> open, boolean cancelled) {
+        String what = describe(s);
+        Map<UUID, WorkerInfo> byId = workers.findAll(open.stream().map(Assignment::workerId).toList());
+        for (Assignment a : open) {
+            WorkerInfo w = byId.get(a.workerId());
+            if (w == null) {
+                continue;
+            }
+            if (a.status() == AssignmentStatus.ACTIVA) {
+                notifications.send(user(w), new Message(NotificationKind.SERVICIO_CANCELADO,
+                    cancelled ? "Servicio cancelado" : "Ya no tienes este servicio",
+                    what + (cancelled ? " se ha cancelado." : ": la oficina te lo ha quitado de la agenda."),
+                    WORKER_LINK, s.id(), (cancelled ? "CANCELADO:" : "QUITADO:") + a.id()));
+            } else {
+                notifications.send(user(w), noLonger(s, what, a, cancelled ? "se ha cancelado" : "lo ha retirado la oficina"));
+            }
+        }
+    }
+
+    private void noLongerAvailable(CareService s, List<Assignment> withdrawn, String why) {
+        if (withdrawn.isEmpty()) {
+            return;
+        }
+        String what = describe(s);
+        Map<UUID, WorkerInfo> byId = workers.findAll(withdrawn.stream().map(Assignment::workerId).toList());
+        for (Assignment a : withdrawn) {
+            WorkerInfo w = byId.get(a.workerId());
+            if (w != null) {
+                notifications.send(user(w), noLonger(s, what, a, why));
+            }
+        }
+    }
+
+    private static Message noLonger(CareService s, String what, Assignment a, String why) {
+        return new Message(NotificationKind.SERVICIO_NO_DISPONIBLE, "Servicio ya no disponible",
+            what + ": " + why + ".", WORKER_LINK, s.id(), "NO_DISPONIBLE:" + a.id());
+    }
+
+    /** "Aseo · Dolores Pérez · martes 1 de diciembre, 10:00–12:00" (sin datos de salud). */
+    String describe(CareService s) {
+        String type = services.findType(s.serviceTypeId()).map(ServiceType::name).orElse("Servicio");
+        String person = recipients.find(s.careRecipientId())
+            .map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
+        var start = s.schedule().start().atZone(BusinessTime.ZONE);
+        var end = s.schedule().end().atZone(BusinessTime.ZONE);
+        return type + " · " + person + " · " + start.format(DAY) + ", " + start.format(HOUR) + "–" + end.format(HOUR);
+    }
+
+    private static List<UUID> user(WorkerInfo w) {
+        return w.userId() == null ? List.of() : List.of(w.userId());
+    }
+}

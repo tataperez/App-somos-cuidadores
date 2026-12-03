@@ -316,3 +316,4 @@ se sobrescribe y cada corrección queda en `audit_log`.
 | V6 | `V6__schedule_conflicts.sql` | `service_range` + exclusión de solapes por trabajador |
 | V7 | `V7__execution_mileage.sql` | Estado `REALIZADO`, `service_execution`, `mileage_record` + trigger de km calculados inmutables |
 | V8 | `V8__rates_settlements.sql` | Tarifas, festivos, liquidaciones, líneas (sin doble contabilización, congeladas) y ajustes |
+| V9 | `V9__notifications.sql` | `notification` (avisos en la app): destinatario, tipo, título, texto, enlace, servicio, `read_at`; `UNIQUE (recipient_user_id, dedupe_key)` evita duplicados. Los canales correo y push se añadirán en la Fase 9 |

@@ -134,7 +134,7 @@ describe('servicios (oficina)', () => {
       },
     })
     renderAt('/panel/servicios/s1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Proponer a trabajadores' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ofrecer a trabajadores concretos' }))
     const group = screen.getByRole('group', { name: 'Elegir trabajadores' })
     expect(await within(group).findByRole('checkbox', { name: /Berta Sin Acceso/ })).toBeDisabled()
     expect(within(group).getByRole('checkbox', { name: /Carla Ocupada/ })).toBeDisabled()
@@ -174,7 +174,7 @@ describe('agenda del trabajador', () => {
       },
     })
     renderAt('/trabajador')
-    const offers = await screen.findByRole('list', { name: 'Propuestas' })
+    const offers = await screen.findByRole('list', { name: 'Servicios disponibles' })
     expect(within(offers).getByText(/Dolores Pérez/)).toBeInTheDocument()
     await userEvent.click(within(offers).getByRole('button', { name: 'Aceptar' }))
     expect(await screen.findByText(/ya no está disponible/)).toBeInTheDocument()

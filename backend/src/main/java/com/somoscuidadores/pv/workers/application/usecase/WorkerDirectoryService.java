@@ -65,8 +65,18 @@ public class WorkerDirectoryService implements WorkerDirectoryUseCase {
         return workers.availabilityOf(workerIds);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<WorkerInfo> activeWithAccess() {
+        return workers.searchActive(null, MAX_ACTIVE).stream().filter(Worker::hasAccess).map(WorkerDirectoryService::info)
+            .toList();
+    }
+
+    /** Límite de seguridad para publicar un servicio a toda la plantilla. */
+    static final int MAX_ACTIVE = 2000;
+
     private static WorkerInfo info(Worker w) {
         return new WorkerInfo(w.id(), w.data().fullName(), w.data().phone(), w.status() == RecordStatus.ACTIVO,
-            w.hasAccess());
+            w.hasAccess(), w.userId());
     }
 }
