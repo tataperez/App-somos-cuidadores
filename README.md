@@ -11,7 +11,12 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Nuevo: asignación exclusiva de servicios.** La oficina publica un servicio a todos los trabajadores disponibles;
+> **Estado: Fase 9 completada (avisos por correo y push).** Los avisos de la app salen también por correo (SMTP:
+> cualquier proveedor; en desarrollo los recoge Mailpit) y como push en el móvil u ordenador (Web Push estándar),
+> con reintentos, sin duplicados y cancelando los que ya no tienen sentido. Recordatorio el día anterior a las 18:00.
+> Cada persona elige en *Mi cuenta* si quiere correo, a qué dirección, y activa el push en cada dispositivo.
+>
+> **Asignación exclusiva de servicios.** La oficina publica un servicio a todos los trabajadores disponibles;
 > el primero que lo acepta se lo queda y los demás reciben el aviso de que ya no está disponible. Avisos dentro de la
 > app (campana con contador); correo y push llegan en la Fase 9.
 >
@@ -51,6 +56,9 @@ docker compose up --build
 - API: <http://localhost:8080/api/v1/system/ping> · salud: <http://localhost:8080/actuator/health>
 - OpenAPI: <http://localhost:8080/swagger-ui.html>
 - Aplicación web: <http://localhost:5173> (inicio de sesión; en móvil, desde el navegador)
+- Correos enviados por la app (buzón de pruebas Mailpit): <http://localhost:8025>
+- Avisos push: genera una vez las claves con `bash scripts/generate-vapid-keys.sh` (desde `infrastructure/`; las
+  añade a `.env` sin mostrarlas) y reinicia el backend. Sin claves, el push queda desactivado.
 
 **Primer acceso:** al arrancar con la base de datos vacía se crea un administrador con `BOOTSTRAP_ADMIN_EMAIL` y
 `BOOTSTRAP_ADMIN_PASSWORD` de `infrastructure/.env` (12–64 caracteres, sin contener el correo). Desde
@@ -127,6 +135,13 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
   conectar Google Routes u otro hace falta un adaptador de `RoutingPort` y su clave de API **solo en el backend**
   (variable de entorno, nunca en el código ni en el navegador).
 
+- **Correo (Fase 9):** `NOTIFY_EMAIL_PROVIDER=smtp` con los datos SMTP del proveedor (`MAIL_HOST`, `MAIL_PORT`,
+  `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true`,
+  `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`) y `MAIL_FROM` de un dominio verificado (SPF/DKIM).
+  Por defecto `none`: sin correo. **Push:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT`; cambiarlas
+  obliga a reactivar el push en todos los dispositivos. Solo se envía a servicios push conocidos
+  (`app.notifications.push.allowed-hosts`).
+
 ## Documentación
 
 - [Arquitectura y diagrama de componentes](documentation/architecture.md)
@@ -134,6 +149,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 9 (avisos por correo y push)](documentation/phase9-verification.md)
 - [Verificación de la asignación exclusiva de servicios](documentation/available-services-verification.md)
 - [Verificación de la Fase 8 (tarifas y liquidaciones)](documentation/phase8-verification.md)
 - [Verificación de la Fase 7 (horas reales y kilómetros)](documentation/phase7-verification.md)

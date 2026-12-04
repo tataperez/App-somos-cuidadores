@@ -1,0 +1,525 @@
+package com.somoscuidadores.pv;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.somoscuidadores.pv.notifications.application.port.input.DeliverNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.output.EmailSender;
+import com.somoscuidadores.pv.scheduling.application.port.input.ServiceRemindersUseCase;
+import com.somoscuidadores.pv.shared.time.BusinessTime;
+import com.somoscuidadores.pv.support.ApiClient;
+import com.somoscuidadores.pv.support.ApiClient.Res;
+import com.somoscuidadores.pv.support.MovableClock;
+import com.somoscuidadores.pv.support.WebPushTestKeys;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.Signature;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Fase 9: avisos por correo y push. El correo se captura con un emisor de prueba; el push va de verdad por HTTP a
+ * un servicio push local que guarda lo recibido, y la prueba lo descifra con la clave del «navegador».
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "app.bootstrap.admin.email=jefa@pv.test",
+    "app.bootstrap.admin.password=" + NotificationDeliveryIT.ADMIN_PASSWORD,
+    "app.notifications.push.allowed-hosts=localhost",
+    "app.public-url=https://app.pv.test"
+})
+@ActiveProfiles("test")
+@Testcontainers(disabledWithoutDocker = true)
+@Import(NotificationDeliveryIT.TestBeans.class)
+class NotificationDeliveryIT {
+
+    static final String ADMIN_PASSWORD = "arranque seguro 2026!";
+    static final String PWD = "contraseña de prueba 1";
+    static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
+    static final WebPushTestKeys VAPID = WebPushTestKeys.generate();
+    static final PushService PUSH = PushService.start();
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void vapid(DynamicPropertyRegistry r) {
+        r.add("app.notifications.push.public-key", () -> B64.encodeToString(VAPID.publicKey()));
+        r.add("app.notifications.push.private-key", () -> B64.encodeToString(VAPID.privateScalar()));
+        r.add("app.notifications.push.subject", () -> "mailto:avisos@pv.test");
+    }
+
+    @AfterAll
+    static void stopPush() {
+        PUSH.server.stop(0);
+    }
+
+    @TestConfiguration
+    static class TestBeans {
+        @Bean
+        @Primary
+        MovableClock movableClock() {
+            return new MovableClock(BusinessTime.ZONE);
+        }
+
+        @Bean
+        RecordingEmail recordingEmail() {
+            return new RecordingEmail();
+        }
+    }
+
+    /** Emisor de correo de prueba: guarda lo enviado y puede simular un proveedor caído. */
+    static class RecordingEmail implements EmailSender {
+        final List<String[]> sent = new CopyOnWriteArrayList<>();
+        final AtomicBoolean down = new AtomicBoolean();
+
+        @Override
+        public void send(String to, String subject, String text) {
+            if (down.get()) {
+                throw new IllegalStateException("SMTP no disponible");
+            }
+            sent.add(new String[] {to, subject, text});
+        }
+
+        List<String[]> to(String email) {
+            return sent.stream().filter(m -> m[0].equals(email)).toList();
+        }
+    }
+
+    /** Servicio push local: guarda cabeceras y cuerpo, y responde con el código que se le indique. */
+    record PushService(HttpServer server, List<Received> received, AtomicInteger status) {
+        record Received(String path, Map<String, List<String>> headers, byte[] body) {
+        }
+
+        static PushService start() {
+            try {
+                HttpServer s = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+                List<Received> got = new CopyOnWriteArrayList<>();
+                AtomicInteger status = new AtomicInteger(201);
+                s.createContext("/push/", ex -> {
+                    got.add(new Received(ex.getRequestURI().getPath(), Map.copyOf(ex.getRequestHeaders()),
+                        ex.getRequestBody().readAllBytes()));
+                    ex.sendResponseHeaders(status.get(), -1);
+                    ex.close();
+                });
+                s.start();
+                return new PushService(s, got, status);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        String endpoint(String id) {
+            return "http://localhost:" + server.getAddress().getPort() + "/push/" + id;
+        }
+
+        List<Received> at(String id) {
+            return received.stream().filter(r -> r.path().equals("/push/" + id)).toList();
+        }
+    }
+
+    record Worker(String id, String name, String email, String token, String userId) {
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JsonMapper json;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    MovableClock clock;
+
+    @Autowired
+    RecordingEmail email;
+
+    @Autowired
+    DeliverNotificationsUseCase deliveries;
+
+    @Autowired
+    ServiceRemindersUseCase reminders;
+
+    ApiClient api;
+    String admin;
+    String typeId;
+    String recipientId;
+    LocalDate day;
+
+    @BeforeEach
+    void setUp() {
+        clock.set(null);
+        email.down.set(false);
+        PUSH.status().set(201);
+        api = new ApiClient(port, json);
+        admin = api.login("jefa@pv.test", ADMIN_PASSWORD);
+        typeId = api.get("/api/v1/service-types", admin).node().get(0).get("id").asString();
+        String clientId = api.post("/api/v1/clients", Map.of("fullName", "Familia Avisos"), admin).text("id");
+        recipientId = api.post("/api/v1/clients/" + clientId + "/recipients", Map.of("fullName", "Dolores Avisos",
+            "address", "Calle Sol 7", "postalCode", "28004", "city", "Madrid"), admin)
+            .node().get("recipients").get(0).get("id").asString();
+        // Cada prueba en un día distinto y lejano para no chocar con las demás
+        day = LocalDate.now(BusinessTime.ZONE).plusDays(10 + (int) (Math.random() * 300));
+        deliveries.deliverDue(); // vacía lo que hayan dejado pruebas anteriores
+    }
+
+    @Test
+    void emailAndEncryptedPushReachTheWorkerOnceWithALinkToTheApp() throws Exception {
+        Worker ana = worker("Ana");
+        WebPushTestKeys browser = WebPushTestKeys.generate();
+        String device = UUID.randomUUID().toString();
+
+        JsonNode prefs = api.get("/api/v1/notifications/me/preferences", ana.token).node();
+        assertThat(prefs.get("emailEnabled").asBoolean()).isTrue();
+        assertThat(prefs.get("emailAvailable").asBoolean()).isTrue();
+        assertThat(prefs.get("pushAvailable").asBoolean()).isTrue();
+        assertThat(prefs.get("accountEmail").asString()).isEqualTo(ana.email);
+        assertThat(api.get("/api/v1/notifications/push/public-key", ana.token).text("publicKey"))
+            .isEqualTo(B64.encodeToString(VAPID.publicKey()));
+
+        // Solo servicios push conocidos (aquí, localhost): nada de direcciones arbitrarias
+        assertThat(subscribe(ana, "https://evil.example/push/x", browser).status()).isEqualTo(400);
+        assertThat(subscribe(ana, "http://localhost:" + port + "/push/x", WebPushTestKeys.generate()).status())
+            .isEqualTo(204);
+        api.delete("/api/v1/notifications/me/push-subscriptions",
+            Map.of("endpoint", "http://localhost:" + port + "/push/x"), ana.token);
+        assertThat(subscribe(ana, PUSH.endpoint(device), browser).status()).isEqualTo(204);
+        assertThat(api.get("/api/v1/notifications/me/preferences", ana.token).node().get("devices").asInt()).isEqualTo(1);
+
+        String s = service("10:00", "12:00");
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+        assertThat(deliveryStatuses(s, ana)).containsOnly("PENDIENTE").hasSize(2); // correo y push
+
+        deliveries.deliverDue();
+
+        // Correo: al correo de la cuenta, con el texto del aviso y el enlace a la app
+        List<String[]> mails = email.to(ana.email);
+        assertThat(mails).hasSize(1);
+        assertThat(mails.get(0)[1]).isEqualTo("Servicio disponible");
+        assertThat(mails.get(0)[2]).startsWith("Hola, " + ana.name + ":")
+            .contains("Dolores Avisos").contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
+            .doesNotContain("null");
+
+        // Push: cifrado para el navegador, con VAPID válido para ese servicio push
+        List<PushService.Received> pushes = PUSH.at(device);
+        assertThat(pushes).hasSize(1);
+        PushService.Received p = pushes.get(0);
+        assertThat(p.headers().get("Content-encoding")).containsExactly("aes128gcm");
+        assertThat(p.headers().get("Ttl")).containsExactly("86400");
+        JsonNode payload = json.readTree(new String(browser.decrypt(p.body()), StandardCharsets.UTF_8));
+        assertThat(payload.get("title").asString()).isEqualTo("Servicio disponible");
+        assertThat(payload.get("link").asString()).isEqualTo("/trabajador");
+        assertThat(payload.get("body").asString()).contains("Dolores Avisos");
+        String auth = p.headers().get("Authorization").get(0);
+        assertThat(auth).startsWith("vapid t=").endsWith(", k=" + B64.encodeToString(VAPID.publicKey()));
+        String[] jwt = auth.substring(8, auth.indexOf(", k=")).split("\\.");
+        assertThat(new String(Base64.getUrlDecoder().decode(jwt[1]), StandardCharsets.UTF_8))
+            .contains("\"aud\":\"http://localhost:" + PUSH.server().getAddress().getPort() + "\"")
+            .contains("\"sub\":\"mailto:avisos@pv.test\"");
+        Signature es256 = Signature.getInstance("SHA256withECDSAinP1363Format");
+        es256.initVerify(com.somoscuidadores.pv.notifications.infrastructure.push.WebPushCrypto.publicKey(VAPID.publicKey()));
+        es256.update((jwt[0] + "." + jwt[1]).getBytes(StandardCharsets.US_ASCII));
+        assertThat(es256.verify(Base64.getUrlDecoder().decode(jwt[2]))).isTrue();
+
+        assertThat(deliveryStatuses(s, ana)).containsOnly("ENVIADO");
+
+        // Sin duplicados: volver a procesar o volver a publicar no reenvía nada
+        deliveries.deliverDue();
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+        deliveries.deliverDue();
+        assertThat(email.to(ana.email)).hasSize(1);
+        assertThat(PUSH.at(device)).hasSize(1);
+
+        // Si el navegador ya no tiene la suscripción (410), se borra y no se insiste
+        PUSH.status().set(410);
+        String s2 = service("15:00", "16:00");
+        api.post("/api/v1/services/" + s2 + "/publish", null, admin);
+        deliveries.deliverDue();
+        assertThat(api.get("/api/v1/notifications/me/preferences", ana.token).node().get("devices").asInt()).isZero();
+        assertThat(deliveryStatus(s2, ana, "PUSH")).isEqualTo("CANCELADO");
+        assertThat(deliveryStatus(s2, ana, "CORREO")).isEqualTo("ENVIADO");
+    }
+
+    @Test
+    void aFailingProviderIsRetriedWithGrowingWaitsAndFinallyMarkedFailed() {
+        Worker beto = worker("Beto");
+        email.down.set(true);
+        Instant t0 = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS); // precisión de PostgreSQL
+        clock.set(t0);
+        String s = service("10:00", "12:00");
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+
+        List<Duration> waits = List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(30),
+            Duration.ofHours(2), Duration.ofHours(6));
+        Instant now = t0;
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            deliveries.deliverDue();
+            Map<String, Object> d = delivery(s, beto, "CORREO");
+            assertThat(d.get("status")).isEqualTo("PENDIENTE");
+            assertThat(d.get("attempts")).isEqualTo(attempt);
+            assertThat(d.get("last_error").toString()).contains("SMTP no disponible");
+            Instant next = ((java.sql.Timestamp) d.get("next_attempt_at")).toInstant();
+            assertThat(next).isEqualTo(now.plus(waits.get(attempt - 1)));
+            // Antes de tiempo no se reintenta
+            clock.set(next.minusSeconds(1));
+            deliveries.deliverDue();
+            assertThat(delivery(s, beto, "CORREO").get("attempts")).isEqualTo(attempt);
+            now = next;
+            clock.set(now);
+        }
+        deliveries.deliverDue(); // 6.º intento
+        assertThat(delivery(s, beto, "CORREO").get("status")).isEqualTo("FALLIDO");
+        assertThat(email.to(beto.email)).isEmpty();
+
+        // Si el proveedor vuelve antes de agotar los intentos, sale en el siguiente
+        String s2 = service("15:00", "16:00");
+        api.post("/api/v1/services/" + s2 + "/publish", null, admin);
+        deliveries.deliverDue();
+        email.down.set(false);
+        clock.set(clock.instant().plus(Duration.ofMinutes(1)));
+        deliveries.deliverDue();
+        assertThat(delivery(s2, beto, "CORREO").get("status")).isEqualTo("ENVIADO");
+        assertThat(email.to(beto.email)).hasSize(1);
+    }
+
+    @Test
+    void pendingSendsThatNoLongerMakeSenseAreCancelled() {
+        Worker ana = worker("Ana");
+        Worker beto = worker("Beto");
+        subscribe(beto, PUSH.endpoint(UUID.randomUUID().toString()), WebPushTestKeys.generate());
+        String s = service("10:00", "12:00");
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+
+        // Ana acepta antes de que salgan los envíos: el «disponible» pendiente de Beto ya no sale
+        Res r = api.post("/api/v1/workers/me/offers/" + offerId(ana, s) + "/accept", Map.of(), ana.token);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        assertThat(status(s, beto, "SERVICIO_DISPONIBLE", "CORREO")).isEqualTo("CANCELADO");
+        assertThat(status(s, beto, "SERVICIO_DISPONIBLE", "PUSH")).isEqualTo("CANCELADO");
+        // «Ya no disponible»: en la app y por push, pero no por correo
+        assertThat(status(s, beto, "SERVICIO_NO_DISPONIBLE", "PUSH")).isEqualTo("PENDIENTE");
+        assertThat(status(s, beto, "SERVICIO_NO_DISPONIBLE", "CORREO")).isNull();
+        // La confirmación de Ana y el aviso a la oficina sí salen
+        assertThat(status(s, ana, "SERVICIO_CONFIRMADO", "CORREO")).isEqualTo("PENDIENTE");
+        deliveries.deliverDue();
+        assertThat(email.to(ana.email)).extracting(m -> m[1]).containsExactly("Servicio confirmado");
+        assertThat(email.to("jefa@pv.test")).extracting(m -> m[1]).contains(ana.name + " ha aceptado un servicio");
+        assertThat(email.to(beto.email)).isEmpty();
+
+        // Cancelar el servicio: la confirmación o el recordatorio que aún no han salido se cancelan
+        String s2 = service("15:00", "16:00");
+        assign(s2, ana.id);
+        api.post("/api/v1/services/" + s2 + "/cancel", Map.of("reason", "La familia lo anula"), admin);
+        assertThat(status(s2, ana, "SERVICIO_CONFIRMADO", "CORREO")).isEqualTo("CANCELADO");
+        assertThat(status(s2, ana, "SERVICIO_CANCELADO", "CORREO")).isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    void preferencesAndAlternativeEmailForTheOffice() {
+        Worker ana = worker("Ana");
+        // La administración recibe los avisos en otro correo (p. ej. el suyo real) y Ana no quiere correos
+        Res bad = api.put("/api/v1/notifications/me/preferences",
+            Map.of("emailEnabled", true, "pushEnabled", true, "email", "no es un correo"), admin);
+        assertThat(bad.status()).isEqualTo(400);
+        JsonNode office = api.put("/api/v1/notifications/me/preferences",
+            Map.of("emailEnabled", true, "pushEnabled", true, "email", "Direccion.Real@Ejemplo.es"), admin).node();
+        assertThat(office.get("email").asString()).isEqualTo("direccion.real@ejemplo.es");
+        api.put("/api/v1/notifications/me/preferences", Map.of("emailEnabled", false, "pushEnabled", true), ana.token);
+
+        String s = service("10:00", "12:00");
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+        assertThat(status(s, ana, "SERVICIO_DISPONIBLE", "CORREO")).isNull();
+        api.post("/api/v1/workers/me/offers/" + offerId(ana, s) + "/accept", Map.of(), ana.token);
+        deliveries.deliverDue();
+
+        assertThat(email.to("direccion.real@ejemplo.es")).extracting(m -> m[1]).contains(ana.name + " ha aceptado un servicio");
+        assertThat(email.to(ana.email)).isEmpty();
+        assertThat(api.get("/api/v1/notifications/me/unread-count", ana.token).node().get("unread").asLong())
+            .as("en la app siguen llegando").isGreaterThanOrEqualTo(2);
+
+        api.put("/api/v1/notifications/me/preferences", Map.of("emailEnabled", true, "pushEnabled", true, "email", ""), admin);
+    }
+
+    @Test
+    void reminderTheDayBeforeFromSixPmOnlyOnce() {
+        Worker ana = worker("Ana");
+        String tomorrow = service("09:00", "11:00");
+        assign(tomorrow, ana.id);
+        String later = service(day.plusDays(1), "09:00", "11:00");
+        assign(later, ana.id);
+        LocalDate before = day.minusDays(1);
+
+        clock.set(before.atTime(LocalTime.of(17, 59)).atZone(BusinessTime.ZONE).toInstant());
+        reminders.sendDueReminders();
+        assertThat(notices(ana, "SERVICIO_RECORDATORIO")).isZero();
+
+        clock.set(before.atTime(LocalTime.of(18, 0)).atZone(BusinessTime.ZONE).toInstant());
+        reminders.sendDueReminders();
+        reminders.sendDueReminders(); // otra pasada (u otra instancia): no duplica
+        clock.set(before.atTime(LocalTime.of(23, 55)).atZone(BusinessTime.ZONE).toInstant());
+        reminders.sendDueReminders();
+        assertThat(notices(ana, "SERVICIO_RECORDATORIO")).isEqualTo(1);
+        assertThat(status(tomorrow, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("PENDIENTE");
+        assertThat(status(later, ana, "SERVICIO_RECORDATORIO", "CORREO")).isNull();
+
+        deliveries.deliverDue();
+        String[] mail = email.to(ana.email).stream().filter(m -> m[1].startsWith("Recordatorio")).findFirst().orElseThrow();
+        assertThat(mail[1]).isEqualTo("Recordatorio: mañana tienes un servicio");
+        assertThat(mail[2]).contains("09:00–11:00").contains("Calle Sol 7");
+
+        // Si se cancela antes de que salga, el recordatorio pendiente no se envía
+        String other = service("16:00", "17:00");
+        assign(other, ana.id);
+        reminders.sendDueReminders();
+        assertThat(status(other, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("PENDIENTE");
+        api.post("/api/v1/services/" + other + "/cancel", Map.of("reason", "Anulado"), admin);
+        assertThat(status(other, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("CANCELADO");
+    }
+
+    @Test
+    void twoInstancesDeliveringAtTheSameTimeSendEachMessageOnce() throws Exception {
+        List<Worker> team = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            team.add(worker("Equipo " + i));
+        }
+        for (String hour : List.of("08:00", "10:00", "12:00", "14:00", "16:00")) {
+            String s = service(hour, LocalTime.parse(hour).plusHours(1).toString());
+            api.post("/api/v1/services/" + s + "/publish", null, admin);
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> runs = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            runs.add(pool.submit(() -> {
+                go.await();
+                int total = 0;
+                int n;
+                while ((n = deliveries.deliverDue()) > 0) {
+                    total += n;
+                }
+                return total;
+            }));
+        }
+        go.countDown();
+        int processed = 0;
+        for (Future<Integer> f : runs) {
+            processed += f.get();
+        }
+        pool.shutdown();
+        for (Worker w : team) {
+            assertThat(email.to(w.email)).as(w.name).hasSize(5);
+        }
+        assertThat(processed).isGreaterThanOrEqualTo(30);
+    }
+
+    // ------------------------------------------------------------------ auxiliares
+
+    private Res subscribe(Worker w, String endpoint, WebPushTestKeys keys) {
+        return api.post("/api/v1/notifications/me/push-subscriptions", Map.of("endpoint", endpoint,
+            "keys", Map.of("p256dh", B64.encodeToString(keys.publicKey()), "auth", B64.encodeToString(keys.auth()))),
+            w.token);
+    }
+
+    private List<String> deliveryStatuses(String serviceId, Worker w) {
+        return jdbc.queryForList("select d.status from notification_delivery d join notification n on n.id = "
+            + "d.notification_id where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid", String.class,
+            serviceId, w.userId);
+    }
+
+    private String deliveryStatus(String serviceId, Worker w, String channel) {
+        return delivery(serviceId, w, channel).get("status").toString();
+    }
+
+    private Map<String, Object> delivery(String serviceId, Worker w, String channel) {
+        return jdbc.queryForMap("select d.* from notification_delivery d join notification n on n.id = d.notification_id "
+            + "where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid and d.channel = ? "
+            + "and n.kind = 'SERVICIO_DISPONIBLE'", serviceId, w.userId, channel);
+    }
+
+    private String status(String serviceId, Worker w, String kind, String channel) {
+        List<String> s = jdbc.queryForList("select d.status from notification_delivery d join notification n on "
+            + "n.id = d.notification_id where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid "
+            + "and n.kind = ? and d.channel = ?", String.class, serviceId, w.userId, kind, channel);
+        return s.isEmpty() ? null : s.get(0);
+    }
+
+    private int notices(Worker w, String kind) {
+        return jdbc.queryForObject("select count(*) from notification where recipient_user_id = ?::uuid and kind = ?",
+            Integer.class, w.userId, kind);
+    }
+
+    private String offerId(Worker w, String serviceId) {
+        for (JsonNode o : api.get("/api/v1/workers/me/offers", w.token).node()) {
+            if (serviceId.equals(o.get("serviceId").asString())) {
+                return o.get("assignmentId").asString();
+            }
+        }
+        throw new AssertionError("Sin propuesta para " + w.name);
+    }
+
+    private void assign(String serviceId, String workerId) {
+        Res r = api.post("/api/v1/services/" + serviceId + "/assign", Map.of("workerId", workerId), admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+    }
+
+    private String service(String from, String to) {
+        return service(day, from, to);
+    }
+
+    private String service(LocalDate on, String from, String to) {
+        Res r = api.post("/api/v1/services", Map.of("careRecipientId", recipientId, "serviceTypeId", typeId,
+            "date", on.toString(), "startTime", from, "endTime", to), admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return r.text("id");
+    }
+
+    private static String dni() {
+        int n = (int) (Math.random() * 90_000_000) + 10_000_000;
+        return n + String.valueOf("TRWAGMYFPDXBNJZSQVHLCKE".charAt(n % 23));
+    }
+
+    private Worker worker(String name) {
+        String email = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        String fullName = "Prueba " + name + " " + email.substring(2, 6);
+        String id = api.post("/api/v1/workers", Map.of("fullName", fullName, "taxId", dni(), "email", email), admin)
+            .text("id");
+        api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        String userId = jdbc.queryForObject("select id::text from app_user where email = ?", String.class, email);
+        return new Worker(id, fullName, email, api.login(email, PWD), userId);
+    }
+}

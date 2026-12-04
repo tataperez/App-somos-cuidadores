@@ -156,7 +156,21 @@ Avisos que se generan: **Servicio disponible** (a cada trabajador propuesto), **
 **«{nombre} ha aceptado un servicio»** (a la oficina: usuarios con `SERVICIOS_GESTIONAR`), **Servicio ya no
 disponible** (a los demás propuestos), **Te han asignado un servicio**, **Ya no tienes este servicio** y **Servicio
 cancelado**. El texto describe tipo, persona atendida, día y horas, nunca datos de salud. Sin duplicados
-(`dedupe_key` única por destinatario). Correo y push: Fase 9.
+(`dedupe_key` única por destinatario).
+
+### Fase 9 — correo y push
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET | `/api/v1/notifications/me/preferences` | sesión | `{emailEnabled, pushEnabled, email, accountEmail, emailAvailable, pushAvailable, devices}` |
+| PUT | `/api/v1/notifications/me/preferences` | sesión | `{emailEnabled, pushEnabled, email?}`; `email` vacío = el de la cuenta; no válido → `400 email-invalido` |
+| GET | `/api/v1/notifications/push/public-key` | sesión | `{publicKey}` (VAPID, Base64 URL) o `null` si el push no está configurado |
+| POST | `/api/v1/notifications/me/push-subscriptions` | sesión | `{endpoint, keys:{p256dh, auth}}` → `204`. Solo servicios push conocidos (si no, `400 push-suscripcion-invalida`); sin claves en el servidor → `422 push-no-disponible` |
+| DELETE | `/api/v1/notifications/me/push-subscriptions` | sesión | `{endpoint}` → `204` |
+
+Cada aviso nuevo apunta en la misma transacción sus envíos (`CORREO` si la persona lo tiene activado y el servidor
+tiene correo; `PUSH` si tiene algún dispositivo). «Servicio ya no disponible» no va por correo. Nuevo tipo
+`SERVICIO_RECORDATORIO` (el día anterior desde las 18:00).
 
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 

@@ -11,5 +11,15 @@ public enum NotificationKind {
     /** Al trabajador: un servicio suyo se ha cancelado o se le ha quitado. */
     SERVICIO_CANCELADO,
     /** A la oficina: un trabajador ha aceptado un servicio. */
-    SERVICIO_ACEPTADO
+    SERVICIO_ACEPTADO,
+    /** Al trabajador: el día anterior, recordatorio de su servicio. */
+    SERVICIO_RECORDATORIO;
+
+    /**
+     * Si se envía también por correo. «Ya no disponible» va solo a la app y al push: puede llegar a decenas de
+     * personas a la vez y el correo «disponible» que no se llegó a enviar ya se cancela.
+     */
+    public boolean byEmail() {
+        return this != SERVICIO_NO_DISPONIBLE;
+    }
 }

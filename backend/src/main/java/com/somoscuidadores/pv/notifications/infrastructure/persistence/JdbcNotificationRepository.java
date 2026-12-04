@@ -23,8 +23,8 @@ class JdbcNotificationRepository implements NotificationRepository {
     }
 
     @Override
-    public void insertIfAbsent(Notification n) {
-        jdbc.sql("""
+    public boolean insertIfAbsent(Notification n) {
+        return jdbc.sql("""
                 insert into notification (id, recipient_user_id, kind, title, body, link, service_id, dedupe_key,
                                           created_at)
                 values (:id, :to, :kind, :title, :body, :link, :service, :key, :at)
@@ -33,7 +33,7 @@ class JdbcNotificationRepository implements NotificationRepository {
             .param("id", n.id()).param("to", n.recipientUserId()).param("kind", n.kind().name())
             .param("title", n.title()).param("body", n.body()).param("link", n.link())
             .param("service", n.serviceId()).param("key", n.dedupeKey()).param("at", odt(n.createdAt()))
-            .update();
+            .update() == 1;
     }
 
     @Override

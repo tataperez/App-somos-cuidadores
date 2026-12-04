@@ -7,6 +7,8 @@ app:
     bcrypt-strength: 4                # rápido en tests; en producción 12
   auth:
     refresh-cookie-secure: false
+  jobs:
+    enabled: false                    # las pruebas lanzan los envíos y recordatorios a mano
 
 springdoc:
   api-docs:

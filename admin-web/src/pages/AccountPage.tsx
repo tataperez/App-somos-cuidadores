@@ -6,6 +6,7 @@ import { changePassword } from '../api/auth'
 import { ApiError } from '../api/client'
 import { ROLE_LABEL } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
+import NotificationSettingsSection from '../components/NotificationSettingsSection'
 import { Alert, Button, TextField } from '../components/ui'
 
 export const passwordRule = z
@@ -53,6 +54,8 @@ export default function AccountPage() {
           <dd>{user && ROLE_LABEL[user.role]}</dd>
         </dl>
       </div>
+
+      <NotificationSettingsSection />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 rounded-md border border-ink/10 bg-white p-5">
         <h2 className="text-lg font-medium">Cambiar contraseña</h2>

@@ -1,7 +1,7 @@
 import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AppNotification, AuditEntry, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  AgendaItem, AppNotification, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
   RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
@@ -206,6 +206,14 @@ export const notificationsApi = {
   unread: () => apiFetch<{ unread: number }>('/api/v1/notifications/me/unread-count'),
   read: (id: string) => apiFetch<void>(`/api/v1/notifications/me/${id}/read`, { method: 'POST' }),
   readAll: () => apiFetch<void>('/api/v1/notifications/me/read-all', { method: 'POST' }),
+  settings: () => apiFetch<NotificationSettings>('/api/v1/notifications/me/preferences'),
+  saveSettings: (s: { emailEnabled: boolean; pushEnabled: boolean; email: string }) =>
+    apiFetch<NotificationSettings>('/api/v1/notifications/me/preferences', { method: 'PUT', body: s }),
+  pushKey: () => apiFetch<{ publicKey?: string | null }>('/api/v1/notifications/push/public-key'),
+  subscribe: (s: PushSubscriptionInput) =>
+    apiFetch<void>('/api/v1/notifications/me/push-subscriptions', { method: 'POST', body: s }),
+  unsubscribe: (endpoint: string) =>
+    apiFetch<void>('/api/v1/notifications/me/push-subscriptions', { method: 'DELETE', body: { endpoint } }),
 }
 
 // ------------------------------------------------------------------ Fase 8

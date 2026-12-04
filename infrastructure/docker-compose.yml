@@ -28,6 +28,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: dev
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
@@ -38,6 +40,15 @@ services:
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Avisos (Fase 9): correo a Mailpit (no sale a Internet) y Web Push si hay claves VAPID
+      APP_PUBLIC_URL: http://localhost:5173
+      NOTIFY_EMAIL_PROVIDER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_FROM: ${MAIL_FROM:-Somos Cuidadores PV <avisos@somoscuidadores.local>}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:avisos@somoscuidadores.local}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -46,6 +57,12 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+
+  # Buzón de pruebas: recoge todos los correos que envía la app. Bandeja en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"   # interfaz web, solo desde tu equipo
 
   admin-web:
     build:
