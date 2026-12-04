@@ -60,6 +60,10 @@ public final class ApiClient {
         return send(base(path, token).DELETE());
     }
 
+    public Res delete(String path, Object body, String token) {
+        return send(base(path, token).method("DELETE", publisher(body)));
+    }
+
     private HttpRequest.BodyPublisher publisher(Object body) {
         return body == null ? HttpRequest.BodyPublishers.noBody()
             : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body));

@@ -1,0 +1,179 @@
+package com.somoscuidadores.pv.notifications.application.usecase;
+
+import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase;
+import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase.UserContact;
+import com.somoscuidadores.pv.notifications.application.port.input.DeliverNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.output.DeliveryRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.DeliveryRepository.Claimed;
+import com.somoscuidadores.pv.notifications.application.port.output.EmailSender;
+import com.somoscuidadores.pv.notifications.application.port.output.PreferenceRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.PushSender;
+import com.somoscuidadores.pv.notifications.application.port.output.PushSender.PushFailedException;
+import com.somoscuidadores.pv.notifications.application.port.output.PushSubscriptionRepository;
+import com.somoscuidadores.pv.notifications.domain.model.Delivery;
+import com.somoscuidadores.pv.notifications.domain.model.Notification;
+import com.somoscuidadores.pv.notifications.domain.model.NotificationPreferences;
+import com.somoscuidadores.pv.notifications.domain.model.PushSubscription;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Entrega los envíos pendientes. Cada lote se reserva en una transacción corta (SKIP LOCKED, así varias
+ * instancias no envían lo mismo) y se envía fuera de ella; un fallo se reintenta con espera creciente.
+ */
+@Service
+public class DeliveryService implements DeliverNotificationsUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(DeliveryService.class);
+    static final int BATCH = 50;
+    /** Tiempo que un lote queda reservado: si la instancia cae, otra lo recoge pasado este plazo. */
+    static final Duration LEASE = Duration.ofMinutes(5);
+
+    private final DeliveryRepository deliveries;
+    private final PreferenceRepository preferences;
+    private final PushSubscriptionRepository subscriptions;
+    private final ObjectProvider<EmailSender> email;
+    private final PushSender push;
+    private final UserDirectoryUseCase users;
+    private final TransactionTemplate tx;
+    private final JsonMapper json;
+    private final Clock clock;
+    private final String publicUrl;
+
+    public DeliveryService(DeliveryRepository deliveries, PreferenceRepository preferences,
+                           PushSubscriptionRepository subscriptions, ObjectProvider<EmailSender> email,
+                           PushSender push, UserDirectoryUseCase users, TransactionTemplate tx, JsonMapper json,
+                           Clock clock, @Value("${app.public-url:http://localhost:5173}") String publicUrl) {
+        this.deliveries = deliveries;
+        this.preferences = preferences;
+        this.subscriptions = subscriptions;
+        this.email = email;
+        this.push = push;
+        this.users = users;
+        this.tx = tx;
+        this.json = json;
+        this.clock = clock;
+        this.publicUrl = publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl;
+    }
+
+    @Override
+    public int deliverDue() {
+        Instant now = clock.instant();
+        List<Claimed> batch = tx.execute(s -> deliveries.claimDue(now, now.plus(LEASE), BATCH));
+        if (batch == null) {
+            return 0;
+        }
+        for (Claimed d : batch) {
+            try {
+                deliver(d);
+            } catch (RuntimeException e) {
+                failed(d, e);
+            }
+        }
+        return batch.size();
+    }
+
+    private void deliver(Claimed d) {
+        Notification n = d.notification();
+        Optional<UserContact> contact = users.contact(n.recipientUserId());
+        if (contact.isEmpty() || !contact.get().active()) {
+            deliveries.cancel(d.id(), "Cuenta inactiva");
+            return;
+        }
+        NotificationPreferences p = preferences.find(n.recipientUserId())
+            .orElseGet(() -> NotificationPreferences.defaults(n.recipientUserId()));
+        switch (d.channel()) {
+            case CORREO -> email(d, n, contact.get(), p);
+            case PUSH -> push(d, n, p);
+        }
+    }
+
+    private void email(Claimed d, Notification n, UserContact contact, NotificationPreferences p) {
+        EmailSender sender = email.getIfAvailable();
+        if (sender == null || !p.emailEnabled()) {
+            deliveries.cancel(d.id(), "Correo desactivado");
+            return;
+        }
+        String to = p.email() != null ? p.email() : contact.email();
+        sender.send(to, n.title(), emailText(n, contact.fullName()));
+        deliveries.markSent(d.id(), clock.instant());
+    }
+
+    String emailText(Notification n, String name) {
+        StringBuilder text = new StringBuilder()
+            .append("Hola, ").append(name).append(":\n\n")
+            .append(n.body()).append("\n\n");
+        if (n.link() != null) {
+            text.append("Ábrelo en la aplicación: ").append(publicUrl).append(n.link()).append("\n\n");
+        }
+        return text.append("—\nSomos Cuidadores PV. Recibes este correo porque tienes activados los avisos por ")
+            .append("correo; puedes desactivarlos en «Mi cuenta».\n").toString();
+    }
+
+    private void push(Claimed d, Notification n, NotificationPreferences p) {
+        if (!push.enabled() || !p.pushEnabled()) {
+            deliveries.cancel(d.id(), "Push desactivado");
+            return;
+        }
+        List<PushSubscription> devices = subscriptions.of(n.recipientUserId());
+        byte[] payload = pushPayload(n);
+        boolean delivered = false;
+        String error = null;
+        for (PushSubscription device : devices) {
+            try {
+                if (push.send(device, payload) == PushSender.Result.OK) {
+                    delivered = true;
+                } else {
+                    subscriptions.deleteById(device.id()); // el navegador ya no la tiene
+                }
+            } catch (PushFailedException e) {
+                error = e.getMessage();
+            }
+        }
+        if (delivered) {
+            deliveries.markSent(d.id(), clock.instant());
+        } else if (error == null) {
+            deliveries.cancel(d.id(), "Sin dispositivos");
+        } else {
+            throw new PushFailedException(error);
+        }
+    }
+
+    byte[] pushPayload(Notification n) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("title", n.title());
+        body.put("body", n.body());
+        body.put("link", n.link());
+        body.put("tag", n.id().toString());
+        return json.writeValueAsString(body).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void failed(Claimed d, RuntimeException e) {
+        String error = truncate(e.getClass().getSimpleName() + ": " + e.getMessage());
+        Optional<Duration> wait = Delivery.retryDelay(d.attempts());
+        if (wait.isPresent()) {
+            log.warn("Envío {} por {} fallido (intento {}): {}", d.id(), d.channel(), d.attempts(), error);
+            deliveries.retry(d.id(), clock.instant().plus(wait.get()), error);
+        } else {
+            log.error("Envío {} por {} FALLIDO tras {} intentos: {}", d.id(), d.channel(), d.attempts(), error);
+            deliveries.fail(d.id(), error);
+        }
+    }
+
+    private static String truncate(String s) {
+        return s.length() <= 500 ? s : s.substring(0, 500);
+    }
+}

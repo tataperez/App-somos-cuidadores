@@ -22,6 +22,17 @@ spring:
       enabled: true               # errores en formato RFC 9457 (application/problem+json)
   jackson:
     default-property-inclusion: non_null
+  mail:
+    # Solo se usa con app.notifications.email.provider=smtp. Usuario y contraseña del proveedor por entorno:
+    # SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD, SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true,
+    # SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 15000
+      mail.smtp.writetimeout: 15000
 
 server:
   port: 8080
@@ -37,6 +48,9 @@ management:
     web:
       exposure:
         include: health
+  health:
+    mail:
+      enabled: false              # un proveedor de correo caído no debe marcar la aplicación como caída
   endpoint:
     health:
       probes:
@@ -58,6 +72,22 @@ app:
     travel-buffer: PT30M              # margen entre direcciones distintas si no hay ruta (sin proveedor o si falla)
     travel-slack: PT10M               # se suma al tiempo de una ruta real (aparcar, llegar a la puerta)
     travel-lookaround: PT3H           # ventana alrededor del servicio en la que se buscan choques
+  public-url: ${APP_PUBLIC_URL:http://localhost:5173}   # para los enlaces de los correos
+  jobs:
+    enabled: true                     # tareas periódicas (envío de avisos y recordatorios)
+  notifications:
+    email:
+      provider: ${NOTIFY_EMAIL_PROVIDER:none}      # none | smtp (cualquier proveedor; Mailpit en desarrollo)
+      from: ${MAIL_FROM:Somos Cuidadores PV <avisos@somoscuidadores.local>}
+    push:                             # Web Push estándar; sin claves VAPID queda desactivado
+      public-key: ${VAPID_PUBLIC_KEY:}
+      private-key: ${VAPID_PRIVATE_KEY:}
+      subject: ${VAPID_SUBJECT:mailto:avisos@somoscuidadores.local}
+      # Solo se envía a estos servicios push (evita que el servidor llame a direcciones arbitrarias)
+      allowed-hosts: fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com,*.push.apple.com,*.notify.windows.com
+    dispatch-interval: PT15S          # cada cuánto se entregan los envíos pendientes
+    reminder-time: "18:00"            # recordatorio el día anterior a esta hora (Europe/Madrid) — decisión D5
+    reminder-check-interval: PT5M
   routing:
     provider: none                    # none = sin mapas: margen fijo y km de desplazamiento a mano (Fase 7)
   bootstrap:

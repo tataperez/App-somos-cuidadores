@@ -4,8 +4,16 @@ import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCa
 import com.somoscuidadores.pv.identity.domain.model.Permission;
 import com.somoscuidadores.pv.notifications.application.port.input.MyNotificationsUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.output.DeliveryRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.EmailSender;
 import com.somoscuidadores.pv.notifications.application.port.output.NotificationRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.PreferenceRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.PushSender;
+import com.somoscuidadores.pv.notifications.application.port.output.PushSubscriptionRepository;
+import com.somoscuidadores.pv.notifications.domain.model.Delivery.Channel;
 import com.somoscuidadores.pv.notifications.domain.model.Notification;
+import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
+import com.somoscuidadores.pv.notifications.domain.model.NotificationPreferences;
 import com.somoscuidadores.pv.shared.domain.exception.NotFoundException;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import java.time.Clock;
@@ -15,21 +23,38 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Avisos dentro de la aplicación. En la Fase 9 el correo y el push saldrán de estos mismos avisos. */
+/**
+ * Avisos: se guardan en la app y, en la misma transacción, se apuntan sus envíos por correo y push según las
+ * preferencias de cada persona (patrón «outbox»). {@link DeliveryService} los entrega después con reintentos.
+ */
 @Service
 public class NotificationService implements SendNotificationsUseCase, MyNotificationsUseCase {
 
     static final int MAX_LIMIT = 100;
 
     private final NotificationRepository notifications;
+    private final DeliveryRepository deliveries;
+    private final PreferenceRepository preferences;
+    private final PushSubscriptionRepository subscriptions;
+    private final ObjectProvider<EmailSender> email;
+    private final PushSender push;
     private final UserDirectoryUseCase users;
     private final Clock clock;
 
-    public NotificationService(NotificationRepository notifications, UserDirectoryUseCase users, Clock clock) {
+    public NotificationService(NotificationRepository notifications, DeliveryRepository deliveries,
+                               PreferenceRepository preferences, PushSubscriptionRepository subscriptions,
+                               ObjectProvider<EmailSender> email, PushSender push, UserDirectoryUseCase users,
+                               Clock clock) {
         this.notifications = notifications;
+        this.deliveries = deliveries;
+        this.preferences = preferences;
+        this.subscriptions = subscriptions;
+        this.email = email;
+        this.push = push;
         this.users = users;
         this.clock = clock;
     }
@@ -39,10 +64,25 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     public void send(Collection<UUID> recipientUserIds, Message m) {
         Instant now = clock.instant();
         for (UUID recipient : new LinkedHashSet<>(recipientUserIds)) {
-            if (recipient != null) {
-                notifications.insertIfAbsent(Notification.create(recipient, m.kind(), m.title(), m.body(), m.link(),
-                    m.serviceId(), m.dedupeKey(), now));
+            if (recipient == null) {
+                continue;
             }
+            Notification n = Notification.create(recipient, m.kind(), m.title(), m.body(), m.link(), m.serviceId(),
+                m.dedupeKey(), now);
+            if (notifications.insertIfAbsent(n)) {
+                scheduleDeliveries(n, now);
+            }
+        }
+    }
+
+    private void scheduleDeliveries(Notification n, Instant now) {
+        NotificationPreferences p = preferences.find(n.recipientUserId())
+            .orElseGet(() -> NotificationPreferences.defaults(n.recipientUserId()));
+        if (n.kind().byEmail() && p.emailEnabled() && email.getIfAvailable() != null) {
+            deliveries.insert(UUID.randomUUID(), n.id(), Channel.CORREO, now);
+        }
+        if (p.pushEnabled() && push.enabled() && subscriptions.any(n.recipientUserId())) {
+            deliveries.insert(UUID.randomUUID(), n.id(), Channel.PUSH, now);
         }
     }
 
@@ -50,6 +90,14 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     @Transactional
     public void sendToOffice(Message m) {
         send(users.activeUsersWith(Permission.SERVICIOS_GESTIONAR), m);
+    }
+
+    @Override
+    @Transactional
+    public void cancelPending(UUID serviceId, NotificationKind... kinds) {
+        if (serviceId != null && kinds.length > 0) {
+            deliveries.cancelPending(serviceId, List.of(kinds), "Ya no es necesario");
+        }
     }
 
     @Override

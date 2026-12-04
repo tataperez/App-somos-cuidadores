@@ -5,7 +5,7 @@
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Auditoría del proyecto existente y arquitectura | Diagnóstico entregado. D1, D2, D3, D4 y D7 aplicadas con las opciones recomendadas. Pendientes: D5 (hora del recordatorio), D8 (proveedor cloud), D9 (DPO) |
+| 1 | Auditoría del proyecto existente y arquitectura | Diagnóstico entregado. D1, D2, D3, D4 y D7 aplicadas con las opciones recomendadas. D5 aplicada (18:00, configurable). Pendientes: D8 (proveedor cloud y de correo), D9 (DPO) |
 | 2 | Verificación del entorno y PostgreSQL (+ ajustes C1–C3, C6) | **Verificación ejecutada y en verde** ([resultados](phase2-verification.md)). **Completada y verificada.** C1 y C6 hechos (Spring Boot 4.1.2) |
 | 3 | Autenticación y roles | **Completada y verificada** ([resultados](phase3-verification.md)). C2 (paquetes) y C3/D4 (roles en español) aplicados; D7 con la propuesta recomendada |
 | 4 | Clientes y trabajadores | **Completada y verificada** ([resultados](phase4-verification.md)) |
@@ -13,7 +13,7 @@
 | 6 | Calendario y prevención de conflictos | **Completada y verificada** ([resultados](phase6-verification.md)) |
 | 7 | Kilómetros, horas y mapas | **Completada y verificada** sin proveedor de mapas ([resultados](phase7-verification.md)). El adaptador de Google Routes u otro se conecta cuando haya clave |
 | 8 | Tarifas y liquidaciones | **Completada y verificada** con las opciones recomendadas ([resultados](phase8-verification.md)) |
-| 9 | Notificaciones | **Avisos en la app hechos** con la asignación exclusiva de servicios ([resultados](available-services-verification.md)). Pendiente: correo (proveedor D8) y push |
+| 9 | Notificaciones | **Completada y verificada** ([resultados](phase9-verification.md)): en la app, correo (SMTP; proveedor real D8 al desplegar) y push (Web Push), reintentos, sin duplicados, recordatorio del día anterior (D5: 18:00). WhatsApp opcional: no incluido |
 | 10 | Dashboard e informes | — |
 | 11 | PWA y experiencia móvil | — |
 | 12 | Pruebas integrales | — |

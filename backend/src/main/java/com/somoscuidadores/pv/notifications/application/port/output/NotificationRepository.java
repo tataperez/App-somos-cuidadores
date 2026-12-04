@@ -7,8 +7,8 @@ import java.util.UUID;
 
 public interface NotificationRepository {
 
-    /** Inserta salvo que ya exista (mismo destinatario y clave). */
-    void insertIfAbsent(Notification notification);
+    /** Inserta salvo que ya exista (mismo destinatario y clave). @return true si se ha insertado */
+    boolean insertIfAbsent(Notification notification);
 
     List<Notification> latest(UUID recipientUserId, int limit);
 

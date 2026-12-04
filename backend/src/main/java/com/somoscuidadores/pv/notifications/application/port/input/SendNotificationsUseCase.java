@@ -16,6 +16,12 @@ public interface SendNotificationsUseCase {
     void sendToOffice(Message message);
 
     /**
+     * Cancela los envíos por correo y push aún pendientes de avisos de ese servicio y tipos, porque ya no tienen
+     * sentido (p. ej. «servicio disponible» cuando otra persona ya lo aceptó). El aviso en la app se conserva.
+     */
+    void cancelPending(UUID serviceId, NotificationKind... kinds);
+
+    /**
      * @param dedupeKey hecho que origina el aviso (p. ej. "DISPONIBLE:" + id de la propuesta)
      * @param link      ruta de la aplicación a la que lleva el aviso
      */

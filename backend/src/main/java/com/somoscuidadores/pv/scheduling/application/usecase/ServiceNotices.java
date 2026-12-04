@@ -58,6 +58,8 @@ class ServiceNotices {
 
     /** Un trabajador aceptó: confirmación para él, aviso a la oficina y «ya no disponible» para el resto. */
     void accepted(CareService s, Assignment accepted, WorkerInfo worker, Instant at, List<Assignment> withdrawn) {
+        // El correo/push «disponible» que aún no haya salido ya no tiene sentido
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE);
         String what = describe(s);
         notifications.send(user(worker), new Message(NotificationKind.SERVICIO_CONFIRMADO, "Servicio confirmado",
             "El servicio es tuyo: " + what + ".", WORKER_LINK, s.id(), "CONFIRMADO:" + accepted.id()));
@@ -70,6 +72,7 @@ class ServiceNotices {
 
     /** La oficina asignó directamente: confirmación para el trabajador y «ya no disponible» para las propuestas. */
     void assignedByOffice(CareService s, Assignment assignment, WorkerInfo worker, List<Assignment> withdrawn) {
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE);
         notifications.send(user(worker), new Message(NotificationKind.SERVICIO_CONFIRMADO,
             "Te han asignado un servicio", describe(s) + ".", WORKER_LINK, s.id(), "CONFIRMADO:" + assignment.id()));
         noLongerAvailable(s, withdrawn, "ya fue asignado a otra persona");
@@ -77,11 +80,14 @@ class ServiceNotices {
 
     /** Propuestas retiradas por la oficina. */
     void withdrawn(CareService s, List<Assignment> withdrawn) {
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE);
         noLongerAvailable(s, withdrawn, "lo ha retirado la oficina");
     }
 
     /** Se quita al trabajador asignado o se cancela el servicio: avisa a quien lo tenía o se lo habían ofrecido. */
     void removed(CareService s, Collection<Assignment> open, boolean cancelled) {
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE, NotificationKind.SERVICIO_CONFIRMADO,
+            NotificationKind.SERVICIO_RECORDATORIO);
         String what = describe(s);
         Map<UUID, WorkerInfo> byId = workers.findAll(open.stream().map(Assignment::workerId).toList());
         for (Assignment a : open) {
@@ -98,6 +104,17 @@ class ServiceNotices {
                 notifications.send(user(w), noLonger(s, what, a, cancelled ? "se ha cancelado" : "lo ha retirado la oficina"));
             }
         }
+    }
+
+    /** El día anterior: recordatorio al trabajador asignado (una vez por servicio, trabajador y hora). */
+    void reminder(ServiceRepository.AssignedService a, WorkerInfo w) {
+        var start = a.start().atZone(BusinessTime.ZONE);
+        var end = a.end().atZone(BusinessTime.ZONE);
+        notifications.send(user(w), new Message(NotificationKind.SERVICIO_RECORDATORIO,
+            "Recordatorio: mañana tienes un servicio",
+            a.typeName() + " · " + a.recipientName() + " · " + start.format(DAY) + ", " + start.format(HOUR) + "–"
+                + end.format(HOUR) + " · " + a.address() + ".",
+            WORKER_LINK, a.serviceId(), "RECORDATORIO:" + a.serviceId() + ":" + a.workerId() + ":" + a.start()));
     }
 
     private void noLongerAvailable(CareService s, List<Assignment> withdrawn, String why) {

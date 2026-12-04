@@ -376,6 +376,26 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
 
 export type NotificationKind =
   | 'SERVICIO_DISPONIBLE' | 'SERVICIO_CONFIRMADO' | 'SERVICIO_NO_DISPONIBLE' | 'SERVICIO_CANCELADO' | 'SERVICIO_ACEPTADO'
+  | 'SERVICIO_RECORDATORIO'
+
+/** Cómo recibe los avisos la persona (Fase 9). */
+export interface NotificationSettings {
+  emailEnabled: boolean
+  pushEnabled: boolean
+  /** Correo alternativo solo para avisos; si no hay, se usa el de la cuenta */
+  email?: string | null
+  accountEmail: string
+  /** El servidor tiene configurado el envío de correos */
+  emailAvailable: boolean
+  /** El servidor tiene configurado el push */
+  pushAvailable: boolean
+  devices: number
+}
+
+export interface PushSubscriptionInput {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
 
 export interface AppNotification {
   id: string
