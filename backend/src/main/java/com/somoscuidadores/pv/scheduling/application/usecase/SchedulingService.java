@@ -10,6 +10,7 @@ import com.somoscuidadores.pv.mileage.application.port.input.TravelEstimateUseCa
 import com.somoscuidadores.pv.scheduling.domain.exception.ServiceStartedException;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.TravelTime;
 import com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery;
+import com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CompletedService;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServiceTypesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase;
@@ -396,7 +397,14 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     @Transactional(readOnly = true)
     public List<CompletedService> completed(LocalDate from, LocalDate to, UUID workerId, UUID clientId) {
         return services.completed(from.atStartOfDay(BusinessTime.ZONE).toInstant(),
-            to.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant(), workerId, clientId);
+            to.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant(), workerId, clientId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<CompletedService> completedService(UUID serviceId) {
+        return services.completed(Instant.parse("2000-01-01T00:00:00Z"), Instant.parse("2200-01-01T00:00:00Z"),
+            null, null, serviceId).stream().findFirst();
     }
 
     // ================================================================== tipos de servicio

@@ -1,10 +1,13 @@
 package com.somoscuidadores.pv.billing.infrastructure.rest;
 
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase;
+import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.PaymentInput;
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.SettlementDetail;
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.SettlementQuery;
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.SettlementSummary;
 import com.somoscuidadores.pv.billing.domain.model.Party;
+import com.somoscuidadores.pv.billing.domain.model.Payment;
+import com.somoscuidadores.pv.billing.domain.model.SettlementLine;
 import com.somoscuidadores.pv.billing.domain.model.SettlementStatus;
 import com.somoscuidadores.pv.shared.infrastructure.rest.RequestActor;
 import com.somoscuidadores.pv.shared.infrastructure.rest.RequestVersion;
@@ -55,21 +58,47 @@ class SettlementController {
     record VersionRequest(Long version, String reason) {
     }
 
+    /** Pago o cobro: sin importe se paga todo lo pendiente; sin fecha, hoy. */
+    record PaymentRequest(Long version, BigDecimal amount, LocalDate paidOn, Payment.Method method,
+                          String reference) {
+    }
+
+    record PaymentResponse(UUID id, BigDecimal amount, LocalDate paidOn, Payment.Method method, String reference,
+                           Instant createdAt) {
+    }
+
+    record ReceivableResponse(UUID settlementId, UUID partyId, String partyName, LocalDate periodFrom,
+                              LocalDate periodTo, BigDecimal total, BigDecimal paid, BigDecimal outstanding,
+                              Instant approvedAt) {
+    }
+
     record SummaryResponse(UUID id, Party party, UUID partyId, String partyName, LocalDate periodFrom,
-                           LocalDate periodTo, SettlementStatus status, BigDecimal total, int lines,
-                           int linesWithIssues, Instant createdAt) {
+                           LocalDate periodTo, SettlementStatus status, BigDecimal total, BigDecimal paidTotal,
+                           int lines, int linesWithIssues, Instant createdAt) {
 
         static SummaryResponse from(SettlementSummary v) {
             var s = v.settlement();
             return new SummaryResponse(s.id(), s.party(), s.partyId(), v.partyName(), s.periodFrom(), s.periodTo(),
-                s.status(), s.total(), v.lines(), v.linesWithIssues(), s.createdAt());
+                s.status(), s.total(), s.paidTotal(), v.lines(), v.linesWithIssues(), s.createdAt());
         }
     }
 
-    record LineResponse(UUID id, UUID serviceId, Instant serviceStart, String label, int minutes, int nightMinutes,
-                        int holidayMinutes, BigDecimal hourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct,
-                        BigDecimal holidayPct, BigDecimal baseAmount, BigDecimal supplementAmount, BigDecimal km,
-                        BigDecimal kmAmount, BigDecimal total, List<String> issues) {
+    /**
+     * Una línea: {@code minutes} cobrados/pagados (de ellos {@code weekendMinutes} a precio de fin de semana),
+     * {@code timeAmount} = coste del tiempo, {@code kmAmount} = coste del desplazamiento.
+     */
+    record LineResponse(UUID id, UUID serviceId, Instant serviceStart, String label, int minutes, int weekendMinutes,
+                        int nightMinutes, int holidayMinutes, BigDecimal hourlyAmount, BigDecimal weekendHourlyAmount,
+                        BigDecimal perKmAmount, BigDecimal nightPct, BigDecimal holidayPct, BigDecimal baseAmount,
+                        BigDecimal supplementAmount, BigDecimal timeAmount, BigDecimal km, BigDecimal kmAmount,
+                        BigDecimal total, List<String> issues) {
+
+        static LineResponse from(SettlementLine l) {
+            return new LineResponse(l.id(), l.serviceId(), l.serviceStart(), l.label(), l.minutes(),
+                l.weekendMinutes(), l.nightMinutes(), l.holidayMinutes(), l.hourlyAmount(), l.weekendHourlyAmount(),
+                l.perKmAmount(), l.nightPct(), l.holidayPct(), l.baseAmount(), l.supplementAmount(), l.timeAmount(),
+                l.km(), l.kmAmount(), l.total(), l.issues());
+        }
     }
 
     record AdjustmentResponse(UUID id, BigDecimal amount, String reason, Instant createdAt) {
@@ -77,21 +106,21 @@ class SettlementController {
 
     record DetailResponse(UUID id, Party party, UUID partyId, String partyName, LocalDate periodFrom,
                           LocalDate periodTo, SettlementStatus status, BigDecimal linesTotal,
-                          BigDecimal adjustmentsTotal, BigDecimal total, Instant createdAt, Instant approvedAt,
-                          Instant paidAt, Instant cancelledAt, String cancelReason, long version,
-                          List<LineResponse> lines, List<AdjustmentResponse> adjustments) {
+                          BigDecimal adjustmentsTotal, BigDecimal total, BigDecimal paidTotal, BigDecimal outstanding,
+                          Instant createdAt, Instant approvedAt, Instant paidAt, Instant cancelledAt,
+                          String cancelReason, long version, List<LineResponse> lines,
+                          List<AdjustmentResponse> adjustments, List<PaymentResponse> payments) {
 
         static DetailResponse from(SettlementDetail d) {
             var s = d.settlement();
             return new DetailResponse(s.id(), s.party(), s.partyId(), d.partyName(), s.periodFrom(), s.periodTo(),
-                s.status(), s.linesTotal(), s.adjustmentsTotal(), s.total(), s.createdAt(), s.approvedAt(),
-                s.paidAt(), s.cancelledAt(), s.cancelReason(), s.version(),
-                d.lines().stream().map(l -> new LineResponse(l.id(), l.serviceId(), l.serviceStart(), l.label(),
-                    l.minutes(), l.nightMinutes(), l.holidayMinutes(), l.hourlyAmount(), l.perKmAmount(),
-                    l.nightPct(), l.holidayPct(), l.baseAmount(), l.supplementAmount(), l.km(), l.kmAmount(),
-                    l.total(), l.issues())).toList(),
+                s.status(), s.linesTotal(), s.adjustmentsTotal(), s.total(), s.paidTotal(), s.outstanding(),
+                s.createdAt(), s.approvedAt(), s.paidAt(), s.cancelledAt(), s.cancelReason(), s.version(),
+                d.lines().stream().map(LineResponse::from).toList(),
                 d.adjustments().stream().map(a -> new AdjustmentResponse(a.id(), a.amount(), a.reason(),
-                    a.createdAt())).toList());
+                    a.createdAt())).toList(),
+                d.payments().stream().map(p -> new PaymentResponse(p.id(), p.amount(), p.paidOn(), p.method(),
+                    p.reference(), p.createdAt())).toList());
         }
     }
 
@@ -142,12 +171,21 @@ class SettlementController {
             RequestActor.of(jwt, request)));
     }
 
-    @PostMapping("/{id}/pay")
-    @Operation(summary = "Marca como pagada (o cobrada) una liquidación aprobada")
-    DetailResponse pay(@PathVariable UUID id, @RequestBody VersionRequest body, @AuthenticationPrincipal Jwt jwt,
+    @PostMapping({"/{id}/payments", "/{id}/pay"})
+    @Operation(summary = "Registra un pago o cobro (también parcial); al cubrir el total pasa a PAGADA")
+    DetailResponse pay(@PathVariable UUID id, @RequestBody PaymentRequest body, @AuthenticationPrincipal Jwt jwt,
                        HttpServletRequest request) {
-        return DetailResponse.from(settlements.markPaid(id, RequestVersion.required(body.version()),
+        return DetailResponse.from(settlements.registerPayment(id, RequestVersion.required(body.version()),
+            new PaymentInput(body.amount(), body.paidOn(), body.method(), body.reference()),
             RequestActor.of(jwt, request)));
+    }
+
+    @GetMapping("/receivables")
+    @Operation(summary = "Cuentas por cobrar (party=CLIENTE, por defecto) o por pagar (TRABAJADOR)")
+    List<ReceivableResponse> receivables(@RequestParam(required = false) Party party) {
+        return settlements.receivables(party).stream().map(r -> new ReceivableResponse(r.settlementId(),
+            r.partyId(), r.partyName(), r.periodFrom(), r.periodTo(), r.total(), r.paid(), r.outstanding(),
+            r.approvedAt())).toList();
     }
 
     @PostMapping("/{id}/cancel")

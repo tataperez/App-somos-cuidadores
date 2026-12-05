@@ -100,8 +100,11 @@ test('la administración liquida a la trabajadora, la aprueba, la paga y descarg
 
   await page.getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText('Aprobada: las cifras quedan fijadas.')).toBeVisible()
-  await page.getByRole('button', { name: 'Marcar como pagada' }).click()
-  await expect(page.getByText('Marcada como pagada.')).toBeVisible()
+  await page.getByRole('button', { name: 'Registrar pago' }).click()
+  const pay = page.getByRole('form', { name: 'Registrar pago' })
+  await expect(pay.getByLabel('Importe (€)')).toHaveValue('15,5')
+  await pay.getByRole('button', { name: 'Registrar pago' }).click()
+  await expect(page.getByText('Pago registrado.')).toBeVisible()
   await expect(page.getByText('Pagada', { exact: true })).toBeVisible()
   await shot('3-pagada')
 

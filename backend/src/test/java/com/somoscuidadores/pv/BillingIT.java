@@ -152,18 +152,21 @@ class BillingIT {
         // Sin doble contabilización: esos servicios ya no entran en otra liquidación del trabajador
         assertThat(createSettlement("TRABAJADOR", w, 422).body()).contains("sin-servicios");
 
-        // Cobro al cliente, por separado y con su tarifa: horas programadas; el cliente B no tiene tarifa
+        // Cobro al cliente, por separado y con su tarifa: horas reales redondeadas (127 min → 120)
         JsonNode clientA = createSettlement("CLIENTE", a.clientId, 201).node();
         assertThat(clientA.get("lines").get(0).get("minutes").asInt()).isEqualTo(120);
         assertThat(clientA.get("total").decimalValue()).isEqualByComparingTo("40.00");
+        // El cliente B no tiene tarifa propia: se aplica la general (24,20 €/h, 0,50 €/km). 128 min → 135;
+        // los 10 km durante el servicio se cobran; el desplazamiento no
         JsonNode clientB = createSettlement("CLIENTE", b.clientId, 201).node();
-        assertThat(clientB.get("lines").get(0).get("issues").toString()).contains("Sin tarifa vigente");
-        // 10 km durante el servicio se cobrarían al cliente B; el desplazamiento no se cobra
+        assertThat(clientB.get("lines").get(0).get("issues").size()).isZero();
+        assertThat(clientB.get("lines").get(0).get("minutes").asInt()).isEqualTo(135);
         assertThat(clientB.get("lines").get(0).get("km").decimalValue()).isEqualByComparingTo("10.00");
+        assertThat(clientB.get("total").decimalValue()).isEqualByComparingTo("59.45"); // 2,25 × 24,20 + 5,00
 
         // Anular libera los servicios para otra relación de cobro
         JsonNode cancelled = api.post("/api/v1/settlements/" + clientB.get("id").asString() + "/cancel",
-            Map.of("version", clientB.get("version").asLong(), "reason", "Falta la tarifa"), admin).node();
+            Map.of("version", clientB.get("version").asLong(), "reason", "Periodo equivocado"), admin).node();
         assertThat(cancelled.get("status").asString()).isEqualTo("ANULADA");
         createSettlement("CLIENTE", b.clientId, 201);
 
@@ -182,7 +185,7 @@ class BillingIT {
 
         // Pagada y exportada
         JsonNode paid = api.post("/api/v1/settlements/" + id + "/pay", Map.of("version",
-            approved.get("version").asLong()), admin).node();
+            approved.get("version").asLong(), "method", "TRANSFERENCIA"), admin).node();
         assertThat(paid.get("status").asString()).isEqualTo("PAGADA");
         assertThat(api.post("/api/v1/settlements/" + id + "/cancel", Map.of("version", paid.get("version").asLong(),
             "reason", "x"), admin).status()).isEqualTo(422);

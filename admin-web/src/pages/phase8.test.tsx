@@ -27,15 +27,15 @@ afterEach(() => vi.unstubAllGlobals())
 
 const line = (extra: Partial<SettlementDetail['lines'][number]> = {}): SettlementDetail['lines'][number] => ({
   id: 'l1', serviceId: 's1', serviceStart: '2026-12-01T08:00:00Z', label: 'Aseo · Dolores Pérez', minutes: 120,
-  nightMinutes: 0, holidayMinutes: 0, hourlyAmount: 12, perKmAmount: 0.25, nightPct: 0, holidayPct: 0,
+  weekendMinutes: 0, weekendHourlyAmount: null, timeAmount: 24, nightMinutes: 0, holidayMinutes: 0, hourlyAmount: 12, perKmAmount: 0.25, nightPct: 0, holidayPct: 0,
   baseAmount: 24, supplementAmount: 0, km: 0, kmAmount: 0, total: 24, issues: [], ...extra,
 })
 
 const settlement = (extra: Partial<SettlementDetail> = {}): SettlementDetail => ({
   id: 'st1', party: 'TRABAJADOR', partyId: 'w1', partyName: 'Ana Cuidadora', periodFrom: '2026-12-01',
   periodTo: '2026-12-31', status: 'BORRADOR', linesTotal: 54.75, adjustmentsTotal: 0, total: 54.75,
-  createdAt: '2026-12-31T10:00:00Z', version: 0,
-  lines: [line(), line({ id: 'l2', serviceId: 's2', label: 'Compañía · Luis', minutes: 135, baseAmount: 27, km: 15,
+  paidTotal: 0, outstanding: 54.75, createdAt: '2026-12-31T10:00:00Z', version: 0, payments: [],
+  lines: [line(), line({ id: 'l2', serviceId: 's2', label: 'Compañía · Luis', minutes: 135, baseAmount: 27, timeAmount: 27, km: 15,
     kmAmount: 3.75, total: 30.75, issues: ['2 registros de km por revisar'] })],
   adjustments: [], ...extra,
 })
@@ -65,7 +65,7 @@ describe('tarifas', () => {
     const form = screen.getByRole('form', { name: 'Nueva tarifa' })
     await userEvent.click(within(form).getByRole('button', { name: 'Guardar tarifa' }))
     expect(within(form).getByText('Indica el precio por hora')).toBeInTheDocument()
-    await userEvent.type(within(form).getByLabelText('Precio por hora (€)'), '12')
+    await userEvent.type(within(form).getByLabelText('Precio por hora de lunes a viernes (€)'), '12')
     const km = within(form).getByLabelText('Precio por km (€)')
     await userEvent.clear(km)
     await userEvent.type(km, '0,25')
@@ -79,7 +79,7 @@ describe('tarifas', () => {
     expect(await within(form).findByText(/mismo ámbito vigente/)).toBeInTheDocument()
     await userEvent.click(within(form).getByRole('button', { name: 'Guardar tarifa' }))
     expect(await screen.findByText('Tarifa creada.')).toBeInTheDocument()
-    expect(sent).toEqual({ party: 'TRABAJADOR', hourlyAmount: 12, perKmAmount: 0.25, nightPct: 25, holidayPct: 0,
+    expect(sent).toEqual({ party: 'TRABAJADOR', hourlyAmount: 12, weekendHourlyAmount: null, perKmAmount: 0.25, nightPct: 25, holidayPct: 0,
       validFrom: '2026-01-01' })
     expect(screen.getByRole('list', { name: 'Lista de tarifas' })).toHaveTextContent('General · Todos los tipos')
     expect(screen.getByRole('list', { name: 'Lista de tarifas' })).toHaveTextContent('nocturno +25 %')
@@ -129,7 +129,7 @@ describe('liquidaciones', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar' }))
     expect(await screen.findByText('Aprobada: las cifras quedan fijadas.')).toBeInTheDocument()
     expect(approvedWith).toEqual({ version: 2 })
-    expect(screen.getByRole('button', { name: 'Marcar como pagada' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Registrar pago' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Recalcular' })).not.toBeInTheDocument()
   })
 

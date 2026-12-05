@@ -24,7 +24,9 @@ public interface ManageRatesUseCase {
 
     void removeHoliday(LocalDate day, Actor actor);
 
-    record RateInput(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount, BigDecimal perKmAmount,
+    /** @param weekendHourlyAmount precio por hora de sábados, domingos y festivos (opcional) */
+    record RateInput(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount,
+                     BigDecimal weekendHourlyAmount, BigDecimal perKmAmount,
                      BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo) {
     }
 

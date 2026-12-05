@@ -11,6 +11,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
+> **Nuevo: facturación por tiempo trabajado y km.** Cobro al cliente = horas reales × precio del día (24,20 €/h de
+> lunes a viernes, 31,19 €/h sábados, domingos y festivos) + km × 0,50 €; el trabajador, por separado con su tarifa.
+> Detalle del cálculo en cada servicio, cobros parciales, cuentas por cobrar e informes de ingresos, km y rentabilidad.
+>
 > **Estado: Fase 9 completada (avisos por correo y push).** Los avisos de la app salen también por correo (SMTP:
 > cualquier proveedor; en desarrollo los recoge Mailpit) y como push en el móvil u ordenador (Web Push estándar),
 > con reintentos, sin duplicados y cancelando los que ya no tienen sentido. Recordatorio el día anterior a las 18:00.
@@ -149,6 +153,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la facturación por tiempo trabajado y km](documentation/service-billing-verification.md)
 - [Verificación de la Fase 9 (avisos por correo y push)](documentation/phase9-verification.md)
 - [Verificación de la asignación exclusiva de servicios](documentation/available-services-verification.md)
 - [Verificación de la Fase 8 (tarifas y liquidaciones)](documentation/phase8-verification.md)

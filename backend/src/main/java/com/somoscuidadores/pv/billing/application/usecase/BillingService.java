@@ -11,12 +11,11 @@ import com.somoscuidadores.pv.billing.domain.exception.RateNotFoundException;
 import com.somoscuidadores.pv.billing.domain.exception.SettlementNotFoundException;
 import com.somoscuidadores.pv.billing.domain.model.Adjustment;
 import com.somoscuidadores.pv.billing.domain.model.Party;
-import com.somoscuidadores.pv.billing.domain.model.Pricing;
+import com.somoscuidadores.pv.billing.domain.model.Payment;
 import com.somoscuidadores.pv.billing.domain.model.Rate;
 import com.somoscuidadores.pv.billing.domain.model.Settlement;
 import com.somoscuidadores.pv.billing.domain.model.SettlementLine;
-import com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery;
-import com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm;
+import com.somoscuidadores.pv.billing.domain.model.SettlementStatus;
 import com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery;
 import com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CompletedService;
 import com.somoscuidadores.pv.shared.domain.exception.InvalidInputException;
@@ -28,11 +27,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -49,16 +45,16 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
     private final RateRepository rates;
     private final SettlementRepository settlements;
     private final CompletedServicesQuery completed;
-    private final MileageTotalsQuery mileage;
+    private final ServicePricer pricer;
     private final RecordAuditEventUseCase audit;
     private final Clock clock;
 
-    public BillingService(RateRepository rates, SettlementRepository settlements, CompletedServicesQuery completed,
-                          MileageTotalsQuery mileage, RecordAuditEventUseCase audit, Clock clock) {
+    BillingService(RateRepository rates, SettlementRepository settlements, CompletedServicesQuery completed,
+                   ServicePricer pricer, RecordAuditEventUseCase audit, Clock clock) {
         this.rates = rates;
         this.settlements = settlements;
         this.completed = completed;
-        this.mileage = mileage;
+        this.pricer = pricer;
         this.audit = audit;
         this.clock = clock;
     }
@@ -77,8 +73,8 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
         if (in.party() == null) {
             throw new InvalidInputException("campo-obligatorio", "Indica si la tarifa es de cliente o de trabajador.");
         }
-        Rate r = Rate.create(in.party(), in.partyId(), in.serviceTypeId(), in.hourlyAmount(), in.perKmAmount(),
-            in.nightPct(), in.holidayPct(), in.validFrom(), in.validTo());
+        Rate r = Rate.create(in.party(), in.partyId(), in.serviceTypeId(), in.hourlyAmount(),
+            in.weekendHourlyAmount(), in.perKmAmount(), in.nightPct(), in.holidayPct(), in.validFrom(), in.validTo());
         rates.insert(r, actor.userId());
         record(actor, "TARIFA_CREADA", RATE, r.id().toString(), rateFields(r));
         return rates.view(r.id()).orElseThrow();
@@ -88,8 +84,8 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
     @Transactional
     public RateView update(UUID rateId, long expectedVersion, RateInput in, Actor actor) {
         Rate current = rates.findById(rateId).orElseThrow(RateNotFoundException::new);
-        Rate next = current.withValues(in.hourlyAmount(), in.perKmAmount(), in.nightPct(), in.holidayPct(),
-            in.validFrom(), in.validTo());
+        Rate next = current.withValues(in.hourlyAmount(), in.weekendHourlyAmount(), in.perKmAmount(),
+            in.nightPct(), in.holidayPct(), in.validFrom(), in.validTo());
         Map<String, Object> changes = Changes.diff(rateFields(current), rateFields(next), Set.of());
         if (!changes.isEmpty()) {
             rates.update(next, expectedVersion);
@@ -206,12 +202,37 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
 
     @Override
     @Transactional
-    public SettlementDetail markPaid(UUID settlementId, long expectedVersion, Actor actor) {
+    public SettlementDetail registerPayment(UUID settlementId, long expectedVersion, PaymentInput in, Actor actor) {
         Settlement s = lockVersion(settlementId, expectedVersion);
-        settlements.update(s.markPaid(clock.instant()), s.version());
-        record(actor, "LIQUIDACION_PAGADA", SETTLEMENT, settlementId.toString(), Changes.fields(
-            "total", s.total().toPlainString()));
+        Instant now = clock.instant();
+        LocalDate today = now.atZone(BusinessTime.ZONE).toLocalDate();
+        if (s.status() == SettlementStatus.APROBADA && s.outstanding().signum() == 0) {
+            // Total 0 o negativo (ajustes): se salda sin pago
+            settlements.update(s.markPaid(now), s.version());
+            record(actor, "LIQUIDACION_PAGADA", SETTLEMENT, settlementId.toString(), Changes.fields(
+                "total", s.total().toPlainString()));
+            return get(settlementId);
+        }
+        BigDecimal amount = in.amount() == null ? s.outstanding() : in.amount();
+        Settlement next = s.registerPayment(amount, now);
+        Payment p = Payment.create(settlementId, amount, in.paidOn() == null ? today : in.paidOn(), in.method(),
+            in.reference(), actor.userId(), now, today);
+        settlements.insertPayment(p);
+        settlements.update(next, s.version());
+        record(actor, s.party() == Party.CLIENTE ? "COBRO_REGISTRADO" : "PAGO_REGISTRADO", SETTLEMENT,
+            settlementId.toString(), Changes.fields("importe", p.amount().toPlainString(), "fecha",
+                p.paidOn().toString(), "forma", p.method().name(), "pendiente", next.outstanding().toPlainString()));
+        if (next.status() == SettlementStatus.PAGADA) {
+            record(actor, "LIQUIDACION_PAGADA", SETTLEMENT, settlementId.toString(), Changes.fields(
+                "total", next.total().toPlainString()));
+        }
         return get(settlementId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Receivable> receivables(Party party) {
+        return settlements.receivables(party == null ? Party.CLIENTE : party);
     }
 
     @Override
@@ -244,37 +265,7 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
         }
         Set<UUID> taken = settlements.settledServiceIds(done.stream().map(CompletedService::serviceId).toList(),
             s.party(), s.id());
-        List<CompletedService> pending = done.stream().filter(c -> !taken.contains(c.serviceId())).toList();
-        Map<UUID, ServiceKm> km = mileage.totals(pending.stream().map(CompletedService::serviceId).toList());
-        List<Rate> available = rates.rates(s.party());
-        Set<LocalDate> holidays = rates.holidayDays(s.periodFrom().minusDays(1), s.periodTo().plusDays(2));
-        List<SettlementLine> lines = new ArrayList<>();
-        for (CompletedService c : pending) {
-            Instant start = client ? c.scheduledStart() : c.actualStart();
-            Instant end = client ? c.scheduledEnd() : c.actualEnd();
-            int minutes = client ? Pricing.clientMinutes(start, end) : Pricing.workerMinutes(start, end);
-            ServiceKm k = km.get(c.serviceId());
-            BigDecimal kms = k == null ? BigDecimal.ZERO : client ? k.billableKm() : k.payableKm();
-            int pendingKm = k == null ? 0 : client ? k.pendingBillable() : k.pendingPayable();
-            List<String> issues = new ArrayList<>();
-            if (pendingKm > 0) {
-                issues.add(pendingKm == 1 ? "1 registro de km por revisar" : pendingKm + " registros de km por revisar");
-            }
-            String label = c.typeName() + " · " + c.recipientName() + (client ? " · " + c.workerName() : "");
-            LocalDate day = c.scheduledStart().atZone(BusinessTime.ZONE).toLocalDate();
-            Optional<Rate> rate = Pricing.resolve(available, client ? c.clientId() : c.workerId(), c.serviceTypeId(),
-                day);
-            if (rate.isEmpty()) {
-                issues.add(0, "Sin tarifa vigente el " + day.format(DateTimeFormatter.ofPattern("d/M/yyyy")));
-                lines.add(SettlementLine.withoutRate(s.id(), s.party(), c.serviceId(), c.assignmentId(),
-                    c.scheduledStart(), label, minutes, Pricing.money(kms), issues));
-            } else {
-                Pricing.Amounts a = Pricing.price(start, end, minutes, rate.get(), kms, holidays);
-                lines.add(SettlementLine.priced(s.id(), s.party(), c.serviceId(), c.assignmentId(),
-                    c.scheduledStart(), label, rate.get(), a, issues));
-            }
-        }
-        return lines;
+        return pricer.price(s.id(), s.party(), done.stream().filter(c -> !taken.contains(c.serviceId())).toList());
     }
 
     // ================================================================== auxiliares
@@ -293,11 +284,12 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
 
     private SettlementDetail detail(Settlement s) {
         return new SettlementDetail(s, settlements.partyName(s.party(), s.partyId()), settlements.lines(s.id()),
-            settlements.adjustments(s.id()));
+            settlements.adjustments(s.id()), settlements.payments(s.id()));
     }
 
     private static Map<String, Object> rateFields(Rate r) {
         return Changes.fields("tipo", r.party().name(), "precioHora", r.hourlyAmount().toPlainString(),
+            "precioHoraFinDeSemana", r.weekendHourlyAmount() == null ? null : r.weekendHourlyAmount().toPlainString(),
             "precioKm", r.perKmAmount().toPlainString(), "nocturnoPct", r.nightPct().toPlainString(),
             "festivoPct", r.holidayPct().toPlainString(), "desde", r.validFrom().toString(),
             "hasta", r.validTo() == null ? null : r.validTo().toString());

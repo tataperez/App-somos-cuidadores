@@ -421,6 +421,8 @@ export interface Rate {
   serviceTypeId?: string
   typeName?: string
   hourlyAmount: number
+  /** Precio por hora de sábados, domingos y festivos (si no hay, el general más el % de festivo) */
+  weekendHourlyAmount?: number | null
   perKmAmount: number
   nightPct: number
   holidayPct: number
@@ -443,6 +445,7 @@ export interface SettlementSummary {
   periodTo: string
   status: SettlementStatus
   total: number
+  paidTotal: number
   lines: number
   linesWithIssues: number
   createdAt: string
@@ -454,14 +457,19 @@ export interface SettlementLine {
   serviceStart: string
   label: string
   minutes: number
+  /** De los minutos cobrados/pagados, los de sábado, domingo o festivo */
+  weekendMinutes: number
   nightMinutes: number
   holidayMinutes: number
   hourlyAmount?: number
+  weekendHourlyAmount?: number | null
   perKmAmount?: number
   nightPct?: number
   holidayPct?: number
   baseAmount: number
   supplementAmount: number
+  /** Coste del tiempo trabajado */
+  timeAmount: number
   km: number
   kmAmount: number
   total: number
@@ -479,6 +487,8 @@ export interface SettlementDetail {
   linesTotal: number
   adjustmentsTotal: number
   total: number
+  paidTotal: number
+  outstanding: number
   createdAt: string
   approvedAt?: string
   paidAt?: string
@@ -487,6 +497,80 @@ export interface SettlementDetail {
   version: number
   lines: SettlementLine[]
   adjustments: { id: string; amount: number; reason: string; createdAt: string }[]
+  payments: Payment[]
+}
+
+export type PaymentMethod = 'TRANSFERENCIA' | 'DOMICILIACION' | 'BIZUM' | 'EFECTIVO' | 'TARJETA' | 'OTRO'
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  TRANSFERENCIA: 'Transferencia', DOMICILIACION: 'Domiciliación', BIZUM: 'Bizum', EFECTIVO: 'Efectivo',
+  TARJETA: 'Tarjeta', OTRO: 'Otro',
+}
+
+export interface Payment {
+  id: string
+  amount: number
+  paidOn: string
+  method: PaymentMethod
+  reference?: string | null
+  createdAt: string
+}
+
+export interface Receivable {
+  settlementId: string
+  partyId: string
+  partyName: string
+  periodFrom: string
+  periodTo: string
+  total: number
+  paid: number
+  outstanding: number
+  approvedAt: string
+}
+
+/** Detalle del cálculo de un servicio: cliente y trabajador por separado. */
+export interface PartyBilling {
+  /** true: cifras fijadas en una liquidación; false: cálculo provisional con las tarifas vigentes */
+  settled: boolean
+  settlementId?: string | null
+  settlementStatus?: SettlementStatus | null
+  line: SettlementLine
+}
+
+export interface ServiceBilling {
+  serviceId: string
+  completed: boolean
+  client?: PartyBilling | null
+  worker?: PartyBilling | null
+  margin?: number | null
+}
+
+export interface FinanceTotals {
+  services: number
+  clientMinutes: number
+  workerMinutes: number
+  income: number
+  timeIncome: number
+  kmIncome: number
+  cost: number
+  margin: number
+  clientKm: number
+  workerKm: number
+  collected: number
+  paidOut: number
+  receivable: number
+  provisional: number
+  withoutRate: number
+}
+
+export interface FinanceReport {
+  from: string
+  to: string
+  totals: FinanceTotals
+  months: { month: string; services: number; clientMinutes: number; income: number; cost: number; margin: number; clientKm: number; collected: number }[]
+  workers: { workerId: string; workerName: string; services: number; workerMinutes: number; income: number; cost: number; margin: number; workerKm: number }[]
+  services: { serviceId: string; start: string; typeName: string; recipientName: string; clientName: string; workerName: string; clientMinutes: number; clientKm: number; income: number; cost: number; margin: number; provisional: boolean }[]
+  truncated: boolean
 }
 
 export const PARTY_LABEL: Record<Party, string> = { CLIENTE: 'Cliente', TRABAJADOR: 'Trabajador' }

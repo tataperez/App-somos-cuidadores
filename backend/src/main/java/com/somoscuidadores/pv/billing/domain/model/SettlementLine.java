@@ -10,8 +10,9 @@ import java.util.UUID;
  * por los que aún no se puede aprobar (sin tarifa, km por revisar); vacío si está lista.
  */
 public record SettlementLine(UUID id, UUID settlementId, Party party, UUID serviceId, UUID assignmentId,
-                             Instant serviceStart, String label, int minutes, int nightMinutes, int holidayMinutes,
-                             UUID rateId, BigDecimal hourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct,
+                             Instant serviceStart, String label, int minutes, int weekendMinutes, int nightMinutes,
+                             int holidayMinutes, UUID rateId, BigDecimal hourlyAmount,
+                             BigDecimal weekendHourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct,
                              BigDecimal holidayPct, BigDecimal baseAmount, BigDecimal supplementAmount,
                              BigDecimal km, BigDecimal kmAmount, BigDecimal total, List<String> issues) {
 
@@ -23,11 +24,17 @@ public record SettlementLine(UUID id, UUID settlementId, Party party, UUID servi
         return !issues.isEmpty();
     }
 
+    /** Coste del tiempo trabajado (horas × precio, con suplementos). */
+    public BigDecimal timeAmount() {
+        return baseAmount.add(supplementAmount);
+    }
+
     public static SettlementLine priced(UUID settlementId, Party party, UUID serviceId, UUID assignmentId,
                                         Instant serviceStart, String label, Rate rate, Pricing.Amounts a,
                                         List<String> issues) {
         return new SettlementLine(UUID.randomUUID(), settlementId, party, serviceId, assignmentId, serviceStart, label,
-            a.minutes(), a.nightMinutes(), a.holidayMinutes(), rate.id(), rate.hourlyAmount(), rate.perKmAmount(),
+            a.minutes(), a.weekendMinutes(), a.nightMinutes(), a.holidayMinutes(), rate.id(), rate.hourlyAmount(),
+            rate.weekendHourlyAmount(), rate.perKmAmount(),
             rate.nightPct(), rate.holidayPct(), a.baseAmount(), a.supplementAmount(), a.km(), a.kmAmount(), a.total(),
             issues);
     }
@@ -38,6 +45,6 @@ public record SettlementLine(UUID id, UUID settlementId, Party party, UUID servi
                                              List<String> issues) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         return new SettlementLine(UUID.randomUUID(), settlementId, party, serviceId, assignmentId, serviceStart, label,
-            minutes, 0, 0, null, null, null, null, null, zero, zero, km, zero, zero, issues);
+            minutes, 0, 0, 0, null, null, null, null, null, null, zero, zero, km, zero, zero, issues);
     }
 }

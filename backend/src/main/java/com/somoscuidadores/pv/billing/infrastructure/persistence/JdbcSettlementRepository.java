@@ -5,7 +5,9 @@ import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUs
 import com.somoscuidadores.pv.billing.application.port.output.SettlementRepository;
 import com.somoscuidadores.pv.billing.domain.exception.ServiceAlreadySettledException;
 import com.somoscuidadores.pv.billing.domain.model.Adjustment;
+import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.Receivable;
 import com.somoscuidadores.pv.billing.domain.model.Party;
+import com.somoscuidadores.pv.billing.domain.model.Payment;
 import com.somoscuidadores.pv.billing.domain.model.Settlement;
 import com.somoscuidadores.pv.billing.domain.model.SettlementLine;
 import com.somoscuidadores.pv.billing.domain.model.SettlementStatus;
@@ -32,15 +34,19 @@ class JdbcSettlementRepository implements SettlementRepository {
 
     private static final String COLUMNS = """
         s.id, s.party, coalesce(s.client_id, s.worker_id) as party_id, s.period_from, s.period_to, s.status,
-        s.lines_total, s.adjustments_total, s.total, s.created_by, s.created_at, s.approved_by, s.approved_at,
+        s.lines_total, s.adjustments_total, s.total, s.paid_total, s.created_by, s.created_at, s.approved_by, s.approved_at,
         s.paid_at, s.cancelled_at, s.cancel_reason, s.version""";
 
     private static final String LINE_COLUMNS = """
-        id, settlement_id, party, service_id, assignment_id, service_start, label, minutes, night_minutes,
-        holiday_minutes, rate_id, hourly_amount, per_km_amount, night_pct, holiday_pct, base_amount,
+        id, settlement_id, party, service_id, assignment_id, service_start, label, minutes, weekend_minutes,
+        night_minutes, holiday_minutes, rate_id, hourly_amount, weekend_hourly_amount, per_km_amount, night_pct, holiday_pct, base_amount,
         supplement_amount, km, km_amount, total, issues""";
 
     private static final String ISSUE_SEPARATOR = "\n";
+
+    /** Las mismas columnas con el alias de la tabla de líneas (id, party y total también existen en settlement). */
+    private static final String PREFIXED_LINE_COLUMNS = Arrays.stream(LINE_COLUMNS.split(","))
+        .map(c -> "l." + c.strip()).collect(java.util.stream.Collectors.joining(", "));
 
     private final JdbcClient jdbc;
 
@@ -105,12 +111,14 @@ class JdbcSettlementRepository implements SettlementRepository {
     public void update(Settlement s, long expectedVersion) {
         int n = jdbc.sql("""
                 update settlement set status = :status, lines_total = :lines, adjustments_total = :adj, total = :total,
+                       paid_total = :paid,
                        approved_by = :approvedBy, approved_at = :approvedAt, paid_at = :paidAt,
                        cancelled_at = :cancelledAt, cancel_reason = :reason, updated_at = now(), version = version + 1
                 where id = :id and version = :version
                 """)
             .param("id", s.id()).param("version", expectedVersion).param("status", s.status().name())
             .param("lines", s.linesTotal()).param("adj", s.adjustmentsTotal()).param("total", s.total())
+            .param("paid", s.paidTotal())
             .param("approvedBy", s.approvedBy()).param("approvedAt", odt(s.approvedAt()))
             .param("paidAt", odt(s.paidAt())).param("cancelledAt", odt(s.cancelledAt()))
             .param("reason", s.cancelReason())
@@ -133,18 +141,19 @@ class JdbcSettlementRepository implements SettlementRepository {
             for (SettlementLine l : lines) {
                 jdbc.sql("""
                         insert into settlement_line (id, settlement_id, party, service_id, assignment_id, active,
-                            service_start, label, minutes, night_minutes, holiday_minutes, rate_id, hourly_amount,
-                            per_km_amount, night_pct, holiday_pct, base_amount, supplement_amount, km, km_amount,
-                            total, issues)
-                        values (:id, :s, :party, :service, :assignment, true, :start, :label, :minutes, :night,
-                            :holiday, :rate, :hourly, :perKm, :nightPct, :holidayPct, :base, :supp, :km, :kmAmount,
-                            :total, :issues)
+                            service_start, label, minutes, weekend_minutes, night_minutes, holiday_minutes, rate_id,
+                            hourly_amount, weekend_hourly_amount, per_km_amount, night_pct, holiday_pct, base_amount,
+                            supplement_amount, km, km_amount, total, issues)
+                        values (:id, :s, :party, :service, :assignment, true, :start, :label, :minutes, :weekend,
+                            :night, :holiday, :rate, :hourly, :weekendHourly, :perKm, :nightPct, :holidayPct, :base,
+                            :supp, :km, :kmAmount, :total, :issues)
                         """)
                     .param("id", l.id()).param("s", l.settlementId()).param("party", l.party().name())
                     .param("service", l.serviceId()).param("assignment", l.assignmentId())
                     .param("start", odt(l.serviceStart())).param("label", l.label().length() > 300
                         ? l.label().substring(0, 300) : l.label())
-                    .param("minutes", l.minutes()).param("night", l.nightMinutes())
+                    .param("minutes", l.minutes()).param("weekend", l.weekendMinutes())
+                    .param("weekendHourly", l.weekendHourlyAmount()).param("night", l.nightMinutes())
                     .param("holiday", l.holidayMinutes()).param("rate", l.rateId())
                     .param("hourly", l.hourlyAmount()).param("perKm", l.perKmAmount())
                     .param("nightPct", l.nightPct()).param("holidayPct", l.holidayPct())
@@ -216,6 +225,82 @@ class JdbcSettlementRepository implements SettlementRepository {
             .query(String.class).optional().orElse("(desconocido)");
     }
 
+    // ------------------------------------------------------------------ pagos
+
+    @Override
+    public void insertPayment(Payment p) {
+        jdbc.sql("""
+                insert into settlement_payment (id, settlement_id, amount, paid_on, method, reference, created_by,
+                                                created_at)
+                values (:id, :s, :amount, :on, :method, :ref, :by, :at)
+                """)
+            .param("id", p.id()).param("s", p.settlementId()).param("amount", p.amount()).param("on", p.paidOn())
+            .param("method", p.method().name()).param("ref", p.reference()).param("by", p.createdBy())
+            .param("at", odt(p.createdAt()))
+            .update();
+    }
+
+    @Override
+    public List<Payment> payments(UUID settlementId) {
+        return jdbc.sql("""
+                select id, settlement_id, amount, paid_on, method, reference, created_by, created_at
+                from settlement_payment where settlement_id = :s order by paid_on, created_at, id
+                """)
+            .param("s", settlementId)
+            .query((rs, n) -> new Payment(rs.getObject("id", UUID.class), rs.getObject("settlement_id", UUID.class),
+                rs.getBigDecimal("amount"), rs.getObject("paid_on", LocalDate.class),
+                Payment.Method.valueOf(rs.getString("method")), rs.getString("reference"),
+                rs.getObject("created_by", UUID.class), instant(rs, "created_at")))
+            .list();
+    }
+
+    @Override
+    public List<Receivable> receivables(Party party) {
+        return jdbc.sql("""
+                select s.id, coalesce(s.client_id, s.worker_id) as party_id,
+                       coalesce(c.full_name, w.full_name) as party_name, s.period_from, s.period_to, s.total,
+                       s.paid_total, s.approved_at
+                from settlement s
+                left join client c on c.id = s.client_id
+                left join worker w on w.id = s.worker_id
+                where s.party = :party and s.status = 'APROBADA' and s.total > s.paid_total
+                order by s.approved_at, s.period_from
+                """)
+            .param("party", party.name())
+            .query((rs, n) -> new Receivable(rs.getObject("id", UUID.class), rs.getObject("party_id", UUID.class),
+                rs.getString("party_name"), rs.getObject("period_from", LocalDate.class),
+                rs.getObject("period_to", LocalDate.class), rs.getBigDecimal("total"), rs.getBigDecimal("paid_total"),
+                rs.getBigDecimal("total").subtract(rs.getBigDecimal("paid_total")), instant(rs, "approved_at")))
+            .list();
+    }
+
+    @Override
+    public List<PaymentRow> paymentsBetween(LocalDate from, LocalDate to) {
+        return jdbc.sql("""
+                select s.party, p.paid_on, p.amount from settlement_payment p join settlement s on s.id = p.settlement_id
+                where p.paid_on between :from and :to order by p.paid_on
+                """)
+            .param("from", from).param("to", to)
+            .query((rs, n) -> new PaymentRow(Party.valueOf(rs.getString("party")),
+                rs.getObject("paid_on", LocalDate.class), rs.getBigDecimal("amount")))
+            .list();
+    }
+
+    @Override
+    public List<ActiveLine> activeLines(Collection<UUID> serviceIds) {
+        if (serviceIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("select " + PREFIXED_LINE_COLUMNS + """
+                , s.status as settlement_status
+                from settlement_line l join settlement s on s.id = l.settlement_id
+                where l.service_id in (:ids) and l.active and s.status <> 'ANULADA'
+                """)
+            .param("ids", List.copyOf(serviceIds))
+            .query((rs, n) -> new ActiveLine(line(rs, n), SettlementStatus.valueOf(rs.getString("settlement_status"))))
+            .list();
+    }
+
     // ------------------------------------------------------------------ mapeo
 
     private static OffsetDateTime odt(Instant i) {
@@ -232,7 +317,7 @@ class JdbcSettlementRepository implements SettlementRepository {
             rs.getObject("party_id", UUID.class), rs.getObject("period_from", LocalDate.class),
             rs.getObject("period_to", LocalDate.class), SettlementStatus.valueOf(rs.getString("status")),
             rs.getBigDecimal("lines_total"), rs.getBigDecimal("adjustments_total"), rs.getBigDecimal("total"),
-            rs.getObject("created_by", UUID.class), instant(rs, "created_at"), rs.getObject("approved_by", UUID.class),
+            rs.getBigDecimal("paid_total"), rs.getObject("created_by", UUID.class), instant(rs, "created_at"), rs.getObject("approved_by", UUID.class),
             instant(rs, "approved_at"), instant(rs, "paid_at"), instant(rs, "cancelled_at"),
             rs.getString("cancel_reason"), rs.getLong("version"));
     }
@@ -242,8 +327,9 @@ class JdbcSettlementRepository implements SettlementRepository {
         return new SettlementLine(rs.getObject("id", UUID.class), rs.getObject("settlement_id", UUID.class),
             Party.valueOf(rs.getString("party")), rs.getObject("service_id", UUID.class),
             rs.getObject("assignment_id", UUID.class), instant(rs, "service_start"), rs.getString("label"),
-            rs.getInt("minutes"), rs.getInt("night_minutes"), rs.getInt("holiday_minutes"),
-            rs.getObject("rate_id", UUID.class), rs.getBigDecimal("hourly_amount"), rs.getBigDecimal("per_km_amount"),
+            rs.getInt("minutes"), rs.getInt("weekend_minutes"), rs.getInt("night_minutes"), rs.getInt("holiday_minutes"),
+            rs.getObject("rate_id", UUID.class), rs.getBigDecimal("hourly_amount"),
+            rs.getBigDecimal("weekend_hourly_amount"), rs.getBigDecimal("per_km_amount"),
             rs.getBigDecimal("night_pct"), rs.getBigDecimal("holiday_pct"), rs.getBigDecimal("base_amount"),
             rs.getBigDecimal("supplement_amount"), rs.getBigDecimal("km"), rs.getBigDecimal("km_amount"),
             rs.getBigDecimal("total"), issues == null ? List.of() : Arrays.asList(issues.split(ISSUE_SEPARATOR)));

@@ -3,6 +3,7 @@ package com.somoscuidadores.pv.billing.application.usecase;
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.SettlementDetail;
 import com.somoscuidadores.pv.billing.domain.model.Adjustment;
 import com.somoscuidadores.pv.billing.domain.model.Party;
+import com.somoscuidadores.pv.billing.domain.model.Payment;
 import com.somoscuidadores.pv.billing.domain.model.Settlement;
 import com.somoscuidadores.pv.billing.domain.model.SettlementLine;
 import com.somoscuidadores.pv.shared.time.BusinessTime;
@@ -31,22 +32,37 @@ final class SettlementCsv {
         row(out, "Estado", s.status().name());
         row(out, "Aviso", "Cálculo interno para revisión: no es una nómina ni una factura.");
         out.append("\r\n");
-        row(out, "Fecha", "Servicio", "Minutos", "Min. nocturnos", "Min. domingo/festivo", "€/hora", "Importe horas",
-            "Suplementos", "Km", "€/km", "Importe km", "Total", "Incidencias");
+        row(out, "Fecha", "Servicio", "Horas", "Horas fin de semana/festivo", "€/hora lunes-viernes",
+            "€/hora fin de semana/festivo", "Coste del tiempo", "Km", "€/km", "Coste del desplazamiento", "Total",
+            "Incidencias");
         for (SettlementLine l : d.lines()) {
-            row(out, l.serviceStart().atZone(BusinessTime.ZONE).format(DAY_TIME), l.label(),
-                String.valueOf(l.minutes()), String.valueOf(l.nightMinutes()), String.valueOf(l.holidayMinutes()),
-                num(l.hourlyAmount()), num(l.baseAmount()), num(l.supplementAmount()), num(l.km()),
-                num(l.perKmAmount()), num(l.kmAmount()), num(l.total()), String.join(" | ", l.issues()));
+            row(out, l.serviceStart().atZone(BusinessTime.ZONE).format(DAY_TIME), l.label(), hours(l.minutes()),
+                hours(l.weekendMinutes()), num(l.hourlyAmount()), num(l.weekendHourlyAmount()), num(l.timeAmount()),
+                num(l.km()), num(l.perKmAmount()), num(l.kmAmount()), num(l.total()), String.join(" | ", l.issues()));
         }
         out.append("\r\n");
         for (Adjustment a : d.adjustments()) {
-            row(out, "Ajuste", a.reason(), "", "", "", "", "", "", "", "", "", num(a.amount()), "");
+            row(out, "Ajuste", a.reason(), "", "", "", "", "", "", "", "", num(a.amount()), "");
         }
         row(out, "Total servicios", num(s.linesTotal()));
         row(out, "Total ajustes", num(s.adjustmentsTotal()));
         row(out, "TOTAL", num(s.total()));
+        if (!d.payments().isEmpty()) {
+            out.append("\r\n");
+            for (Payment p : d.payments()) {
+                row(out, s.party() == Party.CLIENTE ? "Cobro" : "Pago", p.paidOn().format(DAY), p.method().name(),
+                    p.reference() == null ? "" : p.reference(), num(p.amount()));
+            }
+            row(out, "Pagado", num(s.paidTotal()));
+            row(out, "Pendiente", num(s.outstanding()));
+        }
         return out.toString();
+    }
+
+    /** Minutos en horas con dos decimales (90 → 1,50). */
+    private static String hours(int minutes) {
+        return num(java.math.BigDecimal.valueOf(minutes).divide(java.math.BigDecimal.valueOf(60), 2,
+            java.math.RoundingMode.HALF_UP));
     }
 
     private static void row(StringBuilder out, String... cells) {

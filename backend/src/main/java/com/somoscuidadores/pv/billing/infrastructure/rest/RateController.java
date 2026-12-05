@@ -43,24 +43,26 @@ class RateController {
         this.rates = rates;
     }
 
-    record RateRequest(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount, BigDecimal perKmAmount,
-                       BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo,
-                       Long version) {
+    /** @param weekendHourlyAmount precio por hora de sábados, domingos y festivos (opcional) */
+    record RateRequest(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount,
+                       BigDecimal weekendHourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct,
+                       BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo, Long version) {
 
         RateInput toInput() {
-            return new RateInput(party, partyId, serviceTypeId, hourlyAmount, perKmAmount, nightPct, holidayPct,
-                validFrom, validTo);
+            return new RateInput(party, partyId, serviceTypeId, hourlyAmount, weekendHourlyAmount, perKmAmount,
+                nightPct, holidayPct, validFrom, validTo);
         }
     }
 
     record RateResponse(UUID id, Party party, UUID partyId, String partyName, UUID serviceTypeId, String typeName,
-                        BigDecimal hourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct, BigDecimal holidayPct,
-                        LocalDate validFrom, LocalDate validTo, long version) {
+                        BigDecimal hourlyAmount, BigDecimal weekendHourlyAmount, BigDecimal perKmAmount,
+                        BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo,
+                        long version) {
 
         static RateResponse from(RateView v) {
             var r = v.rate();
             return new RateResponse(r.id(), r.party(), r.partyId(), v.partyName(), r.serviceTypeId(), v.typeName(),
-                r.hourlyAmount(), r.perKmAmount(), r.nightPct(), r.holidayPct(), r.validFrom(), r.validTo(),
+                r.hourlyAmount(), r.weekendHourlyAmount(), r.perKmAmount(), r.nightPct(), r.holidayPct(), r.validFrom(), r.validTo(),
                 r.version());
         }
     }

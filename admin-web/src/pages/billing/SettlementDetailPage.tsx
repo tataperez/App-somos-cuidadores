@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
 import { settlementsApi } from '../../api/records'
-import { SETTLEMENT_KIND_LABEL, type SettlementDetail } from '../../api/types'
-import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid } from '../../components/common'
-import { Alert, Button, TextField } from '../../components/ui'
-import { day, eur, hoursMinutes, parseDecimal } from './format'
+import { PAYMENT_METHOD_LABEL, SETTLEMENT_KIND_LABEL, type PaymentMethod, type SettlementDetail } from '../../api/types'
+import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
+import { Alert, Button, SelectField, TextField } from '../../components/ui'
+import { day, eur, hoursMinutes, parseDecimal, timeBreakdown } from './format'
 import { SettlementStatusBadge } from './SettlementsPage'
 
-type Panel = 'adjust' | 'cancel' | null
+type Panel = 'adjust' | 'cancel' | 'pay' | null
 
 export default function SettlementDetailPage() {
   const { id = '' } = useParams()
@@ -92,7 +92,13 @@ export default function SettlementDetailPage() {
             <dd className="font-medium">{eur(s.linesTotal)}{s.adjustmentsTotal !== 0 && ` ${s.adjustmentsTotal > 0 ? '+' : '−'} ${eur(Math.abs(s.adjustmentsTotal))}`}</dd></div>
         </dl>
         <p className="mt-3 text-2xl font-semibold" aria-label="Total">Total: {eur(s.total)}</p>
-        {s.approvedAt && <p className="text-sm text-ink/70">Aprobada el {dayLabelMadrid(s.approvedAt)}{s.paidAt && ` · pagada el ${dayLabelMadrid(s.paidAt)}`}</p>}
+        {s.approvedAt && <p className="text-sm text-ink/70">Aprobada el {dayLabelMadrid(s.approvedAt)}{s.paidAt && ` · ${s.party === 'CLIENTE' ? 'cobrada' : 'pagada'} el ${dayLabelMadrid(s.paidAt)}`}</p>}
+        {(s.status === 'APROBADA' || s.status === 'PAGADA') && (
+          <p className="text-sm" aria-label="Pagos">
+            {s.party === 'CLIENTE' ? 'Cobrado' : 'Pagado'}: <span className="font-medium">{eur(s.paidTotal)}</span>
+            {' · '}Pendiente: <span className={s.outstanding > 0 ? 'font-medium text-amber-900' : 'font-medium'}>{eur(s.outstanding)}</span>
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-2 print:hidden">
           {draft && (
@@ -108,10 +114,15 @@ export default function SettlementDetailPage() {
               <Button variant="secondary" onClick={() => setPanel('adjust')}>Añadir ajuste</Button>
             </>
           )}
-          {s.status === 'APROBADA' && (
-            <Button disabled={busy} onClick={() => void run(() => settlementsApi.pay(s.id, s.version),
-              s.party === 'TRABAJADOR' ? 'Marcada como pagada.' : 'Marcada como cobrada.')}>
-              {s.party === 'TRABAJADOR' ? 'Marcar como pagada' : 'Marcar como cobrada'}
+          {s.status === 'APROBADA' && s.outstanding > 0 && (
+            <Button disabled={busy} onClick={() => setPanel('pay')}>
+              {s.party === 'TRABAJADOR' ? 'Registrar pago' : 'Registrar cobro'}
+            </Button>
+          )}
+          {s.status === 'APROBADA' && s.outstanding <= 0 && (
+            <Button disabled={busy} onClick={() => void run(() => settlementsApi.pay(s.id, s.version, { method: 'OTRO' }),
+              'Saldada.')}>
+              Dar por saldada
             </Button>
           )}
           <Button variant="secondary" onClick={() => void download()}>Descargar Excel (CSV)</Button>
@@ -122,6 +133,10 @@ export default function SettlementDetailPage() {
         </div>
         {panel === 'adjust' && <AdjustForm busy={busy} onCancel={() => setPanel(null)}
           onSave={(amount, reason) => void run(() => settlementsApi.adjust(s.id, amount, reason), 'Ajuste añadido.')} />}
+        {panel === 'pay' && <PaymentForm busy={busy} outstanding={s.outstanding} client={s.party === 'CLIENTE'}
+          onCancel={() => setPanel(null)}
+          onSave={(p) => void run(() => settlementsApi.pay(s.id, s.version, p),
+            s.party === 'CLIENTE' ? 'Cobro registrado.' : 'Pago registrado.')} />}
         {panel === 'cancel' && <CancelForm busy={busy} onCancel={() => setPanel(null)}
           onConfirm={(reason) => void run(() => settlementsApi.cancel(s.id, s.version, reason),
             'Anulada: sus servicios pueden incluirse en otra liquidación.')} />}
@@ -134,10 +149,10 @@ export default function SettlementDetailPage() {
               <tr>
                 <th className="py-2 pr-3 font-normal">Fecha</th>
                 <th className="py-2 pr-3 font-normal">Servicio</th>
-                <th className="py-2 pr-3 text-right font-normal">Tiempo</th>
                 <th className="py-2 pr-3 text-right font-normal">Horas</th>
-                <th className="py-2 pr-3 text-right font-normal">Suplem.</th>
-                <th className="py-2 pr-3 text-right font-normal">Km</th>
+                <th className="py-2 pr-3 font-normal">Tarifa aplicada</th>
+                <th className="py-2 pr-3 text-right font-normal">Coste del tiempo</th>
+                <th className="py-2 pr-3 text-right font-normal">Desplazamiento</th>
                 <th className="py-2 text-right font-normal">Total</th>
               </tr>
             </thead>
@@ -150,9 +165,9 @@ export default function SettlementDetailPage() {
                     {l.issues.map((i) => <span key={i} className="block text-amber-900">⚠ {i}</span>)}
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap">{hoursMinutes(l.minutes)}</td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap">{eur(l.baseAmount)}</td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap">{l.supplementAmount > 0 ? eur(l.supplementAmount) : '—'}</td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap">{l.km > 0 ? `${l.km.toLocaleString('es-ES')} · ${eur(l.kmAmount)}` : '—'}</td>
+                  <td className="py-2 pr-3">{timeBreakdown(l)}{l.supplementAmount > 0 && ` + suplementos ${eur(l.supplementAmount)}`}</td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">{eur(l.timeAmount)}</td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">{l.km > 0 ? `${l.km.toLocaleString('es-ES')} km × ${eur(l.perKmAmount)} = ${eur(l.kmAmount)}` : '—'}</td>
                   <td className="py-2 text-right font-medium whitespace-nowrap">{eur(l.total)}</td>
                 </tr>
               ))}
@@ -160,6 +175,19 @@ export default function SettlementDetailPage() {
           </table>
         </div>
       </Section>
+
+      {s.payments.length > 0 && (
+        <Section title={s.party === 'CLIENTE' ? 'Cobros recibidos' : 'Pagos realizados'}>
+          <ul className="divide-y divide-ink/10" aria-label={s.party === 'CLIENTE' ? 'Cobros recibidos' : 'Pagos realizados'}>
+            {s.payments.map((p) => (
+              <li key={p.id} className="flex flex-wrap justify-between gap-3 py-2">
+                <span>{day(p.paidOn)} · {PAYMENT_METHOD_LABEL[p.method]}{p.reference && ` · ${p.reference}`}</span>
+                <span className="font-medium">{eur(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {s.adjustments.length > 0 && (
         <Section title="Ajustes">
@@ -173,6 +201,47 @@ export default function SettlementDetailPage() {
         </Section>
       )}
     </div>
+  )
+}
+
+function PaymentForm({ busy, outstanding, client, onSave, onCancel }: {
+  busy: boolean
+  outstanding: number
+  client: boolean
+  onSave: (p: { amount: number; paidOn: string; method: PaymentMethod; reference?: string }) => void
+  onCancel: () => void
+}) {
+  const [amount, setAmount] = useState(String(outstanding).replace('.', ','))
+  const [paidOn, setPaidOn] = useState(todayMadrid())
+  const [method, setMethod] = useState<PaymentMethod>('TRANSFERENCIA')
+  const [reference, setReference] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const value = parseDecimal(amount)
+    const next: Record<string, string> = {}
+    if (Number.isNaN(value) || value <= 0) next.amount = 'Indica un importe mayor que 0'
+    else if (Math.round(value * 100) > Math.round(outstanding * 100)) next.amount = `No puede superar lo pendiente (${eur(outstanding)})`
+    if (!paidOn) next.paidOn = 'Indica la fecha'
+    else if (paidOn > todayMadrid()) next.paidOn = 'No puede ser una fecha futura'
+    setErrors(next)
+    if (Object.keys(next).length === 0) onSave({ amount: value, paidOn, method, reference: reference.trim() || undefined })
+  }
+  return (
+    <form onSubmit={submit} noValidate aria-label={client ? 'Registrar cobro' : 'Registrar pago'}
+      className="mt-4 grid gap-3 rounded-md border border-ink/10 p-3 sm:grid-cols-2 print:hidden">
+      <TextField label="Importe (€)" inputMode="decimal" value={amount} error={errors.amount}
+        hint={`Pendiente: ${eur(outstanding)}. Puede ser un pago parcial.`} onChange={(e) => setAmount(e.target.value)} />
+      <TextField label="Fecha" type="date" value={paidOn} error={errors.paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+      <SelectField label="Forma de pago" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+        {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
+      </SelectField>
+      <TextField label="Referencia (opcional)" value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} />
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <Button type="submit" disabled={busy}>{client ? 'Registrar cobro' : 'Registrar pago'}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Volver</Button>
+      </div>
+    </form>
   )
 }
 

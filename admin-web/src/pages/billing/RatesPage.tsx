@@ -76,7 +76,9 @@ function Rates({ party }: { party: Party }) {
               <div className="min-w-0">
                 <p className="font-medium">{r.partyName ?? 'General'} · {r.typeName ?? 'Todos los tipos'}</p>
                 <p className="text-sm text-ink/70">
-                  {eur(r.hourlyAmount)}/h · {eur(r.perKmAmount)}/km
+                  {eur(r.hourlyAmount)}/h lunes a viernes
+                  {r.weekendHourlyAmount != null && ` · ${eur(r.weekendHourlyAmount)}/h sábados, domingos y festivos`}
+                  {' · '}{eur(r.perKmAmount)}/km
                   {r.nightPct > 0 && ` · nocturno +${r.nightPct} %`}
                   {r.holidayPct > 0 && ` · festivo +${r.holidayPct} %`}
                   {' · '}desde {day(r.validFrom)}{r.validTo ? ` hasta ${day(r.validTo)}` : ''}
@@ -101,6 +103,7 @@ function RateForm({ party, rate, onSaved, onCancel }: {
   const [partyId, setPartyId] = useState(rate?.partyId ?? '')
   const [typeId, setTypeId] = useState(rate?.serviceTypeId ?? '')
   const [hourly, setHourly] = useState(rate ? String(rate.hourlyAmount) : '')
+  const [weekend, setWeekend] = useState(rate?.weekendHourlyAmount != null ? String(rate.weekendHourlyAmount) : '')
   const [perKm, setPerKm] = useState(rate ? String(rate.perKmAmount) : '0')
   const [night, setNight] = useState(rate ? String(rate.nightPct) : '0')
   const [holiday, setHoliday] = useState(rate ? String(rate.holidayPct) : '0')
@@ -113,9 +116,12 @@ function RateForm({ party, rate, onSaved, onCancel }: {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const values = { hourly: parseDecimal(hourly), perKm: parseDecimal(perKm), night: parseDecimal(night),
-      holiday: parseDecimal(holiday) }
+      holiday: parseDecimal(holiday), weekend: weekend.trim() === '' ? null : parseDecimal(weekend) }
     const next: Record<string, string> = {}
     if (Number.isNaN(values.hourly) || values.hourly < 0) next.hourly = 'Indica el precio por hora'
+    if (values.weekend !== null && (Number.isNaN(values.weekend) || values.weekend < 0 || values.weekend > 1000)) {
+      next.weekend = 'Indica un precio válido o déjalo vacío'
+    }
     if (Number.isNaN(values.perKm) || values.perKm < 0) next.perKm = 'Indica el precio por km (0 si no se paga)'
     if (Number.isNaN(values.night) || values.night < 0 || values.night > 200) next.night = 'Entre 0 y 200 %'
     if (Number.isNaN(values.holiday) || values.holiday < 0 || values.holiday > 200) next.holiday = 'Entre 0 y 200 %'
@@ -123,7 +129,7 @@ function RateForm({ party, rate, onSaved, onCancel }: {
     setErrors(next)
     if (Object.keys(next).length > 0) return
     const input: RateInput = { party, partyId: partyId || undefined, serviceTypeId: typeId || undefined,
-      hourlyAmount: values.hourly, perKmAmount: values.perKm, nightPct: values.night, holidayPct: values.holiday,
+      hourlyAmount: values.hourly, weekendHourlyAmount: values.weekend, perKmAmount: values.perKm, nightPct: values.night, holidayPct: values.holiday,
       validFrom: from, validTo: to || undefined }
     setBusy(true)
     setError(null)
@@ -156,14 +162,17 @@ function RateForm({ party, rate, onSaved, onCancel }: {
           </SelectField>
         </>
       )}
-      <TextField label="Precio por hora (€)" inputMode="decimal" value={hourly} error={errors.hourly}
+      <TextField label="Precio por hora de lunes a viernes (€)" inputMode="decimal" value={hourly} error={errors.hourly}
         onChange={(e) => setHourly(e.target.value)} />
+      <TextField label="Precio por hora sábados, domingos y festivos (€)" inputMode="decimal" value={weekend}
+        error={errors.weekend} hint="Opcional. Si lo dejas vacío, se usa el de lunes a viernes más el suplemento de festivo"
+        onChange={(e) => setWeekend(e.target.value)} />
       <TextField label="Precio por km (€)" inputMode="decimal" value={perKm} error={errors.perKm}
         onChange={(e) => setPerKm(e.target.value)} />
       <TextField label="Suplemento nocturno (%)" inputMode="decimal" value={night} error={errors.night}
         hint="Por las horas entre las 22:00 y las 06:00" onChange={(e) => setNight(e.target.value)} />
       <TextField label="Suplemento domingo y festivo (%)" inputMode="decimal" value={holiday} error={errors.holiday}
-        hint="Festivos: pestaña «Festivos»" onChange={(e) => setHoliday(e.target.value)} />
+        hint="Solo si no hay precio de fin de semana. Festivos: pestaña «Festivos»" onChange={(e) => setHoliday(e.target.value)} />
       <TextField label="Válida desde" type="date" value={from} error={errors.from} onChange={(e) => setFrom(e.target.value)} />
       <TextField label="Válida hasta (opcional)" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
