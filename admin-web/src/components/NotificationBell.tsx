@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { notificationsApi } from '../api/records'
+import { setAppBadge } from '../lib/pwa'
 
 const POLL_MS = 30_000
 
@@ -12,7 +13,11 @@ export default function NotificationBell({ to }: { to: string }) {
   useEffect(() => {
     let cancelled = false
     const refresh = () => {
-      notificationsApi.unread().then((r) => !cancelled && setUnread(r.unread)).catch(() => undefined)
+      notificationsApi.unread().then((r) => {
+        if (cancelled) return
+        setUnread(r.unread)
+        setAppBadge(r.unread) // número sobre el icono de la app instalada
+      }).catch(() => undefined)
     }
     refresh()
     const t = window.setInterval(refresh, POLL_MS)

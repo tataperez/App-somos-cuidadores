@@ -1,29 +1,32 @@
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider, homePathFor, useAuth } from './auth/AuthProvider'
 import { RequireAuth, RequirePermission, RequireRole } from './auth/guards'
 import { FullPageMessage } from './components/ui'
 import AppLayout from './layouts/AppLayout'
 import AccountPage from './pages/AccountPage'
-import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
-import UsersPage from './pages/UsersPage'
-import ClientDetailPage from './pages/clients/ClientDetailPage'
-import ClientsPage from './pages/clients/ClientsPage'
-import AbsencesPage from './pages/workers/AbsencesPage'
-import WorkerDetailPage from './pages/workers/WorkerDetailPage'
-import WorkersPage from './pages/workers/WorkersPage'
-import ServiceDetailPage from './pages/services/ServiceDetailPage'
-import ServicesPage from './pages/services/ServicesPage'
-import ServiceTypesPage from './pages/services/ServiceTypesPage'
-import ConflictsPage from './pages/services/ConflictsPage'
-import MileagePage from './pages/mileage/MileagePage'
-import RatesPage from './pages/billing/RatesPage'
-import SettlementsPage from './pages/billing/SettlementsPage'
-import SettlementDetailPage from './pages/billing/SettlementDetailPage'
-import ReceivablesPage from './pages/billing/ReceivablesPage'
-import FinanceReportPage from './pages/billing/FinanceReportPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 import NotificationsPage from './pages/NotificationsPage'
+
+// Pantallas de la oficina: se descargan solo al abrirlas (en el móvil del trabajador no hacen falta)
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+const ClientDetailPage = lazy(() => import('./pages/clients/ClientDetailPage'))
+const ClientsPage = lazy(() => import('./pages/clients/ClientsPage'))
+const AbsencesPage = lazy(() => import('./pages/workers/AbsencesPage'))
+const WorkerDetailPage = lazy(() => import('./pages/workers/WorkerDetailPage'))
+const WorkersPage = lazy(() => import('./pages/workers/WorkersPage'))
+const ServiceDetailPage = lazy(() => import('./pages/services/ServiceDetailPage'))
+const ServicesPage = lazy(() => import('./pages/services/ServicesPage'))
+const ServiceTypesPage = lazy(() => import('./pages/services/ServiceTypesPage'))
+const ConflictsPage = lazy(() => import('./pages/services/ConflictsPage'))
+const MileagePage = lazy(() => import('./pages/mileage/MileagePage'))
+const RatesPage = lazy(() => import('./pages/billing/RatesPage'))
+const SettlementsPage = lazy(() => import('./pages/billing/SettlementsPage'))
+const SettlementDetailPage = lazy(() => import('./pages/billing/SettlementDetailPage'))
+const ReceivablesPage = lazy(() => import('./pages/billing/ReceivablesPage'))
+const FinanceReportPage = lazy(() => import('./pages/billing/FinanceReportPage'))
 
 function Home() {
   const { status, user } = useAuth()

@@ -39,9 +39,10 @@ services:
       # Primer administrador: solo se crea si la tabla de usuarios está vacía
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # 5173: desarrollo · 4173: vista previa de producción (PWA) · más orígenes (p. ej. un túnel HTTPS) en .env
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4173${EXTRA_CORS_ORIGINS:+,}${EXTRA_CORS_ORIGINS:-}
       # Avisos (Fase 9): correo a Mailpit (no sale a Internet) y Web Push si hay claves VAPID
-      APP_PUBLIC_URL: http://localhost:5173
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:5173}
       NOTIFY_EMAIL_PROVIDER: smtp
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
@@ -73,6 +74,8 @@ services:
     environment:
       VITE_DEV_PROXY_TARGET: http://backend:8080
       VITE_USE_POLLING: "true"   # recarga en caliente con el código montado desde Windows/macOS
+      # Para probar la PWA en un móvil por HTTPS con un túnel: VITE_ALLOWED_HOSTS=.trycloudflare.com en .env
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-}
     ports:
       - "127.0.0.1:5173:5173"
     volumes:
