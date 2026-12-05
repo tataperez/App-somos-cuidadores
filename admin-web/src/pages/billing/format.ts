@@ -20,3 +20,23 @@ export function hoursMinutes(minutes: number): string {
 export function parseDecimal(v: string): number {
   return v.trim() === '' ? NaN : Number(v.trim().replace(',', '.'))
 }
+
+/** Horas con decimales en español: 120 → "2", 105 → "1,75". */
+export function hoursDecimal(minutes: number): string {
+  return (minutes / 60).toLocaleString('es-ES', { maximumFractionDigits: 2 })
+}
+
+/**
+ * Cómo se calculó el tiempo: "2 h × 24,20 €" o, si hay tramo de fin de semana,
+ * "1 h × 24,20 € + 1 h × 31,19 € (fin de semana/festivo)".
+ */
+export function timeBreakdown(l: { minutes: number; weekendMinutes: number; hourlyAmount?: number | null; weekendHourlyAmount?: number | null }): string {
+  if (l.hourlyAmount == null) return 'Sin tarifa'
+  const weekday = l.minutes - l.weekendMinutes
+  const parts: string[] = []
+  if (weekday > 0 || l.weekendMinutes === 0) parts.push(`${hoursDecimal(weekday)} h × ${eur(l.hourlyAmount)}`)
+  if (l.weekendMinutes > 0) {
+    parts.push(`${hoursDecimal(l.weekendMinutes)} h × ${eur(l.weekendHourlyAmount ?? l.hourlyAmount)} (fin de semana/festivo)`)
+  }
+  return parts.join(' + ')
+}

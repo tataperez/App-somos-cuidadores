@@ -1,7 +1,7 @@
 import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AppNotification, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  AgendaItem, AppNotification, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
   RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
@@ -223,6 +223,7 @@ export interface RateInput {
   partyId?: string
   serviceTypeId?: string
   hourlyAmount: number
+  weekendHourlyAmount?: number | null
   perKmAmount: number
   nightPct: number
   holidayPct: number
@@ -257,11 +258,26 @@ export const settlementsApi = {
     apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/adjustments`, { method: 'POST', body: { amount, reason } }),
   approve: (id: string, version: number) =>
     apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/approve`, { method: 'POST', body: { version } }),
-  pay: (id: string, version: number) =>
-    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/pay`, { method: 'POST', body: { version } }),
+  /** Pago o cobro (también parcial); sin importe, todo lo pendiente */
+  pay: (id: string, version: number, p: PaymentInput) =>
+    apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/payments`, { method: 'POST', body: { ...p, version } }),
+  receivables: (party: Party = 'CLIENTE') =>
+    apiFetch<Receivable[]>(`/api/v1/settlements/receivables${query({ party })}`),
   cancel: (id: string, version: number, reason: string) =>
     apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/cancel`, { method: 'POST', body: { version, reason } }),
   csv: (id: string) => apiDownload(`/api/v1/settlements/${id}/export.csv`, 'text/csv'),
+}
+
+export interface PaymentInput {
+  amount?: number
+  paidOn?: string
+  method: PaymentMethod
+  reference?: string
+}
+
+export const financeApi = {
+  service: (serviceId: string) => apiFetch<ServiceBilling>(`/api/v1/billing/services/${serviceId}`),
+  report: (from: string, to: string) => apiFetch<FinanceReport>(`/api/v1/reports/finance${query({ from, to })}`),
 }
 
 export const agendaApi = {

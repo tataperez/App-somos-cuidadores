@@ -20,6 +20,8 @@ import MileagePage from './pages/mileage/MileagePage'
 import RatesPage from './pages/billing/RatesPage'
 import SettlementsPage from './pages/billing/SettlementsPage'
 import SettlementDetailPage from './pages/billing/SettlementDetailPage'
+import ReceivablesPage from './pages/billing/ReceivablesPage'
+import FinanceReportPage from './pages/billing/FinanceReportPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 import NotificationsPage from './pages/NotificationsPage'
 
@@ -41,6 +43,8 @@ function OfficeLayout() {
         { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/liquidaciones', label: 'Liquidaciones', show: can('LIQUIDACIONES_GESTIONAR') },
+        { to: '/panel/cobros', label: 'Cobros pendientes', show: can('LIQUIDACIONES_GESTIONAR') },
+        { to: '/panel/informes', label: 'Informes', show: can('LIQUIDACIONES_GESTIONAR') },
         { to: '/panel/tarifas', label: 'Tarifas', show: can('TARIFAS_GESTIONAR') },
         { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR') },
         { to: '/panel/cuenta', label: 'Mi cuenta' },
@@ -98,6 +102,8 @@ export function AppRoutes() {
         <Route path="tarifas" element={<RequirePermission permission="TARIFAS_GESTIONAR"><RatesPage /></RequirePermission>} />
         <Route path="liquidaciones" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementsPage /></RequirePermission>} />
         <Route path="liquidaciones/:id" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementDetailPage /></RequirePermission>} />
+        <Route path="cobros" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><ReceivablesPage /></RequirePermission>} />
+        <Route path="informes" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><FinanceReportPage /></RequirePermission>} />
         <Route path="avisos" element={<NotificationsPage />} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>

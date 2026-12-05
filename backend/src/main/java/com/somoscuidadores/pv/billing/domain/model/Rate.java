@@ -12,7 +12,7 @@ import java.util.UUID;
  * Para un servicio se usa la tarifa vigente ese día más específica (ver {@link #specificity()}).
  */
 public record Rate(UUID id, Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount,
-                   BigDecimal perKmAmount, BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom,
+                   BigDecimal weekendHourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom,
                    LocalDate validTo, long version) {
 
     public Rate {
@@ -25,6 +25,8 @@ public record Rate(UUID id, Party party, UUID partyId, UUID serviceTypeId, BigDe
             throw new InvalidInputException("vigencia-invalida", "La fecha final no puede ser anterior a la inicial.");
         }
         hourlyAmount = amount(hourlyAmount, "El precio por hora", new BigDecimal("1000"), 2);
+        weekendHourlyAmount = weekendHourlyAmount == null ? null
+            : amount(weekendHourlyAmount, "El precio por hora de fin de semana", new BigDecimal("1000"), 2);
         perKmAmount = amount(perKmAmount, "El precio por km", BigDecimal.TEN, 3);
         nightPct = amount(nightPct == null ? BigDecimal.ZERO : nightPct, "El suplemento nocturno",
             new BigDecimal("200"), 2);
@@ -32,15 +34,20 @@ public record Rate(UUID id, Party party, UUID partyId, UUID serviceTypeId, BigDe
             new BigDecimal("200"), 2);
     }
 
-    public static Rate create(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourly, BigDecimal perKm,
-                              BigDecimal nightPct, BigDecimal holidayPct, LocalDate from, LocalDate to) {
-        return new Rate(UUID.randomUUID(), party, partyId, serviceTypeId, hourly, perKm, nightPct, holidayPct,
-            from, to, 0);
+    /**
+     * @param weekendHourly precio por hora de sábados, domingos y festivos (nulo = el general más el % de festivo)
+     */
+    public static Rate create(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourly,
+                              BigDecimal weekendHourly, BigDecimal perKm, BigDecimal nightPct, BigDecimal holidayPct,
+                              LocalDate from, LocalDate to) {
+        return new Rate(UUID.randomUUID(), party, partyId, serviceTypeId, hourly, weekendHourly, perKm, nightPct,
+            holidayPct, from, to, 0);
     }
 
-    public Rate withValues(BigDecimal hourly, BigDecimal perKm, BigDecimal night, BigDecimal holiday,
-                           LocalDate from, LocalDate to) {
-        return new Rate(id, party, partyId, serviceTypeId, hourly, perKm, night, holiday, from, to, version);
+    public Rate withValues(BigDecimal hourly, BigDecimal weekendHourly, BigDecimal perKm, BigDecimal night,
+                           BigDecimal holiday, LocalDate from, LocalDate to) {
+        return new Rate(id, party, partyId, serviceTypeId, hourly, weekendHourly, perKm, night, holiday, from, to,
+            version);
     }
 
     public boolean validOn(LocalDate day) {

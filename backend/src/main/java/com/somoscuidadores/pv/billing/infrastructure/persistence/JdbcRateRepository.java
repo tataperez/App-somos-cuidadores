@@ -23,7 +23,7 @@ import org.springframework.stereotype.Repository;
 class JdbcRateRepository implements RateRepository {
 
     private static final String COLUMNS = "r.id, r.party, coalesce(r.client_id, r.worker_id) as party_id, "
-        + "r.service_type_id, r.hourly_amount, r.per_km_amount, r.night_pct, r.holiday_pct, r.valid_from, "
+        + "r.service_type_id, r.hourly_amount, r.weekend_hourly_amount, r.per_km_amount, r.night_pct, r.holiday_pct, r.valid_from, "
         + "r.valid_to, r.version";
 
     private static final String VIEW = "select " + COLUMNS + """
@@ -71,14 +71,16 @@ class JdbcRateRepository implements RateRepository {
     public void insert(Rate r, UUID by) {
         try {
             jdbc.sql("""
-                    insert into rate (id, party, client_id, worker_id, service_type_id, hourly_amount, per_km_amount,
-                                      night_pct, holiday_pct, valid_from, valid_to, created_by, version)
-                    values (:id, :party, :client, :worker, :type, :hourly, :km, :night, :holiday, :from, :to, :by, 0)
+                    insert into rate (id, party, client_id, worker_id, service_type_id, hourly_amount, weekend_hourly_amount,
+                                      per_km_amount, night_pct, holiday_pct, valid_from, valid_to, created_by, version)
+                    values (:id, :party, :client, :worker, :type, :hourly, :weekend, :km, :night, :holiday, :from, :to,
+                            :by, 0)
                     """)
                 .param("id", r.id()).param("party", r.party().name())
                 .param("client", r.party() == Party.CLIENTE ? r.partyId() : null)
                 .param("worker", r.party() == Party.TRABAJADOR ? r.partyId() : null)
                 .param("type", r.serviceTypeId()).param("hourly", r.hourlyAmount()).param("km", r.perKmAmount())
+                .param("weekend", r.weekendHourlyAmount())
                 .param("night", r.nightPct()).param("holiday", r.holidayPct()).param("from", r.validFrom())
                 .param("to", r.validTo()).param("by", by)
                 .update();
@@ -92,12 +94,14 @@ class JdbcRateRepository implements RateRepository {
         int n;
         try {
             n = jdbc.sql("""
-                    update rate set hourly_amount = :hourly, per_km_amount = :km, night_pct = :night,
+                    update rate set hourly_amount = :hourly, weekend_hourly_amount = :weekend, per_km_amount = :km,
+                           night_pct = :night,
                            holiday_pct = :holiday, valid_from = :from, valid_to = :to, updated_at = now(),
                            version = version + 1
                     where id = :id and version = :version
                     """)
                 .param("id", r.id()).param("version", expectedVersion).param("hourly", r.hourlyAmount())
+                .param("weekend", r.weekendHourlyAmount())
                 .param("km", r.perKmAmount()).param("night", r.nightPct()).param("holiday", r.holidayPct())
                 .param("from", r.validFrom()).param("to", r.validTo())
                 .update();
@@ -144,7 +148,8 @@ class JdbcRateRepository implements RateRepository {
     private static Rate rate(ResultSet rs, int n) throws SQLException {
         return new Rate(rs.getObject("id", UUID.class), Party.valueOf(rs.getString("party")),
             rs.getObject("party_id", UUID.class), rs.getObject("service_type_id", UUID.class),
-            rs.getBigDecimal("hourly_amount"), rs.getBigDecimal("per_km_amount"), rs.getBigDecimal("night_pct"),
+            rs.getBigDecimal("hourly_amount"), rs.getBigDecimal("weekend_hourly_amount"),
+            rs.getBigDecimal("per_km_amount"), rs.getBigDecimal("night_pct"),
             rs.getBigDecimal("holiday_pct"), rs.getObject("valid_from", LocalDate.class),
             rs.getObject("valid_to", LocalDate.class), rs.getLong("version"));
     }

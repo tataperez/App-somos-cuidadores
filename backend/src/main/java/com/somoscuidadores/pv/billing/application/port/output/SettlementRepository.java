@@ -4,6 +4,7 @@ import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUs
 import com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.SettlementSummary;
 import com.somoscuidadores.pv.billing.domain.model.Adjustment;
 import com.somoscuidadores.pv.billing.domain.model.Party;
+import com.somoscuidadores.pv.billing.domain.model.Payment;
 import com.somoscuidadores.pv.billing.domain.model.Settlement;
 import com.somoscuidadores.pv.billing.domain.model.SettlementLine;
 import java.util.Collection;
@@ -43,4 +44,28 @@ public interface SettlementRepository {
     Set<UUID> settledServiceIds(Collection<UUID> serviceIds, Party party, UUID exclude);
 
     String partyName(Party party, UUID partyId);
+
+    // ------------------------------------------------------------------ pagos
+
+    void insertPayment(Payment payment);
+
+    List<Payment> payments(UUID settlementId);
+
+    /** Liquidaciones APROBADAS con importe pendiente (las más antiguas primero). */
+    List<com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.Receivable> receivables(
+        Party party);
+
+    /** Pagos registrados con fecha en [from, to]. */
+    List<PaymentRow> paymentsBetween(java.time.LocalDate from, java.time.LocalDate to);
+
+    record PaymentRow(Party party, java.time.LocalDate paidOn, java.math.BigDecimal amount) {
+    }
+
+    // ------------------------------------------------------------------ líneas vigentes (detalle e informes)
+
+    /** Líneas activas (en liquidaciones no anuladas) de esos servicios, con el estado de su liquidación. */
+    List<ActiveLine> activeLines(Collection<UUID> serviceIds);
+
+    record ActiveLine(SettlementLine line, com.somoscuidadores.pv.billing.domain.model.SettlementStatus status) {
+    }
 }

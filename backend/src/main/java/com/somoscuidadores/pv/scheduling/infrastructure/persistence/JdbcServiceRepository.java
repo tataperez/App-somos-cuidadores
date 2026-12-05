@@ -350,28 +350,32 @@ class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public List<com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CompletedService>
-            completed(Instant from, Instant to, UUID workerId, UUID clientId) {
+            completed(Instant from, Instant to, UUID workerId, UUID clientId, UUID serviceId) {
         return jdbc.sql("""
                 select s.id, a.id as assignment_id, a.worker_id, s.client_id, s.service_type_id, t.name as type_name,
-                       r.full_name as recipient_name, w.full_name as worker_name, s.scheduled_start, s.scheduled_end,
-                       e.actual_start, e.actual_end
+                       r.full_name as recipient_name, w.full_name as worker_name, c.full_name as client_name,
+                       s.scheduled_start, s.scheduled_end, e.actual_start, e.actual_end
                 from service s
                 join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
                 join service_execution e on e.service_id = s.id and e.actual_end is not null
                 join service_type t on t.id = s.service_type_id
                 join care_recipient r on r.id = s.care_recipient_id
                 join worker w on w.id = a.worker_id
+                join client c on c.id = s.client_id
                 where s.status = 'REALIZADO' and s.scheduled_start >= :from and s.scheduled_start < :to
+                  and (cast(:service as uuid) is null or s.id = :service)
                   and (cast(:worker as uuid) is null or a.worker_id = :worker)
                   and (cast(:client as uuid) is null or s.client_id = :client)
                 order by s.scheduled_start, s.id
                 """)
             .param("from", odt(from)).param("to", odt(to)).param("worker", workerId).param("client", clientId)
+            .param("service", serviceId)
             .query((rs, n) -> new com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery
                 .CompletedService(rs.getObject("id", UUID.class), rs.getObject("assignment_id", UUID.class),
                 rs.getObject("worker_id", UUID.class), rs.getObject("client_id", UUID.class),
                 rs.getObject("service_type_id", UUID.class), rs.getString("type_name"),
-                rs.getString("recipient_name"), rs.getString("worker_name"), instant(rs, "scheduled_start"),
+                rs.getString("recipient_name"), rs.getString("worker_name"), rs.getString("client_name"),
+                instant(rs, "scheduled_start"),
                 instant(rs, "scheduled_end"), instant(rs, "actual_start"), instant(rs, "actual_end")))
             .list();
     }

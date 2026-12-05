@@ -5,6 +5,8 @@ import { mileageApi, servicesApi, type ExecutionInput } from '../../api/records'
 import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type ServiceDetail } from '../../api/types'
 import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
 import MileageList from '../mileage/MileageList'
+import ServiceBillingSection from '../billing/ServiceBillingSection'
+import { useAuth } from '../../auth/AuthProvider'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
 import { ServiceStatusBadge, useServiceTypes } from './ServicesPage'
@@ -60,6 +62,7 @@ export default function ServiceDetailPage() {
   const [service, setService] = useState<ServiceDetail | null>(null)
   const [history, setHistory] = useState<AuditEntry[]>([])
   const [mileage, setMileage] = useState<MileageRecord[]>([])
+  const { can } = useAuth()
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(
     (location.state as { created?: boolean } | null)?.created ? 'Servicio creado. Asígnalo o propónselo a trabajadores.' : null,
@@ -249,6 +252,11 @@ export default function ServiceDetailPage() {
         <Section title="Kilómetros">
           <MileageList records={mileage} onChanged={(u) => setMileage((ms) => ms.map((m) => (m.id === u.id ? u : m)))} />
         </Section>
+      )}
+
+      {s.status === 'REALIZADO' && can('LIQUIDACIONES_GESTIONAR') && (
+        <ServiceBillingSection serviceId={s.id}
+          refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
       )}
 
       <Section title="Historial">

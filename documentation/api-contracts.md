@@ -172,6 +172,23 @@ Cada aviso nuevo apunta en la misma transacción sus envíos (`CORREO` si la per
 tiene correo; `PUSH` si tiene algún dispositivo). «Servicio ya no disponible» no va por correo. Nuevo tipo
 `SERVICIO_RECORDATORIO` (el día anterior desde las 18:00).
 
+## Facturación por tiempo trabajado y km — implementado
+
+`TOTAL = HORAS TRABAJADAS × PRECIO HORA DEL DÍA + KM × PRECIO KM`, por separado para el cliente y el trabajador.
+Horas reales (entrada/salida) redondeadas al cuarto de hora; sábados, domingos y festivos al precio de fin de
+semana (`weekendHourlyAmount`); un servicio que cruza la medianoche cobra cada tramo a su precio.
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| POST/PUT | `/api/v1/rates` | `TARIFAS_GESTIONAR` | Nuevo campo opcional `weekendHourlyAmount` |
+| GET | `/api/v1/billing/services/{id}` | `LIQUIDACIONES_GESTIONAR` | `{completed, client:{settled, settlementId, settlementStatus, line}, worker:{…}, margin}`; `line` con `minutes`, `weekendMinutes`, `hourlyAmount`, `weekendHourlyAmount`, `perKmAmount`, `km`, `timeAmount`, `kmAmount`, `total`, `issues` |
+| POST | `/api/v1/settlements/{id}/payments` (alias `/pay`) | `LIQUIDACIONES_GESTIONAR` | `{version, amount?, paidOn?, method, reference?}`; parcial o total (sin importe = todo lo pendiente); supera lo pendiente → `400 importe-supera-pendiente`; fecha futura → `400`; al cubrir el total → PAGADA |
+| GET | `/api/v1/settlements/receivables?party=CLIENTE\|TRABAJADOR` | `LIQUIDACIONES_GESTIONAR` | Cuentas por cobrar (o pagos pendientes a trabajadores) |
+| GET | `/api/v1/reports/finance?from=&to=` | `LIQUIDACIONES_GESTIONAR` | Máximo 1 año. `totals` (ingresos tiempo/km, coste, rentabilidad, km, cobrado, pendiente), `months`, `workers`, `services` (500 máx.) |
+
+El detalle de una liquidación incluye `paidTotal`, `outstanding` y `payments[]`; cada línea, `weekendMinutes`,
+`weekendHourlyAmount` y `timeAmount`. Una liquidación con pagos no se puede anular.
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

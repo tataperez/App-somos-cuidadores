@@ -15,12 +15,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Cálculo de importes (puro). Reglas (opciones recomendadas, revisables):
+ * Cálculo de importes (puro). {@code TOTAL = HORAS TRABAJADAS × PRECIO HORA + KM × PRECIO KM}, por separado para el
+ * cliente y para el trabajador, cada uno con sus tarifas. Reglas (opciones recomendadas, revisables):
  * <ul>
- *   <li><b>Cliente</b>: se cobran las horas <b>programadas</b> (lo contratado).</li>
- *   <li><b>Trabajador</b>: se pagan las horas <b>reales</b>, redondeadas al cuarto de hora más próximo.</li>
- *   <li>Suplementos sobre el precio por hora: % nocturno por los minutos entre las 22:00 y las 06:00, y % festivo por
- *       los minutos en domingo o festivo (Europe/Madrid). Si coinciden, se suman.</li>
+ *   <li>Horas: las <b>reales</b> del servicio (entrada y salida), redondeadas al cuarto de hora más próximo, para
+ *       cliente y trabajador.</li>
+ *   <li>Precio por hora según el día (Europe/Madrid): de lunes a viernes el precio general; <b>sábados, domingos y
+ *       festivos</b> el precio de fin de semana de la tarifa. Un servicio que cruza la medianoche cobra cada tramo a su
+ *       precio. Sin precio de fin de semana, se aplica el general más el % de domingo/festivo (Fase 8).</li>
+ *   <li>% nocturno (22:00–06:00) sobre el precio de cada minuto, si la tarifa lo tiene (0 por defecto).</li>
  *   <li>Km: km que cuentan × precio por km. Todos los importes se redondean a céntimos (mitad hacia arriba).</li>
  * </ul>
  * Los minutos se recorren como instantes reales, así que los cambios de hora cuentan la duración real.
@@ -34,18 +37,30 @@ public final class Pricing {
     private Pricing() {
     }
 
-    public record Amounts(int minutes, int nightMinutes, int holidayMinutes, BigDecimal baseAmount,
+    /**
+     * @param minutes        minutos cobrados o pagados (reales redondeados)
+     * @param weekendMinutes de ellos, en sábado, domingo o festivo al precio de fin de semana
+     * @param baseAmount     coste del tiempo sin suplementos
+     */
+    public record Amounts(int minutes, int weekendMinutes, int nightMinutes, int holidayMinutes, BigDecimal baseAmount,
                           BigDecimal supplementAmount, BigDecimal km, BigDecimal kmAmount, BigDecimal total) {
-    }
 
-    public static int clientMinutes(Instant scheduledStart, Instant scheduledEnd) {
-        return (int) Duration.between(scheduledStart, scheduledEnd).toMinutes();
+        /** Coste del tiempo trabajado (horas × precio, con suplementos). */
+        public BigDecimal timeAmount() {
+            return baseAmount.add(supplementAmount);
+        }
     }
 
     /** Minutos reales redondeados al cuarto de hora más próximo (7 min → 0; 8 min → 15). */
-    public static int workerMinutes(Instant actualStart, Instant actualEnd) {
+    public static int billableMinutes(Instant actualStart, Instant actualEnd) {
         long m = Duration.between(actualStart, actualEnd).toMinutes();
         return (int) ((m + ROUNDING_MINUTES / 2) / ROUNDING_MINUTES * ROUNDING_MINUTES);
+    }
+
+    /** Sábado, domingo o festivo. */
+    public static boolean weekendOrHoliday(LocalDate day, Set<LocalDate> holidays) {
+        DayOfWeek d = day.getDayOfWeek();
+        return d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY || holidays.contains(day);
     }
 
     /** Tarifa vigente ese día más específica para esa persona y tipo de servicio. */
@@ -56,34 +71,63 @@ public final class Pricing {
     }
 
     /**
-     * @param start   inicio del tramo en el que se miran los suplementos (programado o real)
-     * @param minutes minutos que se cobran o pagan
+     * @param start   inicio real del servicio
+     * @param end     fin real del servicio
+     * @param minutes minutos que se cobran o pagan ({@link #billableMinutes})
      */
     public static Amounts price(Instant start, Instant end, int minutes, Rate rate, BigDecimal km,
                                 Set<LocalDate> holidays) {
+        boolean weekendRate = rate.weekendHourlyAmount() != null;
+        int weekend = 0;
         int night = 0;
-        int holiday = 0;
+        int nightWeekend = 0;
+        int holiday = 0; // domingo o festivo, solo para el % de festivo cuando no hay precio de fin de semana
         for (Instant t = start; t.isBefore(end); t = t.plusSeconds(60)) {
             ZonedDateTime z = t.atZone(BusinessTime.ZONE);
-            if (z.getHour() >= 22 || z.getHour() < 6) {
+            boolean isNight = z.getHour() >= 22 || z.getHour() < 6;
+            if (weekendRate && weekendOrHoliday(z.toLocalDate(), holidays)) {
+                weekend++;
+                if (isNight) {
+                    nightWeekend++;
+                }
+            } else if (isNight) {
                 night++;
             }
             if (z.getDayOfWeek() == DayOfWeek.SUNDAY || holidays.contains(z.toLocalDate())) {
                 holiday++;
             }
         }
-        // Con el redondeo los minutos pagados pueden ser menos que los reales: el suplemento no los supera
-        night = Math.min(night, minutes);
-        holiday = Math.min(holiday, minutes);
+        // El redondeo al cuarto de hora se reparte en proporción a lo trabajado en cada tramo: un servicio entero en
+        // fin de semana se cobra entero a ese precio aunque se redondee hacia arriba
+        int real = (int) Math.max(0, Duration.between(start, end).toMinutes());
+        weekend = share(weekend, minutes, real);
+        int weekday = minutes - weekend;
+        night = Math.min(share(night, minutes, real), weekday);
+        nightWeekend = Math.min(share(nightWeekend, minutes, real), weekend);
+        holiday = weekendRate ? 0 : share(holiday, minutes, real);
+
         BigDecimal hourly = rate.hourlyAmount();
-        BigDecimal base = money(hourly.multiply(BigDecimal.valueOf(minutes)).divide(SIXTY, 10, RoundingMode.HALF_UP));
-        BigDecimal supplement = money(hourly
-            .multiply(rate.nightPct().multiply(BigDecimal.valueOf(night))
-                .add(rate.holidayPct().multiply(BigDecimal.valueOf(holiday))))
+        BigDecimal weekendHourly = weekendRate ? rate.weekendHourlyAmount() : hourly;
+        BigDecimal base = money(hourly.multiply(BigDecimal.valueOf(weekday))
+            .add(weekendHourly.multiply(BigDecimal.valueOf(weekend)))
+            .divide(SIXTY, 10, RoundingMode.HALF_UP));
+        BigDecimal nightBase = hourly.multiply(BigDecimal.valueOf(night))
+            .add(weekendHourly.multiply(BigDecimal.valueOf(nightWeekend)));
+        BigDecimal supplement = money(rate.nightPct().multiply(nightBase)
+            .add(rate.holidayPct().multiply(hourly).multiply(BigDecimal.valueOf(holiday)))
             .divide(HUNDRED.multiply(SIXTY), 10, RoundingMode.HALF_UP));
         BigDecimal k = km == null ? BigDecimal.ZERO.setScale(2) : km.setScale(2, RoundingMode.HALF_UP);
         BigDecimal kmAmount = money(k.multiply(rate.perKmAmount()));
-        return new Amounts(minutes, night, holiday, base, supplement, k, kmAmount, base.add(supplement).add(kmAmount));
+        return new Amounts(minutes, weekend, night + nightWeekend, holiday, base, supplement, k, kmAmount,
+            base.add(supplement).add(kmAmount));
+    }
+
+    /** Parte de los minutos cobrados que corresponde a {@code part} de {@code real} minutos trabajados. */
+    private static int share(int part, int minutes, int real) {
+        if (real <= 0 || part <= 0) {
+            return 0;
+        }
+        return (int) Math.min(minutes, Math.round((double) part * minutes / real));
     }
 
     public static BigDecimal money(BigDecimal v) {

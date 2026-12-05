@@ -318,3 +318,4 @@ se sobrescribe y cada corrección queda en `audit_log`.
 | V8 | `V8__rates_settlements.sql` | Tarifas, festivos, liquidaciones, líneas (sin doble contabilización, congeladas) y ajustes |
 | V9 | `V9__notifications.sql` | `notification` (avisos en la app): destinatario, tipo, título, texto, enlace, servicio, `read_at`; `UNIQUE (recipient_user_id, dedupe_key)` evita duplicados. Los canales correo y push salen de aquí (V10) |
 | V10 | `V10__notification_delivery.sql` | `notification_delivery` (cola de envíos por correo/push con reintentos; `UNIQUE (notification_id, channel)`), `notification_preference`, `push_subscription` |
+| V11 | `V11__weekend_rates_payments.sql` | `rate.weekend_hourly_amount`; `settlement_line.weekend_minutes` y `weekend_hourly_amount` (instantánea); `settlement.paid_total`; `settlement_payment` (pagos parciales, inmutables por trigger); tarifa general de cliente 24,20 / 31,19 €/h y 0,50 €/km desde 1-ene-2026 si no había otra |
