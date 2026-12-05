@@ -1,9 +1,76 @@
 /*
- * Service worker de Somos Cuidadores PV (Fase 9): muestra los avisos push y, al tocarlos, abre la app en la
- * pantalla del aviso. El modo sin conexión y la instalación como app llegan en la Fase 11.
+ * Service worker de Somos Cuidadores PV (Fases 9 y 11).
+ *  - Avisos push: los muestra aunque la app esté cerrada y, al tocarlos, abre la pantalla del aviso.
+ *  - App instalable: guarda solo los archivos de la app (JS/CSS con huella, iconos) para que arranque rápido.
+ *  - Nunca guarda respuestas de la API: los datos (agenda, personas atendidas, notas de cuidado) no se quedan en
+ *    el teléfono. Sin conexión se muestra una página que lo explica.
  */
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+const VERSION = 'pv-v1'
+const STATIC_CACHE = `${VERSION}-static`
+const PRECACHE = [
+  '/offline.html',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/badge-96.png',
+]
+const MAX_STATIC_ENTRIES = 80
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(STATIC_CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting()),
+  )
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) {
+        if (!key.startsWith(VERSION)) await caches.delete(key) // versiones anteriores
+      }
+      await self.clients.claim()
+    })(),
+  )
+})
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET') return
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/')) return // la API siempre va a la red y no se guarda
+
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match('/offline.html')))
+    return
+  }
+  // Archivos de la versión publicada: llevan huella en el nombre, así que no cambian nunca
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+    event.respondWith(cacheFirst(request))
+  }
+})
+
+async function cacheFirst(request) {
+  const cache = await caches.open(STATIC_CACHE)
+  const cached = await cache.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok) {
+    await cache.put(request, response.clone())
+    trim(cache)
+  }
+  return response
+}
+
+/** Las versiones antiguas de los archivos se van quedando: se borran las más viejas. */
+async function trim(cache) {
+  const keys = await cache.keys()
+  const extra = keys.filter((k) => new URL(k.url).pathname.startsWith('/assets/')).length - MAX_STATIC_ENTRIES
+  for (let i = 0; i < extra; i++) await cache.delete(keys[i])
+}
+
+// ------------------------------------------------------------------ avisos push
 
 self.addEventListener('push', (event) => {
   let data = {}
@@ -17,6 +84,8 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       tag: data.tag,
       lang: 'es',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
       data: { link: data.link || '/' },
     }),
   )

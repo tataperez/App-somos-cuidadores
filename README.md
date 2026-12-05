@@ -11,6 +11,10 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
+> **Estado: Fase 11 completada (app instalable).** Los trabajadores instalan la app en Android o iPhone desde el
+> navegador (sin tiendas de aplicaciones) y reciben los avisos de servicios nuevos aunque la app esté cerrada.
+> Es la misma aplicación web: mismo backend, API, inicio de sesión y base de datos.
+>
 > **Nuevo: facturación por tiempo trabajado y km.** Cobro al cliente = horas reales × precio del día (24,20 €/h de
 > lunes a viernes, 31,19 €/h sábados, domingos y festivos) + km × 0,50 €; el trabajador, por separado con su tarifa.
 > Detalle del cálculo en cada servicio, cobros parciales, cuentas por cobrar e informes de ingresos, km y rentabilidad.
@@ -128,6 +132,30 @@ infrastructure/scripts/verify-env.sh        # o: prereqs | backend | web | compo
 
 Si los servicios de Compose ya están en marcha, el script los usa y **no los detiene ni borra datos**.
 
+## Instalar la app en el teléfono (trabajadores)
+
+- **Android:** abre la dirección de la app en Chrome, inicia sesión y pulsa **«Instalar la app»** en «Mi agenda»
+  (o menú ⋮ → «Instalar aplicación»). Después, **«Activar avisos»**.
+- **iPhone/iPad (iOS 16.4 o posterior):** en Safari, botón **Compartir** → **«Añadir a pantalla de inicio»**. Abre
+  la app desde el icono nuevo, inicia sesión y pulsa **«Activar avisos»**. En iPhone los avisos solo llegan con la
+  app añadida a la pantalla de inicio.
+- Requisito: la app debe servirse por **HTTPS** (en producción, Fase 13). La caché del teléfono solo guarda los
+  archivos de la app, nunca datos de la agenda o de las personas atendidas.
+
+### Probar la app en un móvil (desarrollo)
+
+Los navegadores solo permiten instalar y recibir push en `https://`. Con un túnel HTTPS temporal:
+
+1. Instala `cloudflared` y ejecuta `cloudflared tunnel --url http://localhost:5173`; te da una dirección
+   `https://xxxx.trycloudflare.com`.
+2. En `infrastructure/.env`: `VITE_ALLOWED_HOSTS=.trycloudflare.com`, `EXTRA_CORS_ORIGINS=https://xxxx.trycloudflare.com`
+   y `APP_PUBLIC_URL=https://xxxx.trycloudflare.com`; después `docker compose up -d backend admin-web`.
+3. Abre esa dirección en el móvil, instala la app y activa los avisos. Publica un servicio desde el ordenador:
+   llega el aviso al teléfono.
+
+Versión de producción en local (caché real del service worker): `cd admin-web && npm run build && npx vite preview`
+→ <http://localhost:4173>.
+
 ## Entornos y secretos
 
 - Perfiles Spring: `dev`, `test`, `prod`. `prod` **no tiene valores por defecto**: exige `DB_URL`, `DB_USER`, `DB_PASSWORD`, `CORS_ALLOWED_ORIGINS`.
@@ -153,6 +181,7 @@ Si los servicios de Compose ya están en marcha, el script los usa y **no los de
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 11 (app instalable)](documentation/phase11-verification.md)
 - [Verificación de la facturación por tiempo trabajado y km](documentation/service-billing-verification.md)
 - [Verificación de la Fase 9 (avisos por correo y push)](documentation/phase9-verification.md)
 - [Verificación de la asignación exclusiva de servicios](documentation/available-services-verification.md)

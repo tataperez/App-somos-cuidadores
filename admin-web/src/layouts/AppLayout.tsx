@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { ROLE_LABEL } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -56,7 +57,9 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
         </nav>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
-        <Outlet />
+        <Suspense fallback={<p>Cargando…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

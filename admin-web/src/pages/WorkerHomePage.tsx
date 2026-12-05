@@ -5,6 +5,7 @@ import type { Worker } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Section, todayMadrid } from '../components/common'
 import { Alert, Button } from '../components/ui'
+import AppSetupCard from '../components/AppSetupCard'
 import WorkerAgenda from './WorkerAgenda'
 import { AbsenceFormCard, AbsenceList, AvailabilityView, QualificationList } from './workers/shared'
 
@@ -34,6 +35,7 @@ export default function WorkerHomePage() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Hola, {user?.fullName}</h1>
+      <AppSetupCard />
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
 

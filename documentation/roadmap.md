@@ -15,6 +15,6 @@
 | 8 | Tarifas y liquidaciones | **Completada y verificada** con las opciones recomendadas ([resultados](phase8-verification.md)) |
 | 9 | Notificaciones | **Completada y verificada** ([resultados](phase9-verification.md)): en la app, correo (SMTP; proveedor real D8 al desplegar) y push (Web Push), reintentos, sin duplicados, recordatorio del día anterior (D5: 18:00). WhatsApp opcional: no incluido |
 | 10 | Dashboard e informes | — |
-| 11 | PWA y experiencia móvil | — |
+| 11 | PWA y experiencia móvil | **Completada y verificada** ([resultados](phase11-verification.md)): instalable en Android, iPhone y escritorio, avisos push con la app cerrada, sin datos en caché. Falta probarla en un móvil real con HTTPS |
 | 12 | Pruebas integrales | — |
 | 13 | Despliegue en producción | — |
