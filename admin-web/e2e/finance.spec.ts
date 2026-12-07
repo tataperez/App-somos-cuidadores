@@ -128,6 +128,7 @@ test('el servicio se cobra por horas y km, se cobra en dos pagos y aparece en lo
 
   // Informes: el servicio aparece con lo cobrado, lo pagado y la rentabilidad
   await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Informes' }).click()
+  await page.getByRole('tab', { name: 'Económico' }).click()
   await page.getByLabel('Desde').fill(data.day)
   await page.getByLabel('Hasta').fill(data.day)
   await page.getByRole('button', { name: 'Ver informe' }).click()

@@ -6,6 +6,7 @@ import type { FinanceReport } from '../../api/types'
 import { dayKeyMadrid, Section, todayMadrid } from '../../components/common'
 import { Alert, Button, TextField } from '../../components/ui'
 import { day, eur, hoursDecimal } from './format'
+import { downloadBlob } from '../reports/shared'
 
 const MONTH = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
@@ -21,7 +22,7 @@ function km(v: number): string {
   return `${v.toLocaleString('es-ES', { maximumFractionDigits: 2 })} km`
 }
 
-/** Ingresos, km y rentabilidad por mes, por trabajador y por servicio. */
+/** Informe económico: ingresos, km y rentabilidad por mes, por trabajador y por servicio (pestaña de «Informes»). */
 export default function FinanceReportPage() {
   const [from, setFrom] = useState(() => firstOfMonth(todayMadrid()))
   const [to, setTo] = useState(() => todayMadrid())
@@ -44,6 +45,14 @@ export default function FinanceReportPage() {
     void load(firstOfMonth(todayMadrid()), todayMadrid())
   }, [load])
 
+  const csv = async () => {
+    try {
+      downloadBlob(await financeApi.reportCsv(from, to), `economico-${from}-${to}.csv`)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo descargar.')
+    }
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (from && to) void load(from, to)
@@ -52,11 +61,11 @@ export default function FinanceReportPage() {
   const t = report?.totals
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Informes</h1>
       <form onSubmit={submit} aria-label="Periodo del informe" className="flex flex-wrap items-end gap-3 print:hidden">
         <TextField label="Desde" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <TextField label="Hasta" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         <Button type="submit" disabled={busy}>Ver informe</Button>
+        <Button type="button" variant="secondary" onClick={() => void csv()}>Descargar Excel (CSV)</Button>
         <Button type="button" variant="secondary" onClick={() => window.print()}>Imprimir / PDF</Button>
       </form>
       {error && <Alert>{error}</Alert>}

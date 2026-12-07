@@ -1,7 +1,7 @@
 import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  AgendaItem, AppNotification, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
   RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
@@ -278,6 +278,13 @@ export interface PaymentInput {
 export const financeApi = {
   service: (serviceId: string) => apiFetch<ServiceBilling>(`/api/v1/billing/services/${serviceId}`),
   report: (from: string, to: string) => apiFetch<FinanceReport>(`/api/v1/reports/finance${query({ from, to })}`),
+  reportCsv: (from: string, to: string) => apiDownload(`/api/v1/reports/finance.csv${query({ from, to })}`, 'text/csv'),
+}
+
+export const reportsApi = {
+  dashboard: () => apiFetch<Dashboard>('/api/v1/dashboard'),
+  activity: (from: string, to: string) => apiFetch<ActivityReport>(`/api/v1/reports/activity${query({ from, to })}`),
+  activityCsv: (from: string, to: string) => apiDownload(`/api/v1/reports/activity.csv${query({ from, to })}`, 'text/csv'),
 }
 
 export const agendaApi = {

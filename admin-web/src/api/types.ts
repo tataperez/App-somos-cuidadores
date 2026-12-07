@@ -597,3 +597,32 @@ export interface ConflictItem {
   workerName: string
   reasons: string[]
 }
+
+// ------------------------------------------------------------------ Fase 10: panel e informe de actividad
+
+export interface Dashboard {
+  date: string
+  today: { total: number; unassigned: number; assigned: number; inProgress: number; done: number; cancelled: number; notCheckedIn: number }
+  upcoming: { unassigned: number; openOffers: number }
+  reviews: { kmPending: number; absencesPending: number; settlementsDraft: number }
+  month: { done: number; realMinutes: number; cancelled: number; withCheckIn: number; punctual: number }
+  /** Solo para quien gestiona liquidaciones */
+  money?: { receivable: number; overdueCount: number; overdueAmount: number; incomeMonth: number } | null
+  load: { day: string; assigned: number; unassigned: number; done: number }[]
+}
+
+export interface ActivityReport {
+  from: string
+  to: string
+  totals: {
+    scheduled: number; done: number; cancelled: number; pending: number; plannedMinutes: number; realMinutes: number
+    withCheckIn: number; punctual: number; avgDelayMinutes?: number | null; officeRecorded: number
+    offersAccepted: number; offersRejected: number; avgAcceptMinutes?: number | null
+  }
+  days: { day: string; scheduled: number; done: number; cancelled: number; realMinutes: number }[]
+  types: { typeName: string; done: number; realMinutes: number; cancelled: number }[]
+  workers: { workerId: string; workerName: string; done: number; realMinutes: number; withCheckIn: number; punctual: number;
+    avgDelayMinutes?: number | null; offersAccepted: number; offersRejected: number }[]
+  clients: { clientId: string; clientName: string; done: number; realMinutes: number; cancelled: number }[]
+  cancelReasons: { reason: string; count: number }[]
+}
