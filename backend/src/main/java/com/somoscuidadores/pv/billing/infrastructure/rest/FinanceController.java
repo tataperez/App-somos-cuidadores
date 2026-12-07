@@ -63,4 +63,18 @@ class FinanceController {
                          @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return reports.report(from, to);
     }
+
+    @GetMapping("/reports/finance.csv")
+    @Operation(summary = "Informe económico en CSV para Excel")
+    org.springframework.http.ResponseEntity<byte[]> reportCsv(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        byte[] body = com.somoscuidadores.pv.billing.application.usecase.FinanceCsv.write(reports.report(from, to))
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return org.springframework.http.ResponseEntity.ok()
+            .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, org.springframework.http.ContentDisposition
+                .attachment().filename("economico-" + from + "-" + to + ".csv").build().toString())
+            .body(body);
+    }
 }

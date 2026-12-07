@@ -143,7 +143,7 @@ describe('facturación por horas y km', () => {
           clientName: 'Familia Pérez', workerName: 'Ana Cuidadora', clientMinutes: 120, clientKm: 10, income: 53.4, cost: 26.5, margin: 26.9, provisional: true }],
       }),
     })
-    renderAt('/panel/informes')
+    renderAt('/panel/informes?vista=economico')
     const summary = await screen.findByLabelText('Resumen del periodo')
     expect(summary).toHaveTextContent('Ingresos (cobro a clientes)120,78 €')
     expect(summary).toHaveTextContent('Tiempo 110,78 € · km 10,00 €')

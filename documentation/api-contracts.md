@@ -189,6 +189,15 @@ semana (`weekendHourlyAmount`); un servicio que cruza la medianoche cobra cada t
 El detalle de una liquidación incluye `paidTotal`, `outstanding` y `payments[]`; cada línea, `weekendMinutes`,
 `weekendHourlyAmount` y `timeAmount`. Una liquidación con pagos no se puede anular.
 
+## Fase 10 — implementado (panel e informes)
+
+| Método | Ruta | Permiso | Notas |
+|---|---|---|---|
+| GET | `/api/v1/dashboard` | `SERVICIOS_GESTIONAR` | `{date, today, upcoming, reviews, month, money?, load[14]}`; `money` solo con `LIQUIDACIONES_GESTIONAR` |
+| GET | `/api/v1/reports/activity?from=&to=` | `SERVICIOS_GESTIONAR` | Máx. 1 año. `{totals, days, types, workers, clients, cancelReasons}` |
+| GET | `/api/v1/reports/activity.csv?from=&to=` | `SERVICIOS_GESTIONAR` | CSV para Excel |
+| GET | `/api/v1/reports/finance.csv?from=&to=` | `LIQUIDACIONES_GESTIONAR` | CSV del informe económico |
+
 ## Fases siguientes — alcance previsto (numeración anterior; ver roadmap.md)
 
 **Fase 3 · clients, workers**

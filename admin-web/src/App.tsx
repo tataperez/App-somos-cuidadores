@@ -26,7 +26,7 @@ const RatesPage = lazy(() => import('./pages/billing/RatesPage'))
 const SettlementsPage = lazy(() => import('./pages/billing/SettlementsPage'))
 const SettlementDetailPage = lazy(() => import('./pages/billing/SettlementDetailPage'))
 const ReceivablesPage = lazy(() => import('./pages/billing/ReceivablesPage'))
-const FinanceReportPage = lazy(() => import('./pages/billing/FinanceReportPage'))
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
 
 function Home() {
   const { status, user } = useAuth()
@@ -47,7 +47,7 @@ function OfficeLayout() {
         { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
         { to: '/panel/liquidaciones', label: 'Liquidaciones', show: can('LIQUIDACIONES_GESTIONAR') },
         { to: '/panel/cobros', label: 'Cobros pendientes', show: can('LIQUIDACIONES_GESTIONAR') },
-        { to: '/panel/informes', label: 'Informes', show: can('LIQUIDACIONES_GESTIONAR') },
+        { to: '/panel/informes', label: 'Informes', show: can('SERVICIOS_GESTIONAR') },
         { to: '/panel/tarifas', label: 'Tarifas', show: can('TARIFAS_GESTIONAR') },
         { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR') },
         { to: '/panel/cuenta', label: 'Mi cuenta' },
@@ -106,7 +106,7 @@ export function AppRoutes() {
         <Route path="liquidaciones" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementsPage /></RequirePermission>} />
         <Route path="liquidaciones/:id" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><SettlementDetailPage /></RequirePermission>} />
         <Route path="cobros" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><ReceivablesPage /></RequirePermission>} />
-        <Route path="informes" element={<RequirePermission permission="LIQUIDACIONES_GESTIONAR"><FinanceReportPage /></RequirePermission>} />
+        <Route path="informes" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ReportsPage /></RequirePermission>} />
         <Route path="avisos" element={<NotificationsPage />} />
         <Route path="cuenta" element={<AccountPage />} />
       </Route>
