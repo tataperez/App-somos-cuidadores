@@ -16,5 +16,5 @@
 | 9 | Notificaciones | **Completada y verificada** ([resultados](phase9-verification.md)): en la app, correo (SMTP; proveedor real D8 al desplegar) y push (Web Push), reintentos, sin duplicados, recordatorio del día anterior (D5: 18:00). WhatsApp opcional: no incluido |
 | 10 | Dashboard e informes | **Completada y verificada** ([resultados](phase10-verification.md)): panel con datos del servidor, informe de actividad y económico con CSV; cifras comprobadas contra consultas SQL independientes |
 | 11 | PWA y experiencia móvil | **Completada y verificada** ([resultados](phase11-verification.md)): instalable en Android, iPhone y escritorio, avisos push con la app cerrada, sin datos en caché. Falta probarla en un móvil real con HTTPS |
-| 12 | Pruebas integrales | — |
+| 12 | Pruebas integrales | **Completada y verificada** ([resultados](phase12-verification.md)): 24 casos en verde; recorrido integral de una semana, barrido de seguridad de toda la API (264 comprobaciones) y cambios de hora de punta a punta |
 | 13 | Despliegue en producción | — |

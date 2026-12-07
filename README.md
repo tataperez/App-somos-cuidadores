@@ -11,7 +11,11 @@ Sistema de gestión de servicios de cuidado y acompañamiento de personas mayore
 | Infraestructura | Docker · Docker Compose | `infrastructure/` |
 | Documentación | Arquitectura, módulos, modelo de datos, API | `documentation/` |
 
-> **Estado: Fase 10 completada (panel e informes).** El inicio de la oficina resume hoy, lo pendiente, el mes y los
+> **Estado: Fase 12 completada (pruebas integrales).** 24 casos cubiertos con pruebas automáticas, una semana
+> completa de principio a fin con todos los roles, un barrido de seguridad sobre todas las operaciones de la API y
+> los cambios de hora; todo en verde. Siguiente: Fase 13 (despliegue).
+>
+> **Fase 10 completada (panel e informes).** El inicio de la oficina resume hoy, lo pendiente, el mes y los
 > cobros con datos del servidor; «Informes» añade la actividad (horas, puntualidad, propuestas, por trabajador,
 > tipo y cliente) junto al informe económico, ambos descargables en Excel.
 >
@@ -185,6 +189,7 @@ Versión de producción en local (caché real del service worker): `cd admin-web
 - [Modelo de datos PostgreSQL](documentation/database-model.md)
 - [Contratos API](documentation/api-contracts.md)
 - [Plan de fases](documentation/roadmap.md)
+- [Verificación de la Fase 12 (pruebas integrales)](documentation/phase12-verification.md)
 - [Verificación de la Fase 10 (panel e informes)](documentation/phase10-verification.md)
 - [Verificación de la Fase 11 (app instalable)](documentation/phase11-verification.md)
 - [Verificación de la facturación por tiempo trabajado y km](documentation/service-billing-verification.md)
