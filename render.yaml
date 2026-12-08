@@ -47,8 +47,9 @@ services:
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
+      # Apple (web.push.apple.com) rechaza con 403 un subject con dominio .local: usar una URL real o un mailto válido.
       - key: VAPID_SUBJECT
-        value: mailto:avisos@somoscuidadores.local
+        value: https://somos-cuidadores.onrender.com
       # La instancia gratuita tiene 512 MB y muy poca CPU: JVM ajustada para memoria y arranque.
       - key: JAVA_TOOL_OPTIONS
         value: -XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:ReservedCodeCacheSize=64m
