@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../../api/client'
 import { workersApi } from '../../api/records'
 import type { Page, RecordStatus, WorkerSummary } from '../../api/types'
-import { applyServerError, clean, Pagination, SearchBox, StatusBadge } from '../../components/common'
+import { applyServerError, clean, Pagination, SearchBox, StatusBadge, useLatest } from '../../components/common'
 import { Alert, Button, SelectField, TextField } from '../../components/ui'
 import { workerSchema, type WorkerForm } from '../clients/schemas'
 
@@ -17,14 +17,19 @@ export default function WorkersPage() {
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
+  const latest = useLatest()
   const load = useCallback(async () => {
+    const isLatest = latest()
     try {
-      setData(await workersApi.search({ q, status, page }))
+      const result = await workersApi.search({ q, status, page })
+      if (!isLatest()) return // llegó tarde: ya hay una búsqueda más reciente
+      setData(result)
       setError(null)
     } catch (e) {
+      if (!isLatest()) return
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los trabajadores.')
     }
-  }, [q, status, page])
+  }, [q, status, page, latest])
 
   useEffect(() => {
     void load()

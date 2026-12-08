@@ -5,9 +5,7 @@ import { servicesApi, serviceTypesApi } from '../../api/records'
 import {
   SERVICE_STATUS_LABEL, type Page, type RecipientOption, type ServiceStatus, type ServiceSummary, type ServiceType,
 } from '../../api/types'
-import {
-  addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid,
-} from '../../components/common'
+import { addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid, useLatest } from '../../components/common'
 import { RecipientPicker } from '../../components/pickers'
 import WeekCalendar, { mondayOf } from './WeekCalendar'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
@@ -48,14 +46,19 @@ export default function ServicesPage() {
     setPage(0)
   }
 
+  const latest = useLatest()
   const load = useCallback(async () => {
+    const isLatest = latest()
     try {
-      setData(await servicesApi.search({ from, to, status, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 }))
+      const result = await servicesApi.search({ from, to, status, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 })
+      if (!isLatest()) return // llegó tarde: ya hay una búsqueda más reciente
+      setData(result)
       setError(null)
     } catch (e) {
+      if (!isLatest()) return
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los servicios.')
     }
-  }, [from, to, status, q, page, view])
+  }, [from, to, status, q, page, view, latest])
 
   useEffect(() => {
     void load()
