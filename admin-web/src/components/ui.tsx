@@ -40,8 +40,17 @@ interface FieldProps {
   hint?: string
 }
 
-export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & FieldProps>(
-  function TextField({ label, error, hint, className = '', ...props }, ref) {
+interface InputDecorations {
+  /** Icono decorativo a la izquierda (aria-hidden). */
+  icon?: ReactNode
+  /** Control a la derecha dentro del campo (p. ej. mostrar u ocultar la contraseña). */
+  trailing?: ReactNode
+  /** Clases extra del propio input (tamaño, fondo). */
+  inputClassName?: string
+}
+
+export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & FieldProps & InputDecorations>(
+  function TextField({ label, error, hint, className = '', icon, trailing, inputClassName = '', ...props }, ref) {
     const id = useId()
     const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined
     return (
@@ -49,16 +58,24 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
         <label htmlFor={id} className="block text-sm font-medium">
           {label}
         </label>
-        <input
-          ref={ref}
-          id={id}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
-          {...props}
-        />
+        <div className="relative mt-1">
+          {icon && (
+            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-3 flex items-center ${error ? 'text-alert' : 'text-ink/45'}`}>
+              {icon}
+            </span>
+          )}
+          <input
+            ref={ref}
+            id={id}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            className={`block min-h-11 w-full rounded-md border bg-white text-base focus-visible:outline-2 focus-visible:outline-brand ${icon ? 'pl-10' : 'pl-3'} ${trailing ? 'pr-12' : 'pr-3'} ${error ? 'border-alert' : 'border-ink/25'} ${inputClassName}`}
+            {...props}
+          />
+          {trailing && <span className="absolute inset-y-0 right-1 flex items-center">{trailing}</span>}
+        </div>
         {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}
-        {error && <p id={`${id}-error`} className="mt-1 text-sm text-alert">{error}</p>}
+        {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-alert">{error}</p>}
       </div>
     )
   },

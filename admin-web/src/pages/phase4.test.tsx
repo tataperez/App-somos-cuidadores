@@ -62,6 +62,31 @@ describe('clientes', () => {
     expect(within(nav).queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
   })
 
+  it('una respuesta lenta de la lista no sobrescribe los resultados de la búsqueda', async () => {
+    const summary = (id: string, fullName: string) => ({ id, fullName, taxId: null, email: null, phone: null,
+      status: 'ACTIVO' as const, activeRecipients: 1 })
+    const pageOf = (...items: ReturnType<typeof summary>[]) => ({ ...emptyPage, content: items, totalElements: items.length,
+      totalPages: 1 })
+    let calls = 0
+    let releaseFirst: () => void = () => undefined
+    mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(withPermissions('COORDINADOR'))),
+      'GET /api/v1/clients': () => {
+        calls++
+        // La lista inicial (sin filtrar) tarda; la búsqueda responde enseguida
+        if (calls === 1) return new Promise<Response>((r) => { releaseFirst = () => r(json(pageOf(summary('c9', 'Familia Antigua')))) })
+        return json(pageOf(summary('c1', 'Inés Muñoz')))
+      },
+    })
+    renderAt('/panel/clientes')
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Buscar' }), 'rosario')
+    expect(await screen.findByText('Inés Muñoz')).toBeInTheDocument()
+    releaseFirst()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText('Inés Muñoz')).toBeInTheDocument()
+    expect(screen.queryByText('Familia Antigua')).not.toBeInTheDocument()
+  })
+
   it('crea un cliente, abre su ficha y muestra el NIF duplicado junto al campo', async () => {
     let attempt = 0
     let sent: Record<string, unknown> = {}

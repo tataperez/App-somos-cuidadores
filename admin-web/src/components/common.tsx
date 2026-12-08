@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
 import { ApiError } from '../api/client'
 import type { RecordStatus } from '../api/types'
@@ -37,6 +37,19 @@ export function Section({ title, actions, children }: { title: string; actions?:
 }
 
 /** Busca con un pequeño retardo mientras se escribe. */
+/**
+ * Solo vale la respuesta de la petición más reciente: al escribir en un buscador, una respuesta lenta anterior
+ * (p. ej. la lista sin filtrar) no debe sobrescribir los resultados de la búsqueda actual.
+ * Uso: {@code const isLatest = latest(); const d = await api(); if (!isLatest()) return; setData(d)}
+ */
+export function useLatest() {
+  const seq = useRef(0)
+  return useCallback(() => {
+    const id = ++seq.current
+    return () => id === seq.current
+  }, [])
+}
+
 export function SearchBox({ value, onChange, placeholder }: {
   value: string
   onChange: (v: string) => void

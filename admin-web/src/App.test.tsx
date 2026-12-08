@@ -37,7 +37,7 @@ describe('acceso y rutas por rol', () => {
   it('sin sesión, cualquier ruta protegida lleva al login', async () => {
     mockApi({ 'POST /api/v1/auth/refresh': () => problem(401, 'sesion-invalida', 'x') })
     renderAt('/panel/usuarios')
-    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Bienvenido de nuevo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
   })
 
@@ -48,6 +48,32 @@ describe('acceso y rutas por rol', () => {
     expect(await screen.findByText('Escribe tu correo electrónico')).toBeInTheDocument()
     expect(screen.getByText('Escribe tu contraseña')).toBeInTheDocument()
     expect(api.count('POST /api/v1/auth/login')).toBe(0)
+  })
+
+  it('el login permite ver la contraseña y muestra que está entrando mientras espera al servidor', async () => {
+    let answer: (r: Response) => void = () => undefined
+    mockApi({
+      'POST /api/v1/auth/refresh': () => problem(401, 'x', 'x'),
+      'POST /api/v1/auth/login': () => new Promise<Response>((resolve) => { answer = resolve }),
+    })
+    renderAt('/login')
+    const password = await screen.findByLabelText('Contraseña')
+    expect(password).toHaveAttribute('type', 'password')
+    const toggle = screen.getByRole('button', { name: 'Mostrar contraseña' })
+    await userEvent.click(toggle)
+    expect(password).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
+    expect(password).toHaveAttribute('type', 'password')
+
+    await userEvent.type(screen.getByLabelText('Correo electrónico'), 'ana@pv.test')
+    await userEvent.type(password, 'una contraseña larga')
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    const busy = await screen.findByRole('button', { name: 'Entrando…' })
+    expect(busy).toBeDisabled()
+    answer(problem(401, 'credenciales-invalidas', 'Correo o contraseña incorrectos.'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Correo o contraseña incorrectos.')
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
   })
 
   it('muestra el mensaje del servidor si las credenciales no son válidas', async () => {
