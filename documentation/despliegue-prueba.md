@@ -14,10 +14,10 @@ Todo está descrito en [`render.yaml`](../render.yaml) (Blueprint de Render).
 
 ## Limitaciones del plan gratuito (aceptables para una prueba)
 
-- **La API se duerme** tras 15 minutos sin visitas. La primera petición después tarda en responder (1–2 min con
+- **La API se duerme** tras 15 minutos sin visitas. La primera petición después tarda en responder (~3–4 min con
   Java). Mientras duerme **no salen recordatorios ni avisos push**; se envían cuando vuelve a despertar.
 - **Sin correo:** Render gratuito bloquea los puertos SMTP 465 y 587, así que `NOTIFY_EMAIL_PROVIDER=none`.
-  Los avisos dentro de la app y el push funcionan.
+  Los avisos dentro de la app funcionan; el push, al añadir las claves VAPID.
 - **Neon:** 1 GB y 100 horas de cómputo al mes; la base se suspende sola cuando la API duerme. No mantener la API
   despierta las 24 h con "pings", porque se agotarían las horas de Neon.
 - **Sin dominio propio:** direcciones `*.onrender.com` con HTTPS incluido (necesario para instalar la PWA).
@@ -45,11 +45,17 @@ Copiar `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` de ese `.env` (no subirlo a Git)
 ### 3. Render
 
 1. Entrar en <https://render.com> con la cuenta de GitHub que tiene acceso al repositorio.
-2. *New* → **Blueprint** → elegir este repositorio y la rama. Render lee `render.yaml` y propone los dos servicios.
+2. *New* → **Blueprint** → elegir este repositorio y la rama. Si la GitHub App de Render no tiene acceso al
+   repositorio, usar **Public Git Repository** con su URL (entonces no hay despliegue automático: *Manual Deploy*).
+   Render lee `render.yaml` y propone los dos servicios.
 3. Rellenar los valores que pide (los marcados `sync: false`): `DB_URL`, `DB_USER`, `DB_PASSWORD`,
    `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (12–64 caracteres, sin contener el correo) y, si se usan,
    las claves VAPID. `JWT_SECRET` lo genera Render.
-4. *Apply*. La primera compilación de la API (Maven dentro de Docker) tarda varios minutos.
+   - `DB_PASSWORD` es **solo** la parte de la cadena de Neon entre `neondb_owner:` y `@` (empieza por `npg_`),
+     sin la `@` ni el host. Con cualquier otro valor la API falla con `password authentication failed`.
+   - Sin `BOOTSTRAP_ADMIN_PASSWORD` la API arranca pero no crea el administrador.
+4. *Deploy Blueprint*. La API tarda ~3 min en arrancar en la instancia gratuita y en el primer despliegue Render la
+   reinicia una vez al detectar el puerto 8080 (normal).
 5. **Comprobar las direcciones** que asignó Render. Si no son exactamente `somos-cuidadores.onrender.com` y
    `somos-cuidadores-api.onrender.com` (el nombre ya estaba cogido), corregir en `render.yaml`
    `CORS_ALLOWED_ORIGINS`, `APP_PUBLIC_URL` y el destino de la regla `/api/*`, y volver a desplegar.
