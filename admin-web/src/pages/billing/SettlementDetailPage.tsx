@@ -64,7 +64,7 @@ export default function SettlementDetailPage() {
 
   return (
     <div className="space-y-5 print:space-y-3">
-      <Link to="/panel/liquidaciones" className="text-sm text-pine underline print:hidden">← Volver a liquidaciones</Link>
+      <Link to="/panel/liquidaciones" className="text-sm text-brand underline print:hidden">← Volver a liquidaciones</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{s.partyName}</h1>
@@ -161,7 +161,7 @@ export default function SettlementDetailPage() {
                 <tr key={l.id} className="align-top">
                   <td className="py-2 pr-3 whitespace-nowrap">{day(dayKeyMadrid(l.serviceStart))} {timeMadrid(l.serviceStart)}</td>
                   <td className="py-2 pr-3">
-                    <Link className="text-pine underline print:no-underline" to={`/panel/servicios/${l.serviceId}`}>{l.label}</Link>
+                    <Link className="text-brand underline print:no-underline" to={`/panel/servicios/${l.serviceId}`}>{l.label}</Link>
                     {l.issues.map((i) => <span key={i} className="block text-amber-900">⚠ {i}</span>)}
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap">{hoursMinutes(l.minutes)}</td>

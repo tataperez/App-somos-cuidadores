@@ -120,7 +120,7 @@ export default function ActivityReportPanel() {
             {report.clients.length === 0 ? <p className="text-ink/70">Sin datos.</p> : (
               <Table label="Actividad por cliente" text={1} head={['Cliente', 'Realizados', 'Horas', 'Cancelados']}
                 rows={report.clients.map((c) => [
-                  <Link key="c" className="text-pine underline print:no-underline" to={`/panel/clientes/${c.clientId}`}>{c.clientName}</Link>,
+                  <Link key="c" className="text-brand underline print:no-underline" to={`/panel/clientes/${c.clientId}`}>{c.clientName}</Link>,
                   String(c.done), hoursDecimal(c.realMinutes), String(c.cancelled)])} />
             )}
           </Section>

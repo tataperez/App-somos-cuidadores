@@ -81,7 +81,7 @@ describe('Fase 11 · PWA', () => {
   it('el manifest describe una app instalable con iconos reales de los tamaños declarados', () => {
     const manifest = JSON.parse(readFileSync(publicFile('manifest.webmanifest'), 'utf-8'))
     expect(manifest).toMatchObject({ name: 'Somos Cuidadores PV', display: 'standalone', start_url: '/?origen=app',
-      scope: '/', lang: 'es', theme_color: '#1f5f56' })
+      scope: '/', lang: 'es', theme_color: '#c62828' })
     const purposes = manifest.icons.map((i: { purpose: string }) => i.purpose)
     expect(purposes).toContain('maskable')
     for (const icon of [...manifest.icons, { src: '/icons/apple-touch-icon.png', sizes: '180x180' }, { src: '/icons/badge-96.png', sizes: '96x96' }]) {

@@ -33,7 +33,7 @@ export default function NotificationBell({ to }: { to: string }) {
   const label = unread === 0 ? 'Avisos' : `Avisos: ${unread} sin leer`
   return (
     <Link to={to} aria-label={label} title={label}
-      className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine">
+      className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-ink/20 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
         <path d="M13.73 21a2 2 0 0 1-3.46 0" />

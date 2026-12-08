@@ -65,7 +65,7 @@ export default function WorkersPage() {
           {data.content.map((w) => (
             <li key={w.id}>
               <Link to={`/panel/trabajadores/${w.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine">
+                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                 <span className="min-w-0">
                   <span className="block font-medium">{w.fullName}</span>
                   <span className="block text-sm text-ink/70">{[w.taxId, w.phone, w.email].filter(Boolean).join(' · ')}</span>

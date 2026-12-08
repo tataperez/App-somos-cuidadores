@@ -20,7 +20,7 @@ export default function ReportsPage() {
           {([['actividad', 'Actividad'], ['economico', 'Económico']] as [View, string][]).map(([v, label]) => (
             <button key={v} type="button" role="tab" aria-selected={view === v}
               onClick={() => setParams(v === 'actividad' ? {} : { vista: v })}
-              className={`-mb-px min-h-11 border-b-2 px-4 ${view === v ? 'border-pine font-medium text-pine' : 'border-transparent text-ink/70 hover:text-ink'}`}>
+              className={`-mb-px min-h-11 border-b-2 px-4 ${view === v ? 'border-brand font-medium text-brand' : 'border-transparent text-ink/70 hover:text-ink'}`}>
               {label}
             </button>
           ))}

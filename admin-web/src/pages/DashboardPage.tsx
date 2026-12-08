@@ -121,7 +121,7 @@ function Tile({ to, label, value, detail, highlight }: {
   highlight?: boolean
 }) {
   return (
-    <Link to={to} className={`block rounded-md border bg-white p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine ${highlight ? 'border-amber-400' : 'border-ink/10'}`}>
+    <Link to={to} className={`block rounded-md border bg-white p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand ${highlight ? 'border-amber-400' : 'border-ink/10'}`}>
       <span className="block text-3xl font-semibold">{value}</span>
       <span className="block text-ink/70">{label}</span>
       {detail && <span className="mt-1 block text-sm text-ink/60">{detail}</span>}

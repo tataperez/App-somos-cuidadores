@@ -120,9 +120,9 @@ export default function WorkerAgenda() {
               {items.map((s) => (
                 <li key={s.assignmentId} className="space-y-1 p-3">
                   <p className="font-medium">{timeMadrid(s.start)}–{timeMadrid(s.end)} · {s.typeName}</p>
-                  <p>{s.recipientName}{s.phone && <> · <a className="text-pine underline" href={`tel:${s.phone}`}>{s.phone}</a></>}</p>
+                  <p>{s.recipientName}{s.phone && <> · <a className="text-brand underline" href={`tel:${s.phone}`}>{s.phone}</a></>}</p>
                   <p className="text-sm">
-                    <a className="text-pine underline" href={mapsLink(s.address)} target="_blank" rel="noreferrer">{s.address}</a>
+                    <a className="text-brand underline" href={mapsLink(s.address)} target="_blank" rel="noreferrer">{s.address}</a>
                   </p>
                   {s.instructions && <p className="text-sm"><span className="font-medium">Instrucciones:</span> {s.instructions}</p>}
                   {s.careNotes && <p className="rounded bg-paper p-2 text-sm"><span className="font-medium">Notas de cuidado:</span> {s.careNotes}</p>}
@@ -167,7 +167,7 @@ function ClockControls({ item, stage, busy, closing, onCheckIn, onStartClosing, 
   }
   return (
     <div className="space-y-2 pt-1">
-      <p className="text-sm font-medium text-pine">En curso desde las {timeMadrid(item.actualStart ?? '')}</p>
+      <p className="text-sm font-medium text-brand">En curso desde las {timeMadrid(item.actualStart ?? '')}</p>
       {closing ? <CheckOutForm busy={busy} onCancel={onCancelClosing} onSubmit={onCheckOut} />
         : <Button disabled={busy} onClick={onStartClosing}>Fichar salida</Button>}
     </div>

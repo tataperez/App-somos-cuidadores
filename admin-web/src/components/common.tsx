@@ -18,7 +18,7 @@ export function todayMadrid(): string {
 
 export function StatusBadge({ status }: { status: RecordStatus }) {
   return status === 'ACTIVO' ? (
-    <span className="rounded bg-pine-soft px-2 py-0.5 text-sm text-pine">Activo</span>
+    <span className="rounded bg-ok-soft px-2 py-0.5 text-sm text-ok">Activo</span>
   ) : (
     <span className="rounded bg-ink/10 px-2 py-0.5 text-sm text-ink/70">Inactivo</span>
   )
@@ -56,7 +56,7 @@ export function SearchBox({ value, onChange, placeholder }: {
       placeholder={placeholder}
       value={text}
       onChange={(e) => setText(e.target.value)}
-      className="min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-pine sm:max-w-sm"
+      className="min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand sm:max-w-sm"
     />
   )
 }

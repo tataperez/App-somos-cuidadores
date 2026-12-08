@@ -31,7 +31,7 @@ export default function ReceivablesPage() {
         <div className="flex gap-1 rounded-md border border-ink/20 p-1" role="group" aria-label="Ver">
           {(['CLIENTE', 'TRABAJADOR'] as Party[]).map((p) => (
             <button key={p} type="button" aria-pressed={party === p} onClick={() => setParty(p)}
-              className={`min-h-11 rounded px-3 ${party === p ? 'bg-pine text-white' : 'hover:bg-ink/5'}`}>
+              className={`min-h-11 rounded px-3 ${party === p ? 'bg-brand text-white' : 'hover:bg-ink/5'}`}>
               {p === 'CLIENTE' ? 'Por cobrar' : 'Por pagar'}
             </button>
           ))}
@@ -63,7 +63,7 @@ export default function ReceivablesPage() {
                 {items.map((r) => (
                   <tr key={r.settlementId}>
                     <td className="py-2 pr-3">
-                      <Link className="text-pine underline" to={`/panel/liquidaciones/${r.settlementId}`}>{r.partyName}</Link>
+                      <Link className="text-brand underline" to={`/panel/liquidaciones/${r.settlementId}`}>{r.partyName}</Link>
                     </td>
                     <td className="py-2 pr-3 whitespace-nowrap">{day(r.periodFrom)} – {day(r.periodTo)}</td>
                     <td className="py-2 pr-3 text-right">{eur(r.total)}</td>

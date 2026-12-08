@@ -47,7 +47,7 @@ export default function NotificationsPage() {
           {items.map((n) => (
             <li key={n.id}>
               <button type="button" onClick={() => void open(n)}
-                className={`block w-full p-3 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine ${n.readAt ? '' : 'bg-pine-soft/40'}`}>
+                className={`block w-full p-3 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand ${n.readAt ? '' : 'bg-brand-soft/40'}`}>
                 <span className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className={n.readAt ? 'font-medium' : 'font-semibold'}>
                     {!n.readAt && <span className="sr-only">Sin leer: </span>}{n.title}

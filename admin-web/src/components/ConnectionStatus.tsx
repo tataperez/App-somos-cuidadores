@@ -29,13 +29,13 @@ export default function ConnectionStatus() {
   }, [])
 
   return (
-    <section aria-live="polite" className="rounded-md border border-pine/30 bg-white p-5">
+    <section aria-live="polite" className="rounded-md border border-brand/30 bg-white p-5">
       <h2 className="text-lg font-medium">Conexión con el servidor</h2>
       {state.kind === 'loading' && <p className="mt-3">Comprobando conexión…</p>}
       {state.kind === 'ok' && (
         <dl className="mt-3 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1">
           <dt className="text-ink/70">Estado</dt>
-          <dd className="font-medium text-pine">Conectado</dd>
+          <dd className="font-medium text-ok">Conectado</dd>
           <dt className="text-ink/70">Versión</dt>
           <dd>{state.info.version}</dd>
           <dt className="text-ink/70">Zona horaria</dt>

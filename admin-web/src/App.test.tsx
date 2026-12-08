@@ -37,7 +37,7 @@ describe('acceso y rutas por rol', () => {
   it('sin sesión, cualquier ruta protegida lleva al login', async () => {
     mockApi({ 'POST /api/v1/auth/refresh': () => problem(401, 'sesion-invalida', 'x') })
     renderAt('/panel/usuarios')
-    expect(await screen.findByRole('heading', { name: 'Somos Cuidadores PV' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
   })
 

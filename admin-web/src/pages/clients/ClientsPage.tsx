@@ -66,7 +66,7 @@ export default function ClientsPage() {
           {data.content.map((c) => (
             <li key={c.id}>
               <Link to={`/panel/clientes/${c.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine">
+                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                 <span className="min-w-0">
                   <span className="block font-medium">{c.fullName}</span>
                   <span className="block text-sm text-ink/70">

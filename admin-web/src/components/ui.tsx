@@ -22,13 +22,13 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primar
 
 export function Button({ variant = 'primary', className = '', ...props }: ButtonProps) {
   const styles = {
-    primary: 'bg-pine text-white hover:bg-pine/90',
+    primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong',
     secondary: 'border border-ink/20 bg-white text-ink hover:bg-ink/5',
     danger: 'border border-alert/40 bg-white text-alert hover:bg-alert-soft',
   }[variant]
   return (
     <button
-      className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
       {...props}
     />
   )
@@ -54,7 +54,7 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-pine ${error ? 'border-alert' : 'border-ink/25'}`}
+          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
           {...props}
         />
         {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}
@@ -77,7 +77,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-pine ${error ? 'border-alert' : 'border-ink/25'}`}
+          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
           {...props}
         >
           {children}
@@ -91,12 +91,18 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
 export function Alert({ tone = 'alert', children }: { tone?: 'alert' | 'info' | 'success'; children: ReactNode }) {
   const styles = {
     alert: 'bg-alert-soft text-alert',
-    info: 'bg-pine-soft text-ink',
-    success: 'bg-pine-soft text-pine',
+    info: 'bg-brand-soft text-ink',
+    success: 'bg-ok-soft text-ok',
   }[tone]
   return (
-    <p role={tone === 'alert' ? 'alert' : 'status'} className={`rounded-md p-3 ${styles}`}>
-      {children}
+    <p role={tone === 'alert' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-md p-3 ${styles}`}>
+      {tone === 'alert' && (
+        // Los errores llevan icono: el rojo también es el color de la marca y no basta para distinguirlos
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" fill="currentColor">
+          <path d="M10 1.5 19 18H1L10 1.5Zm-1 6v5h2v-5H9Zm0 6.5v2h2v-2H9Z" />
+        </svg>
+      )}
+      <span>{children}</span>
     </p>
   )
 }
@@ -116,7 +122,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
           rows={3}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-pine ${error ? 'border-alert' : 'border-ink/25'}`}
+          className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
           {...props}
         />
         {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}

@@ -89,7 +89,7 @@ export default function FinanceReportPage() {
               <Kpi label="Km pagados a trabajadores" value={km(t.workerKm)} />
               <Kpi label="Cobrado en el periodo" value={eur(t.collected)} detail={`Pagado a trabajadores ${eur(t.paidOut)}`} />
               <Kpi label="Pendiente de cobro hoy" value={eur(t.receivable)}
-                detail={<Link className="text-pine underline print:no-underline" to="/panel/cobros">Ver cuentas por cobrar</Link>} />
+                detail={<Link className="text-brand underline print:no-underline" to="/panel/cobros">Ver cuentas por cobrar</Link>} />
             </dl>
           </Section>
 
@@ -113,7 +113,7 @@ export default function FinanceReportPage() {
               <>
                 <Table label="Rentabilidad por servicio" text={4} head={['Fecha', 'Servicio', 'Cliente', 'Trabajador', 'Horas', 'Km', 'Ingresos', 'Coste', 'Rentabilidad']}
                   rows={report.services.map((s) => [day(dayKeyMadrid(s.start)),
-                    <Link key="l" className="text-pine underline print:no-underline" to={`/panel/servicios/${s.serviceId}`}>{s.typeName} · {s.recipientName}</Link>,
+                    <Link key="l" className="text-brand underline print:no-underline" to={`/panel/servicios/${s.serviceId}`}>{s.typeName} · {s.recipientName}</Link>,
                     s.clientName, s.workerName, hoursDecimal(s.clientMinutes), km(s.clientKm), eur(s.income), eur(s.cost),
                     `${eur(s.margin)}${s.provisional ? ' · provisional' : ''}`])} />
                 {report.truncated && <p className="mt-2 text-sm text-ink/70">Se muestran los 500 primeros servicios; los totales los incluyen todos.</p>}
