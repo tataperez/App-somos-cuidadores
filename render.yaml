@@ -1,0 +1,92 @@
+# Despliegue de PRUEBA en Render (plan gratuito, región Frankfurt/UE).
+# Base de datos: Neon (plan gratuito, región AWS Frankfurt), fuera de Render porque la gratuita de Render caduca a los 30 días.
+# Guía paso a paso: documentation/despliegue-prueba.md
+#
+# SOLO DATOS FICTICIOS: no es el despliegue de producción (Fase 13) ni cumple aún sus requisitos (backups probados,
+# monitoreo, contrato de encargado del tratamiento, validación del DPO).
+
+services:
+  # ---------- API (Spring Boot) ----------
+  - type: web
+    name: somos-cuidadores-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health/readiness
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # Neon: usar la cadena DIRECTA (sin "-pooler"), en formato JDBC, por ejemplo
+      # jdbc:postgresql://ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Dirección pública del panel (el sitio estático de abajo). Ajustar si Render asigna otra.
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://somos-cuidadores.onrender.com
+      - key: APP_PUBLIC_URL
+        value: https://somos-cuidadores.onrender.com
+      # Primer administrador: solo se crea con la base de datos vacía. Después, vaciar la contraseña.
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      # Correo desactivado en la prueba: el plan gratuito de Render bloquea los puertos SMTP 465 y 587.
+      - key: NOTIFY_EMAIL_PROVIDER
+        value: none
+      # Push (opcional): claves generadas con infrastructure/scripts/generate-vapid-keys.sh
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:avisos@somoscuidadores.local
+      # La instancia gratuita tiene 512 MB y muy poca CPU: JVM ajustada para memoria y arranque.
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:ReservedCodeCacheSize=64m
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "5"
+
+  # ---------- Aplicación web / PWA (estáticos) ----------
+  # /api se reenvía a la API, así el navegador ve un solo origen (la cookie de sesión es SameSite=Strict).
+  - type: web
+    name: somos-cuidadores
+    runtime: static
+    buildCommand: cd admin-web && npm ci && npm run build
+    staticPublishPath: ./admin-web/dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Service-Worker-Allowed
+        value: /
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.webmanifest
+        name: Cache-Control
+        value: no-cache
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # Ajustar si Render asigna otra dirección a la API.
+      - type: rewrite
+        source: /api/*
+        destination: https://somos-cuidadores-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
