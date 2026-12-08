@@ -123,7 +123,7 @@ export default function AppSetupCard({ dismissible = true }: { dismissible?: boo
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="space-y-3 rounded-md border border-pine/30 bg-pine-soft/50 p-4">
+    <section aria-label={title} className="space-y-3 rounded-md border border-brand/30 bg-brand-soft/50 p-4">
       <h2 className="text-lg font-medium">{title}</h2>
       {children}
     </section>

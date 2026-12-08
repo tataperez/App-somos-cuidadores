@@ -49,7 +49,7 @@ export default function AbsencesPage() {
           {items.map((a) => (
             <li key={a.id} className="rounded-md border border-ink/10 bg-white px-4">
               <p className="pt-3 font-medium">
-                <Link to={`/panel/trabajadores/${a.workerId}`} className="text-pine underline">{a.workerName}</Link>
+                <Link to={`/panel/trabajadores/${a.workerId}`} className="text-brand underline">{a.workerName}</Link>
               </p>
               <AbsenceList absences={[a]} empty="" actions={(x) => (
                 <>

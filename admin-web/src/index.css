@@ -1,17 +1,35 @@
 @import "tailwindcss";
+@import "@fontsource-variable/montserrat";
 
+/*
+ * Identidad de Somos Cuidadores (logotipo en documentation/marca/).
+ * - brand: rojo de la marca oscurecido para texto y botones (5,6:1 sobre blanco, AA).
+ * - brand-bright: el rojo del logotipo, solo decorativo (corazón, filetes); no para texto.
+ * - ok: verde para estados correctos («Activo», «Aprobada»), distinto del rojo de la marca.
+ * - alert: errores; van además con icono para no confundirse con la marca.
+ */
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-ink: #1f2a37;
-  --color-paper: #f6f7f4;
-  --color-pine: #1f5f56;
-  --color-pine-soft: #dcebe7;
-  --color-alert: #9b2c2c;
-  --color-alert-soft: #f8e4e1;
+  --font-display: "Montserrat Variable", system-ui, sans-serif;
+  --color-ink: #2b2527;
+  --color-paper: #f8f6f5;
+  --color-brand: #c62828;
+  --color-brand-strong: #a51f1f;
+  --color-brand-bright: #ef3b33;
+  --color-brand-soft: #fdeceb;
+  --color-ok: #1e6b45;
+  --color-ok-soft: #e2f1e8;
+  --color-alert: #8f1d1d;
+  --color-alert-soft: #fbe3e1;
 }
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+}
+
+h1, h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }

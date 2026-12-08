@@ -15,7 +15,7 @@ import { Alert, Button, SelectField, TextArea, TextField } from '../../component
 export const STATUS_STYLE: Record<ServiceStatus, string> = {
   PENDIENTE: 'bg-amber-100 text-amber-900',
   OFERTADO: 'bg-sky-100 text-sky-900',
-  ASIGNADO: 'bg-pine-soft text-pine',
+  ASIGNADO: 'bg-blue-100 text-blue-900',
   REALIZADO: 'bg-emerald-100 text-emerald-900',
   CANCELADO: 'bg-ink/10 text-ink/60 line-through',
 }
@@ -74,7 +74,7 @@ export default function ServicesPage() {
           <div role="group" aria-label="Vista" className="inline-flex overflow-hidden rounded-md border border-ink/20">
             {(['lista', 'semana'] as const).map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ vista: v === 'semana' ? 'semana' : '' })}
-                className={`min-h-11 px-4 ${view === v ? 'bg-pine text-white' : 'bg-white'}`}>
+                className={`min-h-11 px-4 ${view === v ? 'bg-brand text-white' : 'bg-white'}`}>
                 {v === 'lista' ? 'Lista' : 'Semana'}
               </button>
             ))}
@@ -126,7 +126,7 @@ export default function ServicesPage() {
             {items.map((s) => (
               <li key={s.id}>
                 <Link to={`/panel/servicios/${s.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-pine">
+                  className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="min-w-0">
                     <span className="block font-medium">
                       {timeMadrid(s.start)}–{timeMadrid(s.end)} · {s.recipientName}

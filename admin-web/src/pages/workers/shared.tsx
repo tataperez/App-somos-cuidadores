@@ -15,7 +15,7 @@ import { Alert, Button, SelectField, TextField } from '../../components/ui'
 
 const STATUS_STYLE: Record<Absence['status'], string> = {
   SOLICITADA: 'bg-amber-100 text-amber-900',
-  APROBADA: 'bg-pine-soft text-pine',
+  APROBADA: 'bg-ok-soft text-ok',
   RECHAZADA: 'bg-alert-soft text-alert',
   CANCELADA: 'bg-ink/10 text-ink/70',
 }
@@ -84,7 +84,7 @@ export function AbsenceFormCard({ title, submitLabel, allowPast, onSubmit, onCan
   }
   return (
     <form onSubmit={handleSubmit(submit)} noValidate aria-label={title}
-      className="mb-4 grid gap-4 rounded-md border border-pine/30 p-4 sm:grid-cols-2">
+      className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2">
       <h3 className="font-medium sm:col-span-2">{title}</h3>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <SelectField label="Tipo" className="sm:col-span-2" {...register('type')}>

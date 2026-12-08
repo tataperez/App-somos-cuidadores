@@ -63,7 +63,7 @@ export default function ClientDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/panel/clientes" className="text-sm text-pine underline">← Volver a clientes</Link>
+      <Link to="/panel/clientes" className="text-sm text-brand underline">← Volver a clientes</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{client.fullName}</h1>
         <StatusBadge status={client.status} />
@@ -216,7 +216,7 @@ function RecipientEditor({ client, recipient, onCancel, onSaved }: {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Persona atendida"
-      className="mb-4 grid gap-4 rounded-md border border-pine/30 p-4 sm:grid-cols-2">
+      className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2">
       <h3 className="font-medium sm:col-span-2">{recipient ? `Editar: ${recipient.fullName}` : 'Nueva persona atendida'}</h3>
       {!recipient && (
         <div className="sm:col-span-2">

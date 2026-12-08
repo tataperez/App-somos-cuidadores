@@ -117,7 +117,7 @@ export default function ServiceDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/panel/servicios" className="text-sm text-pine underline">← Volver a servicios</Link>
+      <Link to="/panel/servicios" className="text-sm text-brand underline">← Volver a servicios</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{s.typeName} · {s.recipient.fullName}</h1>
         <ServiceStatusBadge status={s.status} />
@@ -140,7 +140,7 @@ export default function ServiceDetailPage() {
             </dd>
             <dt className="text-ink/70">Dirección</dt><dd>{s.address}</dd>
             <dt className="text-ink/70">Cliente</dt>
-            <dd><Link className="text-pine underline" to={`/panel/clientes/${s.recipient.clientId}`}>{s.recipient.clientName}</Link></dd>
+            <dd><Link className="text-brand underline" to={`/panel/clientes/${s.recipient.clientId}`}>{s.recipient.clientName}</Link></dd>
             <dt className="text-ink/70">Teléfono</dt><dd>{s.recipient.phone ?? '—'}</dd>
             <dt className="text-ink/70">Instrucciones</dt><dd className="whitespace-pre-line">{s.instructions ?? '—'}</dd>
             {s.recipient.careNotes && (<><dt className="text-ink/70">Notas de cuidado</dt><dd className="whitespace-pre-line">{s.recipient.careNotes}</dd></>)}

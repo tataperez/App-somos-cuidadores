@@ -1,10 +1,10 @@
 // Genera los iconos de la PWA en public/icons/ (sin dependencias: PNG escrito a mano con zlib).
 // Uso (desde admin-web/):  node scripts/generate-icons.mjs
-// Diseño: corazón blanco sobre el verde de la marca (#1f5f56).
+// Diseño: corazón blanco sobre el rojo del logotipo de Somos Cuidadores (#ef3b33).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 
-const PINE = [0x1f, 0x5f, 0x56]
+const BRAND = [0xef, 0x3b, 0x33]
 const WHITE = [0xff, 0xff, 0xff]
 const OUT = new URL('../public/icons/', import.meta.url)
 mkdirSync(OUT, { recursive: true })
@@ -21,7 +21,7 @@ function inHeart(x, y) {
  * @param shape   'square' (opaco, a sangre), 'rounded' (esquinas transparentes) o 'none' (solo el corazón)
  * @param fg, bg  colores
  */
-function draw(size, { heart, shape, fg = WHITE, bg = PINE }) {
+function draw(size, { heart, shape, fg = WHITE, bg = BRAND }) {
   const SS = 4 // supermuestreo para suavizar bordes
   const rgba = Buffer.alloc(size * size * 4)
   const radius = size * 0.22

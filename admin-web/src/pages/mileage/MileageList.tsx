@@ -65,7 +65,7 @@ function MileageRow({ record: r, showService, onChanged }: {
           <p className="font-medium">{MILEAGE_KIND_LABEL[r.kind]}</p>
           {showService && (
             <p className="text-sm">
-              <Link className="text-pine underline" to={`/panel/servicios/${r.serviceId}`}>
+              <Link className="text-brand underline" to={`/panel/servicios/${r.serviceId}`}>
                 {dayLabelMadrid(r.serviceStart)}, {timeMadrid(r.serviceStart)} · {r.typeName} · {r.recipientName}
               </Link>
               {' · '}{r.workerName}

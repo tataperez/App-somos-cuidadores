@@ -36,7 +36,7 @@ export default function ServiceTypesPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/panel/servicios" className="text-sm text-pine underline">← Volver a servicios</Link>
+      <Link to="/panel/servicios" className="text-sm text-brand underline">← Volver a servicios</Link>
       <h1 className="text-2xl font-semibold">Tipos de servicio</h1>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}

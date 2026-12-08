@@ -67,7 +67,7 @@ export default function WorkerDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/panel/trabajadores" className="text-sm text-pine underline">← Volver a trabajadores</Link>
+      <Link to="/panel/trabajadores" className="text-sm text-brand underline">← Volver a trabajadores</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{worker.fullName}</h1>
         <StatusBadge status={worker.status} />
@@ -256,7 +256,7 @@ function QualificationForm({ onSubmit, onCancel }: {
     resolver: zodResolver(qualificationSchema), defaultValues: { type: 'TITULO_TAPSD' },
   })
   return (
-    <form noValidate aria-label="Nueva habilitación" className="mb-4 grid gap-4 rounded-md border border-pine/30 p-4 sm:grid-cols-2"
+    <form noValidate aria-label="Nueva habilitación" className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2"
       onSubmit={handleSubmit(async (v) => {
         setError(null)
         try {

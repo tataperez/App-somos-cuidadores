@@ -53,7 +53,7 @@ function PartyCard({ title, p }: { title: string; p: PartyBilling }) {
       <h3 className="font-medium">{title}</h3>
       <p className="text-sm text-ink/70">
         {p.settled && p.settlementId
-          ? <>En <Link className="text-pine underline" to={`/panel/liquidaciones/${p.settlementId}`}>liquidación</Link>{p.settlementStatus && ` (${SETTLEMENT_STATUS_LABEL[p.settlementStatus].toLowerCase()})`}: cifras guardadas con la tarifa aplicada.</>
+          ? <>En <Link className="text-brand underline" to={`/panel/liquidaciones/${p.settlementId}`}>liquidación</Link>{p.settlementStatus && ` (${SETTLEMENT_STATUS_LABEL[p.settlementStatus].toLowerCase()})`}: cifras guardadas con la tarifa aplicada.</>
           : 'Provisional: aún no liquidado, con las tarifas vigentes.'}
       </p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

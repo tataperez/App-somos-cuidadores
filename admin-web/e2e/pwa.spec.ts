@@ -65,7 +65,7 @@ test('la app es instalable, no guarda datos de la API y funciona sin conexión',
   await context.setOffline(false)
   await page.getByRole('button', { name: 'Reintentar' }).click()
   await expect(page.getByRole('heading', { name: 'Sin conexión' })).toHaveCount(0)
-  await expect(page.getByText('Somos Cuidadores PV').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Somos Cuidadores PV/ })).toBeVisible() // logotipo de la cabecera
 })
 
 test('nginx de producción sirve el service worker sin caché', async () => {

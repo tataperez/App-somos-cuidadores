@@ -23,7 +23,7 @@ export default function RatesPage() {
       <div role="tablist" aria-label="Tarifas" className="flex gap-1 border-b border-ink/10">
         {TABS.map(([t, label]) => (
           <button key={t} role="tab" type="button" aria-selected={tab === t}
-            className={`min-h-11 border-b-2 px-3 ${tab === t ? 'border-pine font-medium text-pine' : 'border-transparent text-ink/70'}`}
+            className={`min-h-11 border-b-2 px-3 ${tab === t ? 'border-brand font-medium text-brand' : 'border-transparent text-ink/70'}`}
             onClick={() => setParams({ tab: t }, { replace: true })}>
             {label}
           </button>

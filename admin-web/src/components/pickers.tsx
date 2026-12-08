@@ -3,7 +3,7 @@ import { recipientsApi, servicesApi, workersApi } from '../api/records'
 import type { RecipientOption, ScheduleConflict } from '../api/types'
 
 const inputClass =
-  'min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-pine'
+  'min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand'
 
 /** Busca con un pequeño retardo y devuelve los resultados. */
 function useDebouncedSearch<T>(text: string, search: (q: string) => Promise<T[]>): T[] | null {
@@ -33,11 +33,11 @@ export function RecipientPicker({ value, onChange, error }: {
 
   if (value) {
     return (
-      <div className="rounded-md border border-pine/40 bg-pine-soft/40 p-3">
+      <div className="rounded-md border border-brand/40 bg-brand-soft/40 p-3">
         <p className="text-sm font-medium">Persona atendida</p>
         <p className="font-medium">{value.fullName}</p>
         <p className="text-sm text-ink/70">{value.address} · Cliente: {value.clientName}</p>
-        <button type="button" className="mt-1 text-sm text-pine underline" onClick={() => onChange(null)}>Cambiar</button>
+        <button type="button" className="mt-1 text-sm text-brand underline" onClick={() => onChange(null)}>Cambiar</button>
       </div>
     )
   }
@@ -104,7 +104,7 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
     setSelected((s) => (s.some((x) => x.id === w.id) ? s.filter((x) => x.id !== w.id) : mode === 'single' ? [w] : [...s, w]))
 
   return (
-    <div className="space-y-3 rounded-md border border-pine/30 p-4" role="group"
+    <div className="space-y-3 rounded-md border border-brand/30 p-4" role="group"
       aria-label={mode === 'single' ? 'Elegir trabajador' : 'Elegir trabajadores'}>
       <label htmlFor="worker-search" className="block text-sm font-medium">
         {mode === 'single' ? 'Trabajador' : 'Trabajadores a los que proponerlo'}
@@ -130,7 +130,7 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
                     <span className="block font-medium">
                       {w.fullName}
                       {serviceId && !disabled && warnings.length === 0 && (
-                        <span className="ml-2 rounded bg-pine-soft px-1.5 py-0.5 text-xs text-pine">Libre</span>
+                        <span className="ml-2 rounded bg-ok-soft px-1.5 py-0.5 text-xs text-ok">Libre</span>
                       )}
                     </span>
                     {noAccess && <span className="block text-sm text-ink/60">Sin acceso a la app: no puede recibir propuestas</span>}
@@ -149,7 +149,7 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
       <div className="flex flex-wrap gap-3">
         <button type="button" disabled={selected.length === 0 || busy}
           onClick={() => onSubmit(selected.map((w) => w.id))}
-          className="inline-flex min-h-11 items-center rounded-md bg-pine px-4 font-medium text-white disabled:opacity-60">
+          className="inline-flex min-h-11 items-center rounded-md bg-brand px-4 font-medium text-white disabled:opacity-60">
           {submitLabel}
         </button>
         <button type="button" onClick={onCancel}

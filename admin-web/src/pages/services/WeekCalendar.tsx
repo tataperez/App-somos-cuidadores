@@ -21,14 +21,14 @@ export default function WeekCalendar({ monday, services }: { monday: string; ser
         const label = dayLabelMadrid(`${day}T12:00:00Z`)
         return (
           <section key={day} aria-label={label}
-            className={`min-h-24 rounded-md border bg-white p-2 ${day === today ? 'border-pine' : 'border-ink/10'}`}>
-            <h3 className={`mb-2 text-sm font-medium ${day === today ? 'text-pine' : 'text-ink/80'}`}>{label}</h3>
+            className={`min-h-24 rounded-md border bg-white p-2 ${day === today ? 'border-brand' : 'border-ink/10'}`}>
+            <h3 className={`mb-2 text-sm font-medium ${day === today ? 'text-brand' : 'text-ink/80'}`}>{label}</h3>
             {items.length === 0 && <p className="text-xs text-ink/50">—</p>}
             <ul className="space-y-1.5">
               {items.map((s) => (
                 <li key={s.id}>
                   <Link to={`/panel/servicios/${s.id}`}
-                    className={`block rounded px-2 py-1 text-xs hover:opacity-80 focus-visible:outline-2 focus-visible:outline-pine ${STATUS_STYLE[s.status]}`}>
+                    className={`block rounded px-2 py-1 text-xs hover:opacity-80 focus-visible:outline-2 focus-visible:outline-brand ${STATUS_STYLE[s.status]}`}>
                     <span className="block font-medium">{timeMadrid(s.start)}–{timeMadrid(s.end)}</span>
                     <span className="block truncate">{s.recipientName}</span>
                     <span className="block truncate opacity-80">{s.workerName ?? (s.status === 'OFERTADO' ? 'Disponible' : 'Sin asignar')}</span>
