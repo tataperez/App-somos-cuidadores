@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { goToSection, signOut } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -28,7 +29,7 @@ test('administración crea un trabajador; el trabajador entra a su agenda y no p
   await expect(page.getByText('Conectado')).toBeVisible()
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-1-panel.png`, fullPage: true })
 
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Usuarios' }).click()
+  await goToSection(page, 'Usuarios')
   await page.getByRole('button', { name: 'Nuevo usuario' }).click()
   const form = page.getByRole('form', { name: 'Nuevo usuario' })
   await form.getByLabel('Nombre completo').fill('Prueba E2E Trabajador')
@@ -40,7 +41,7 @@ test('administración crea un trabajador; el trabajador entra a su agenda y no p
   await expect(page.getByRole('list', { name: 'Lista de usuarios' })).toContainText(workerEmail)
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-2-usuarios.png`, fullPage: true })
 
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
 
   // --- Trabajador
@@ -66,7 +67,7 @@ test('administración crea un trabajador; el trabajador entra a su agenda y no p
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('eyJ') // ningún JWT guardado
 
   // Cerrar sesión: la ruta protegida vuelve a pedir login
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
   await page.goto('/trabajador')
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
 })

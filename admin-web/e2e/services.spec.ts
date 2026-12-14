@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { goToSection, signOut } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -47,7 +48,7 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
 
   // ---------------------------------------------------------------- la oficina crea y propone
   await login(page, ADMIN_EMAIL, ADMIN_PASSWORD)
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Servicios' }).click()
+  await goToSection(page, 'Servicios')
   await page.getByRole('button', { name: 'Nuevo servicio' }).click()
   const form = page.getByRole('form', { name: 'Nuevo servicio' })
   await form.getByLabel('Persona atendida').fill(`abuela e2e ${tag}`)
@@ -70,7 +71,7 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
   await picker.getByRole('button', { name: 'Enviar propuesta' }).click()
   await expect(page.getByText(/Propuesta enviada/)).toBeVisible()
   await shot('1-propuesto')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- la primera acepta
   await login(page, first.email, WORKER_PASSWORD)
@@ -80,14 +81,14 @@ test('servicio propuesto a dos trabajadores: la primera que acepta se lo queda',
   await expect(page.getByText('Servicio aceptado: es tuyo y ya está en tu agenda.')).toBeVisible()
   await expect(page.getByText('La llave está en conserjería.')).toBeVisible()
   await shot('2-agenda-trabajadora')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- a la segunda ya no le aparece
   await login(page, second.email, WORKER_PASSWORD)
   await expect(page.getByRole('heading', { name: 'Mi agenda' })).toBeVisible()
   // Puede tener otros servicios publicados a todos (otras E2E en paralelo), pero no este
   await expect(page.getByText(`Abuela E2E ${tag}`)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- la oficina lo ve asignado con historial
   await login(page, ADMIN_EMAIL, ADMIN_PASSWORD)

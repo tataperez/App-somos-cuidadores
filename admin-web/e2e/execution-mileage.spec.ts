@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { signOut } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -89,7 +90,7 @@ test('la trabajadora ficha dos servicios y la oficina introduce a mano los km de
   await secondItem.getByRole('button', { name: 'Confirmar salida' }).click()
   await expect(secondItem.getByText(/^Realizado/)).toBeVisible()
   await shot('2-realizados')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
 
   // --- La administración revisa los km: sin proveedor de mapas, el desplazamiento queda por revisar

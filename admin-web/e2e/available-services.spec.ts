@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { signOut } from './nav'
 
 /**
  * Asignación exclusiva de servicios: la oficina publica, todos los disponibles reciben aviso,
@@ -77,7 +78,7 @@ test('publicar, aceptar en exclusiva, avisar a los demás y consultar', async ({
     .map((x: { workerName: string }) => x.workerName)
   expect(offeredTo).toEqual(expect.arrayContaining([alba.name, bruno.name]))
   await shot(page, '1-publicado')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // Bruno abre su agenda en otro navegador y ve el servicio disponible (todavía sin aceptar)
   const brunoCtx = await browser.newContext({ ...info.project.use })
@@ -100,7 +101,7 @@ test('publicar, aceptar en exclusiva, avisar a los demás y consultar', async ({
   await expect(albaNotices).toContainText('Servicio confirmado')
   await expect(albaNotices).toContainText('Servicio disponible')
   await shot(page, '2-alba-confirmado')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // -------------------------------------------- Escenario 3: Bruno intenta aceptar después y se le informa
   await brunoItem.getByRole('button', { name: 'Aceptar' }).click()
