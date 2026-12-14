@@ -109,6 +109,35 @@ describe('acceso y rutas por rol', () => {
     expect(await screen.findByText('Conectado')).toBeInTheDocument()
   })
 
+  it('en móvil la oficina usa un menú desplegable que se cierra al elegir sección o con Escape', async () => {
+    loggedInAs('ADMINISTRADOR')
+    renderAt('/panel')
+    const toggle = await screen.findByRole('button', { name: 'Menú' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('navigation', { name: 'Menú principal' })).not.toBeInTheDocument()
+
+    await userEvent.click(toggle)
+    const menu = screen.getByRole('navigation', { name: 'Menú principal' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(menu).getByRole('link', { name: 'Inicio' })).toHaveFocus()
+    expect(within(menu).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
+    await userEvent.click(within(menu).getByRole('link', { name: 'Usuarios' }))
+    expect(await screen.findByRole('heading', { name: 'Usuarios' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Menú principal' })).not.toBeInTheDocument()
+
+    await userEvent.click(toggle)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('navigation', { name: 'Menú principal' })).not.toBeInTheDocument()
+    expect(toggle).toHaveFocus()
+  })
+
+  it('el trabajador, con solo dos secciones, mantiene las pestañas sin botón de menú', async () => {
+    loggedInAs('TRABAJADOR')
+    renderAt('/trabajador')
+    expect(await screen.findByRole('heading', { name: 'Hola, Toni Trabajador' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Menú' })).not.toBeInTheDocument()
+  })
+
   it('coordinación no ve Usuarios y, si entra por URL, recibe "Sin permiso"', async () => {
     loggedInAs('COORDINADOR')
     renderAt('/panel/usuarios')

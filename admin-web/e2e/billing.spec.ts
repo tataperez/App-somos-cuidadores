@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { goToSection } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -70,11 +71,11 @@ test('la administración liquida a la trabajadora, la aprueba, la paga y descarg
   const shot = (n: string) => page.screenshot({ path: `test-results/capturas/fase8-${info.project.name}-${n}.png`, fullPage: true })
 
   await login(page)
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Tarifas' }).click()
+  await goToSection(page, 'Tarifas')
   await expect(page.getByRole('list', { name: 'Lista de tarifas' })).toContainText(workerName)
   await shot('1-tarifas')
 
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Liquidaciones' }).click()
+  await goToSection(page, 'Liquidaciones')
   await page.getByRole('button', { name: 'Nueva liquidación' }).click()
   const form = page.getByRole('form', { name: 'Nueva liquidación' })
   await form.getByLabel('Buscar trabajador').fill(workerName)

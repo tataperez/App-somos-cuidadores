@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { goToSection, signOut } from './nav'
 
 /** Fase 10: panel de inicio con datos reales e informes de actividad y económico, con su descarga a Excel. */
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
@@ -34,7 +35,7 @@ test('el inicio y los informes muestran datos reales y se descargan', async ({ p
   await shot('1-inicio')
 
   // Informe de actividad del mes y su CSV
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Informes' }).click()
+  await goToSection(page, 'Informes')
   const summary = page.getByLabel('Resumen de actividad')
   await expect(summary).toContainText('Servicios programados')
   await expect(summary).toContainText('Puntualidad')
@@ -62,13 +63,13 @@ test('el inicio y los informes muestran datos reales y se descargan', async ({ p
   const email = `e2e-coord-${info.project.name}-${Date.now()}@pv.test`
   const created = await request.post('/api/v1/users', { headers, data: { email, fullName: 'Coordinación E2E', role: 'COORDINADOR', password: PASSWORD } })
   expect(created.status()).toBe(201)
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
   await page.getByLabel('Correo electrónico').fill(email)
   await page.getByLabel('Contraseña').fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page.getByRole('region', { name: /^Hoy, / })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Cobros' })).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Informes' }).click()
+  await goToSection(page, 'Informes')
   await expect(page.getByLabel('Resumen de actividad')).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Económico' })).toHaveCount(0)
 })

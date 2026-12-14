@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { goToSection, signOut } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -27,11 +28,10 @@ function isoDate(daysFromToday: number): string {
 test('ciclo completo: cliente con persona atendida, trabajador con acceso y ausencia aprobada', async ({ page }, info) => {
   const tag = `${info.project.name}-${Date.now()}`
   const shot = (n: string) => page.screenshot({ path: `test-results/capturas/fase4-${info.project.name}-${n}.png`, fullPage: true })
-  const nav = () => page.getByRole('navigation', { name: 'Principal' })
 
   // ---------------------------------------------------------------- cliente
   await login(page, ADMIN_EMAIL, ADMIN_PASSWORD)
-  await nav().getByRole('link', { name: 'Clientes' }).click()
+  await goToSection(page, 'Clientes')
   await page.getByRole('button', { name: 'Nuevo cliente' }).click()
   const clientForm = page.getByRole('form', { name: 'Nuevo cliente' })
   await clientForm.getByLabel('Nombre completo o razón social').fill(`Inés Muñoz E2E ${tag}`)
@@ -58,13 +58,13 @@ test('ciclo completo: cliente con persona atendida, trabajador con acceso y ause
   await shot('1-cliente')
 
   // Búsqueda sin acentos por la persona atendida
-  await nav().getByRole('link', { name: 'Clientes' }).click()
+  await goToSection(page, 'Clientes')
   await page.getByRole('searchbox', { name: 'Buscar' }).fill(`rosario munoz e2e ${tag}`)
   await expect(page.getByRole('list', { name: 'Lista de clientes' })).toContainText(`Inés Muñoz E2E ${tag}`)
 
   // ---------------------------------------------------------------- trabajador
   const workerEmail = `e2e-trab-${tag}@pv.test`
-  await nav().getByRole('link', { name: 'Trabajadores' }).click()
+  await goToSection(page, 'Trabajadores')
   await page.getByRole('button', { name: 'Nuevo trabajador' }).click()
   const wf = page.getByRole('form', { name: 'Nuevo trabajador' })
   await wf.getByLabel('Nombre completo').fill(`Javier E2E ${tag}`)
@@ -92,7 +92,7 @@ test('ciclo completo: cliente con persona atendida, trabajador con acceso y ause
   await page.getByRole('button', { name: 'Crear acceso' }).click()
   await expect(page.getByText(/Acceso creado/)).toBeVisible()
   await shot('2-trabajador')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- el trabajador solicita una ausencia
   await login(page, workerEmail, WORKER_PASSWORD)
@@ -106,15 +106,15 @@ test('ciclo completo: cliente con persona atendida, trabajador con acceso y ause
   await expect(page.getByText('Solicitud enviada. La oficina te confirmará si se aprueba.')).toBeVisible()
   await expect(page.getByText('Pendiente')).toBeVisible()
   await shot('3-zona-trabajador')
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- la oficina la aprueba
   await login(page, ADMIN_EMAIL, ADMIN_PASSWORD)
-  await nav().getByRole('link', { name: 'Ausencias' }).click()
+  await goToSection(page, 'Ausencias')
   const item = page.getByRole('listitem').filter({ hasText: `Javier E2E ${tag}` })
   await item.getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText(`Aprobada: Javier E2E ${tag}.`)).toBeVisible()
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await signOut(page)
 
   // ---------------------------------------------------------------- el trabajador la ve aprobada (persistida)
   await login(page, workerEmail, WORKER_PASSWORD)

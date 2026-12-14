@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
+import { goToSection } from './nav'
 
 /**
  * Facturación por tiempo trabajado y km: un servicio de 2 h reales con 10 km se cobra con la tarifa general
@@ -89,7 +90,7 @@ test('el servicio se cobra por horas y km, se cobra en dos pagos y aparece en lo
   await shot('1-ficha-servicio')
 
   // Cobro al cliente: borrador → aprobar → cobro parcial → pendientes → resto
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Liquidaciones' }).click()
+  await goToSection(page, 'Liquidaciones')
   await page.getByRole('button', { name: 'Nueva liquidación' }).click()
   const form = page.getByRole('form', { name: 'Nueva liquidación' })
   await form.getByLabel('Tipo').selectOption('CLIENTE')
@@ -115,7 +116,7 @@ test('el servicio se cobra por horas y km, se cobra en dos pagos y aparece en lo
   await expect(page.getByLabel('Pagos')).toHaveText(`Cobrado: 20,00 € · Pendiente: ${eur(pending)}`)
   await shot('2-cobro-parcial')
 
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Cobros pendientes' }).click()
+  await goToSection(page, 'Cobros pendientes')
   const row = page.getByRole('table', { name: 'Cuentas por cobrar' }).getByRole('row').filter({ hasText: data.clientName })
   await expect(row).toContainText(eur(pending))
   await shot('3-cobros-pendientes')
@@ -127,7 +128,7 @@ test('el servicio se cobra por horas y km, se cobra en dos pagos y aparece en lo
   await expect(page.getByRole('list', { name: 'Cobros recibidos' }).getByRole('listitem')).toHaveCount(2)
 
   // Informes: el servicio aparece con lo cobrado, lo pagado y la rentabilidad
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Informes' }).click()
+  await goToSection(page, 'Informes')
   await page.getByRole('tab', { name: 'Económico' }).click()
   await page.getByLabel('Desde').fill(data.day)
   await page.getByLabel('Hasta').fill(data.day)
