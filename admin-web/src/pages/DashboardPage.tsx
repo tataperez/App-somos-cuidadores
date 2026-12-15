@@ -42,7 +42,7 @@ export default function DashboardPage() {
   return (
     <div className="animate-page-in space-y-8">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Hola, {user?.fullName}</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">Hola, {user?.fullName}</h1>
         <p className="mt-1.5 text-muted">Has entrado como {user && ROLE_LABEL[user.role].toLowerCase()}.</p>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -128,8 +128,8 @@ function Tile({ to, label, value, detail, highlight, icon: Icon }: {
 }) {
   return (
     <Link to={to}
-      className={`group flex flex-col rounded-2xl border p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-        highlight ? 'border-warn-line bg-warn-bg' : 'border-line bg-white hover:border-line-strong'}`}>
+      className={`group flex flex-col rounded-2xl shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+        highlight ? 'border-2 border-warn-line bg-warn-bg p-[19px]' : 'border border-line bg-white p-5 hover:border-line-strong'}`}>
       <span className="flex items-start justify-between gap-3">
         <span className="text-3xl font-bold tracking-tight tabular-nums">{value}</span>
         {Icon && (

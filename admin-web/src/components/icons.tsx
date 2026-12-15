@@ -47,3 +47,6 @@ export const TimerIcon = (p: P) => <Icon {...p}><circle cx="12" cy="13.5" r="7.5
 export const EuroIcon = (p: P) => <Icon {...p}><path d="M17.5 6.5A7 7 0 1 0 17.5 17.5" /><path d="M4 10h9M4 14h9" /></Icon>
 export const WalletIcon = (p: P) => <Icon {...p}><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a1 1 0 0 1 1 1v3.5M20 16.5V19a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6" /><path d="M21 12.5h-4a2 2 0 0 0 0 4h4Z" /></Icon>
 export const ChevronRightIcon = (p: P) => <Icon {...p}><path d="m9 6 6 6-6 6" /></Icon>
+export const ChevronLeftIcon = (p: P) => <Icon {...p}><path d="m15 6-6 6 6 6" /></Icon>
+export const PauseIcon = (p: P) => <Icon {...p}><path d="M9 5.5v13M15 5.5v13" /></Icon>
+export const PlayIcon = (p: P) => <Icon {...p}><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.4-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7Z" /></Icon>

@@ -90,3 +90,21 @@ h1, h2 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Autocompletado del navegador: sin el fondo azul/amarillo propio de Chrome y Edge. Cada campo pinta su fondo
+ * (variable --autofill-bg, blanco por defecto) y conserva el color del texto.
+ */
+input:-webkit-autofill,
+input:-webkit-autofill:hover {
+  -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg, #fff) inset;
+  -webkit-text-fill-color: var(--color-ink);
+  caret-color: var(--color-ink);
+  transition: background-color 9999s ease-out 0s;
+}
+/* Con el foco se mantiene el anillo rojo, que también se pinta con box-shadow */
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg, #fff) inset, 0 0 0 2px color-mix(in srgb, var(--color-brand) 30%, transparent);
+  -webkit-text-fill-color: var(--color-ink);
+  transition: background-color 9999s ease-out 0s;
+}
