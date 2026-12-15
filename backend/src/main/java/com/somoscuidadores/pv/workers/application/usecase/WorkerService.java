@@ -8,6 +8,9 @@ import com.somoscuidadores.pv.identity.application.port.input.UpdateUserCommand;
 import com.somoscuidadores.pv.identity.application.port.input.UserView;
 import com.somoscuidadores.pv.identity.domain.model.Role;
 import com.somoscuidadores.pv.identity.domain.model.UserStatus;
+import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.Message;
+import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.shared.domain.model.Changes;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
@@ -23,6 +26,7 @@ import com.somoscuidadores.pv.workers.domain.exception.InactiveWorkerException;
 import com.somoscuidadores.pv.workers.domain.exception.QualificationNotFoundException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerAlreadyHasAccessException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerEmailRequiredException;
+import com.somoscuidadores.pv.workers.domain.exception.WorkerHasNoAccessException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerNotFoundException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerProfileNotLinkedException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerTaxIdAlreadyExistsException;
@@ -51,13 +55,15 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
     private final WorkerRepository workers;
     private final ManageUsersUseCase users;
     private final RecordAuditEventUseCase audit;
+    private final SendNotificationsUseCase notifications;
     private final Clock clock;
 
     public WorkerService(WorkerRepository workers, ManageUsersUseCase users, RecordAuditEventUseCase audit,
-                         Clock clock) {
+                         SendNotificationsUseCase notifications, Clock clock) {
         this.workers = workers;
         this.users = users;
         this.audit = audit;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
@@ -134,7 +140,38 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
         workers.update(worker.withUser(user.id()), worker.version());
         record(actor, "TRABAJADOR_ACCESO_CONCEDIDO", WORKER, workerId,
             Changes.fields("usuario", user.id().toString(), "email", user.email()));
+        // Misma transacción: si algo falla, no queda ni el acceso ni el aviso
+        notifications.send(List.of(user.id()), welcome(user.email(), "BIENVENIDA:" + user.id()));
         return get(workerId);
+    }
+
+    @Override
+    @Transactional
+    public WorkerDetail sendWelcome(UUID workerId, Actor actor) {
+        Worker worker = load(workerId);
+        if (!worker.hasAccess()) {
+            throw new WorkerHasNoAccessException();
+        }
+        if (worker.status() != RecordStatus.ACTIVO) {
+            throw new InactiveWorkerException();
+        }
+        String email = worker.data().email();
+        // Clave con la hora: cada envío pedido por la oficina es un aviso nuevo (no se descarta como repetido)
+        notifications.send(List.of(worker.userId()),
+            welcome(email, "BIENVENIDA:" + worker.userId() + ":" + clock.instant().toEpochMilli()));
+        record(actor, "TRABAJADOR_BIENVENIDA_ENVIADA", WORKER, workerId, Changes.fields("email", email));
+        return get(workerId);
+    }
+
+    /** Aviso de bienvenida: dirección de la app (el enlace lo añade el correo) y usuario. Nunca la contraseña. */
+    private static Message welcome(String email, String dedupeKey) {
+        return new Message(NotificationKind.BIENVENIDA, "Ya tienes acceso a Somos Cuidadores PV",
+            "La oficina te ha dado acceso a la aplicación de Somos Cuidadores PV. Desde ella verás tu agenda, "
+                + "ficharás tus servicios y recibirás los avisos.\n\n"
+                + "Tu usuario es este correo: " + email + ".\n"
+                + "La contraseña inicial te la da la oficina en persona o por teléfono; nunca se envía por correo. "
+                + "Al entrar por primera vez, cámbiala en «Mi cuenta».",
+            "/trabajador", null, dedupeKey);
     }
 
     // ================================================================== habilitaciones y disponibilidad

@@ -68,6 +68,7 @@ class NotificationDeliveryIT {
 
     static final String ADMIN_PASSWORD = "arranque seguro 2026!";
     static final String PWD = "contraseña de prueba 1";
+    static final String WELCOME_SUBJECT = "Ya tienes acceso a Somos Cuidadores PV";
     static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     static final WebPushTestKeys VAPID = WebPushTestKeys.generate();
     static final PushService PUSH = PushService.start();
@@ -455,6 +456,36 @@ class NotificationDeliveryIT {
             w.token);
     }
 
+    @Test
+    void welcomeEmailGivesTheAppAddressAndUserButNeverThePasswordAndCanBeResent() {
+        String mail = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        String id = api.post("/api/v1/workers", Map.of("fullName", "Prueba Bienvenida", "taxId", dni(), "email", mail),
+            admin).text("id");
+
+        // Sin acceso todavía no se puede enviar la bienvenida
+        assertThat(api.post("/api/v1/workers/" + id + "/welcome", null, admin).status()).isEqualTo(409);
+
+        api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        deliveries.deliverDue();
+        List<String[]> sent = email.to(mail);
+        assertThat(sent).hasSize(1);
+        assertThat(sent.get(0)[1]).isEqualTo(WELCOME_SUBJECT);
+        assertThat(sent.get(0)[2]).startsWith("Hola, Prueba Bienvenida:")
+            .contains("Tu usuario es este correo: " + mail)
+            .contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
+            .doesNotContain(PWD).doesNotContain("null");
+        String token = api.login(mail, PWD);
+        assertThat(api.get("/api/v1/notifications/me", token).node().get(0).get("kind").asString()).isEqualTo("BIENVENIDA");
+
+        // La oficina puede reenviarla (p. ej. a quien tenía acceso antes de existir este aviso): llega otra vez
+        assertThat(api.post("/api/v1/workers/" + id + "/welcome", null, admin).status()).isEqualTo(200);
+        deliveries.deliverDue();
+        assertThat(email.to(mail)).extracting(m -> m[1]).containsExactly(WELCOME_SUBJECT, WELCOME_SUBJECT);
+        assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'TRABAJADOR_BIENVENIDA_ENVIADA' "
+            + "and entity_id = ?", Integer.class, id)).isEqualTo(1);
+        email.sent.removeIf(m -> m[0].equals(mail));
+    }
+
     private List<String> deliveryStatuses(String serviceId, Worker w) {
         return jdbc.queryForList("select d.status from notification_delivery d join notification n on n.id = "
             + "d.notification_id where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid", String.class,
@@ -519,6 +550,10 @@ class NotificationDeliveryIT {
         String id = api.post("/api/v1/workers", Map.of("fullName", fullName, "taxId", dni(), "email", email), admin)
             .text("id");
         api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        // Al darle acceso recibe la bienvenida; se entrega y se retira para que cada prueba cuente solo lo suyo
+        deliveries.deliverDue();
+        assertThat(this.email.to(email)).extracting(m -> m[1]).containsExactly(WELCOME_SUBJECT);
+        this.email.sent.removeIf(m -> m[0].equals(email));
         String userId = jdbc.queryForObject("select id::text from app_user where email = ?", String.class, email);
         return new Worker(id, fullName, email, api.login(email, PWD), userId);
     }

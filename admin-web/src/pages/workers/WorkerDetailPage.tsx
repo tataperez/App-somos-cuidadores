@@ -100,10 +100,18 @@ export default function WorkerDetailPage() {
 
       <Section title="Acceso a la aplicación">
         {worker.hasAccess ? (
-          <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
+            {/* Correo con la dirección de la app y su usuario; la contraseña nunca se envía */}
+            <Button variant="secondary" disabled={!active}
+              onClick={() => void act(() => workersApi.sendWelcome(worker.id),
+                `Correo de bienvenida enviado a ${worker.email}. Si no le llega en unos minutos, que revise la carpeta de correo no deseado.`)}>
+              Enviar correo de bienvenida
+            </Button>
+          </div>
         ) : panel === 'access' ? (
           <GrantAccessForm worker={worker} onCancel={() => setPanel(null)}
-            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada.`)} />
+            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada. Le hemos enviado un correo de bienvenida (sin la contraseña).`)} />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>

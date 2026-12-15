@@ -39,9 +39,16 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_PASSWORD
         sync: false
-      # Correo desactivado en la prueba: el plan gratuito de Render bloquea los puertos SMTP 465 y 587.
+      # Correo por la API HTTPS de Brevo (plan gratuito, 300/día): Render bloquea SMTP pero no HTTPS.
+      # Sin BREVO_API_KEY el correo queda desactivado aunque el proveedor sea «brevo».
+      # Guía: documentation/correo-brevo.md
       - key: NOTIFY_EMAIL_PROVIDER
-        value: none
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      # Remitente verificado en Brevo, p. ej. «Somos Cuidadores PV <correo-verificado@ejemplo.com>»
+      - key: MAIL_FROM
+        sync: false
       # Push (opcional): claves generadas con infrastructure/scripts/generate-vapid-keys.sh
       - key: VAPID_PUBLIC_KEY
         sync: false

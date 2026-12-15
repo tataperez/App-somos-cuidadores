@@ -376,7 +376,7 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
 
 export type NotificationKind =
   | 'SERVICIO_DISPONIBLE' | 'SERVICIO_CONFIRMADO' | 'SERVICIO_NO_DISPONIBLE' | 'SERVICIO_CANCELADO' | 'SERVICIO_ACEPTADO'
-  | 'SERVICIO_RECORDATORIO'
+  | 'SERVICIO_RECORDATORIO' | 'BIENVENIDA'
 
 /** Cómo recibe los avisos la persona (Fase 9). */
 export interface NotificationSettings {

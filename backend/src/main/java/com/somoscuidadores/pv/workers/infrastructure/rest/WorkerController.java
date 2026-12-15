@@ -100,6 +100,12 @@ class WorkerController {
         return WorkerResponse.from(workers.grantAccess(id, body.password(), RequestActor.of(jwt, request)));
     }
 
+    @PostMapping("/{id}/welcome")
+    @Operation(summary = "Envía de nuevo el aviso de bienvenida (correo y app) a un trabajador con acceso; sin contraseña")
+    WorkerResponse sendWelcome(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return WorkerResponse.from(workers.sendWelcome(id, RequestActor.of(jwt, request)));
+    }
+
     @PostMapping("/{id}/qualifications")
     @Operation(summary = "Añade una habilitación")
     ResponseEntity<WorkerResponse> addQualification(@PathVariable UUID id, @RequestBody QualificationRequest body,
