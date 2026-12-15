@@ -77,8 +77,10 @@ app:
     enabled: true                     # tareas periódicas (envío de avisos y recordatorios)
   notifications:
     email:
-      provider: ${NOTIFY_EMAIL_PROVIDER:none}      # none | smtp (cualquier proveedor; Mailpit en desarrollo)
-      from: ${MAIL_FROM:Somos Cuidadores PV <avisos@somoscuidadores.local>}
+      provider: ${NOTIFY_EMAIL_PROVIDER:none}      # none | smtp (cualquier proveedor; Mailpit en desarrollo) | brevo (API HTTPS)
+      from: ${MAIL_FROM:Somos Cuidadores PV <avisos@somoscuidadores.local>}   # con brevo: remitente verificado en Brevo
+      brevo:
+        api-key: ${BREVO_API_KEY:}       # secreto: solo en variables de entorno, nunca en el repositorio
     push:                             # Web Push estándar; sin claves VAPID queda desactivado
       public-key: ${VAPID_PUBLIC_KEY:}
       private-key: ${VAPID_PRIVATE_KEY:}

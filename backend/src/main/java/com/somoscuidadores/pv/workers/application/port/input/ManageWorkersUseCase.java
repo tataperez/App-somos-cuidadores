@@ -32,6 +32,12 @@ public interface ManageWorkersUseCase {
     /** Crea su usuario (rol TRABAJADOR, con su correo) y lo vincula a la ficha. Requiere USUARIOS_GESTIONAR. */
     WorkerDetail grantAccess(UUID workerId, String initialPassword, Actor actor);
 
+    /**
+     * Vuelve a enviar el aviso de bienvenida (correo y app) a un trabajador que ya tiene acceso, p. ej. si se le
+     * dio antes de existir este aviso o no le llegó. No incluye la contraseña.
+     */
+    WorkerDetail sendWelcome(UUID workerId, Actor actor);
+
     WorkerDetail addQualification(UUID workerId, QualificationInput input, Actor actor);
 
     WorkerDetail removeQualification(UUID workerId, UUID qualificationId, Actor actor);

@@ -13,7 +13,9 @@ public enum NotificationKind {
     /** A la oficina: un trabajador ha aceptado un servicio. */
     SERVICIO_ACEPTADO,
     /** Al trabajador: el día anterior, recordatorio de su servicio. */
-    SERVICIO_RECORDATORIO;
+    SERVICIO_RECORDATORIO,
+    /** Al trabajador: ya tiene acceso a la app (dirección y usuario; nunca la contraseña). */
+    BIENVENIDA;
 
     /**
      * Si se envía también por correo. «Ya no disponible» va solo a la app y al push: puede llegar a decenas de
