@@ -59,7 +59,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
   return (
     <div className="min-h-dvh">
       <header className="relative z-30 border-t-[3px] border-t-brand border-b border-b-line bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] print:hidden">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link to={home} aria-label="Somos Cuidadores PV — inicio" onClick={() => setOpen(false)}
             className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
             <LogoMark />
@@ -105,7 +105,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
 
         {/* Pestañas: en pantallas anchas; en móvil y tableta solo si son pocas. Con muchas, pasan a una
             segunda línea en vez de quedar escondidas tras un desplazamiento lateral. */}
-        <nav aria-label="Principal" className={`mx-auto max-w-5xl px-2 ${collapsible ? 'hidden xl:block' : 'overflow-x-auto'}`}>
+        <nav aria-label="Principal" className={`mx-auto max-w-7xl px-2 sm:px-4 ${collapsible ? 'hidden xl:block' : 'overflow-x-auto'}`}>
           <ul className={`flex ${collapsible ? 'flex-wrap' : 'gap-1'}`}>
             {(collapsible ? items.filter((i) => i !== account) : items).map((item) => (
               <li key={item.to}>
@@ -113,7 +113,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
                   to={item.to}
                   end={isEnd(item.to)}
                   className={({ isActive }) =>
-                    `inline-flex min-h-11 items-center whitespace-nowrap border-b-2 font-medium transition-colors duration-150 ${collapsible ? 'px-2 text-[0.92rem]' : 'px-3'} ${
+                    `inline-flex min-h-11 items-center whitespace-nowrap border-b-2 font-medium transition-colors duration-150 ${collapsible ? 'px-2.5 text-[0.95rem]' : 'px-3'} ${
                       isActive ? 'border-brand font-semibold text-brand' : 'border-transparent text-muted hover:border-line-strong hover:text-ink'
                     }`
                   }
@@ -128,7 +128,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
         {collapsible && open && (
           <nav id="menu-movil" aria-label="Menú principal"
             className="absolute inset-x-0 top-full max-h-[calc(100dvh-5.5rem)] animate-page-in overflow-y-auto border-b border-line bg-white shadow-[0_16px_32px_-16px_rgba(31,29,27,0.3)] xl:hidden">
-            <ul className="mx-auto max-w-5xl px-2 py-2">
+            <ul className="mx-auto max-w-7xl px-2 py-2">
               {items.map((item, i) => (
                 <li key={item.to}>
                   <NavLink
@@ -147,7 +147,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
                 </li>
               ))}
             </ul>
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
               <span className="min-w-0 leading-tight">
                 <span className="block truncate font-bold">{user?.fullName}</span>
                 <span className="block text-muted">{user && ROLE_LABEL[user.role]}</span>
@@ -169,7 +169,7 @@ export default function AppLayout({ nav }: { nav: NavItem[] }) {
         <div aria-hidden="true" onClick={() => setOpen(false)} className="fixed inset-0 z-20 animate-page-in bg-ink/30 backdrop-blur-[1px] xl:hidden" />
       )}
 
-      <main className="mx-auto max-w-5xl px-4 py-6">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <Suspense fallback={<p>Cargando…</p>}>
           <Outlet />
         </Suspense>

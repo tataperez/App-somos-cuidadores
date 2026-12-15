@@ -27,12 +27,19 @@ export function LogoMark({ className = '', tone = 'brand', size = 'md' }: {
   const lg = size === 'lg'
   return (
     <span className={`inline-flex items-center font-[family-name:var(--font-display)] ${lg ? 'gap-3' : 'gap-2'} ${className}`}>
-      <Heart className={`shrink-0 text-brand-bright ${lg ? 'h-9 w-9' : 'h-7 w-7'}`} />
+      {light ? (
+        // Sobre fotografía: el corazón va en un círculo blanco para que se lea sobre cualquier fondo
+        <span className={`inline-flex shrink-0 items-center justify-center rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.18)] ${lg ? 'h-11 w-11' : 'h-9 w-9'}`}>
+          <Heart className={`text-brand-bright ${lg ? 'h-6 w-6' : 'h-5 w-5'}`} />
+        </span>
+      ) : (
+        <Heart className={`shrink-0 text-brand-bright ${lg ? 'h-9 w-9' : 'h-7 w-7'}`} />
+      )}
       <span className="leading-none">
         <span className={`block font-extrabold tracking-[0.18em] ${lg ? 'text-[1.15rem]' : 'text-[0.95rem]'} ${light ? 'text-white' : 'text-brand'}`}>
           SOMOS
         </span>
-        <span className={`mt-1 block font-semibold tracking-[0.26em] ${lg ? 'text-[0.82rem]' : 'text-[0.7rem]'} ${light ? 'text-white/85' : 'text-muted'}`}>
+        <span className={`mt-1 block tracking-[0.24em] ${light ? 'font-light' : 'font-semibold'} ${lg ? 'text-[0.82rem]' : 'text-[0.7rem]'} ${light ? 'text-white/85' : 'text-muted'}`}>
           CUIDADORES
         </span>
       </span>
