@@ -12,6 +12,7 @@ import vertical900 from '../assets/login/cuidado-vertical-900.webp'
 import vertical900jpg from '../assets/login/cuidado-vertical-900.jpg'
 import vertical1500 from '../assets/login/cuidado-vertical-1500.webp'
 import { LogoMark } from '../components/Brand'
+import { ClockIcon, EyeIcon, EyeOffIcon, LockIcon, MailIcon } from '../components/icons'
 import { Alert, Button, TextField } from '../components/ui'
 
 const schema = z.object({
@@ -49,7 +50,7 @@ export default function LoginPage() {
     <main className="flex min-h-dvh flex-col bg-cream lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Fotografía: franja en móvil, panel vertical en escritorio. Recortes optimizados (WebP + JPEG). */}
       <section aria-label="Somos Cuidadores, asistencia a domicilio"
-        className="relative h-48 shrink-0 overflow-hidden bg-[#c9705f] sm:h-80 md:h-96 lg:sticky lg:top-0 lg:h-dvh">
+        className="relative h-48 shrink-0 overflow-hidden bg-gradient-to-br from-[#4A2C24] via-[#8C5244] to-[#D9A78B] sm:h-80 md:h-96 lg:sticky lg:top-0 lg:h-dvh">
         <picture>
           <source media="(min-width: 1024px)" type="image/webp" srcSet={`${vertical900} 900w, ${vertical1500} 1500w`} sizes="52vw" />
           <source media="(min-width: 1024px)" srcSet={vertical900jpg} />
@@ -57,16 +58,17 @@ export default function LoginPage() {
           <img src={franja800jpg} alt="" decoding="async" fetchPriority="high"
             className="absolute inset-0 h-full w-full object-cover object-[50%_40%] lg:object-top" />
         </picture>
-        {/* Velo cálido: legibilidad del logotipo arriba y de la frase abajo, sin tapar la imagen */}
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#2a1210]/10 to-[#2a1210]/35 lg:from-[#2a1210]/50 lg:via-[#2a1210]/5 lg:to-[#2a1210]/80" />
+        {/* Velo cálido (sepia → terracota): legibilidad del logotipo arriba y de la frase abajo, sin tapar la imagen */}
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#4A2C24]/15 via-[#8C5244]/5 to-[#4A2C24]/45 lg:from-[#4A2C24]/60 lg:via-[#8C5244]/5 lg:to-[#4A2C24]/90" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[#D9A78B]/10 mix-blend-soft-light" />
         {/* En móvil y tablet la franja es solo imagen: el logotipo va sobre el formulario y la frase se omite */}
         <div className="relative hidden h-full flex-col justify-between p-12 lg:flex xl:p-14">
           <LogoMark tone="light" size="lg" />
           <div className="max-w-md">
-            <p className="font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.2] font-medium text-white lg:text-[2.35rem]">
+            <p className="font-[family-name:var(--font-display)] text-4xl leading-tight font-bold tracking-tight text-balance text-white xl:text-[2.6rem]">
               Cuidamos de quienes más quieres, en su propio hogar.
             </p>
-            <p className="mt-3 text-[0.95rem] text-white/80 lg:mt-4">
+            <p className="mt-4 text-base text-white/80 xl:text-lg">
               Asistencia a domicilio con profesionales de confianza.
             </p>
           </div>
@@ -74,13 +76,19 @@ export default function LoginPage() {
       </section>
 
       <div className="relative -mt-6 flex flex-1 rounded-t-[1.75rem] bg-cream px-6 pt-8 pb-10 sm:items-center sm:px-10 sm:py-12 lg:mt-0 lg:items-center lg:rounded-none lg:px-16">
-        <div className="mx-auto w-full max-w-[25rem]">
+        <div className="mx-auto w-full max-w-md animate-page-in">
           <LogoMark className="mb-7 lg:hidden" />
-          <h1 className="text-[1.85rem] leading-tight font-semibold text-ink">Bienvenido de nuevo</h1>
-          <p className="mt-2 text-balance text-ink/65">Accede a la plataforma de gestión de Somos Cuidadores PV</p>
+          <h1 className="text-3xl leading-tight font-bold tracking-tight text-ink">Bienvenido de nuevo</h1>
+          <p className="mt-2 text-balance text-muted">Accede a la plataforma de gestión de Somos Cuidadores PV</p>
 
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-9 space-y-5" aria-busy={isSubmitting}>
-            {notice && <Alert tone="info">{notice}</Alert>}
+            {notice && (
+              // Aviso de sesión (p. ej. caducada): rojo suave con icono de reloj, no se confunde con un error del formulario
+              <p role="status" className="flex items-start gap-3 rounded-xl border border-alert-line bg-alert-soft p-3.5 text-sm font-medium text-alert">
+                <ClockIcon className="mt-px h-5 w-5 shrink-0" />
+                <span>{notice}</span>
+              </p>
+            )}
             {error && <Alert>{error}</Alert>}
             <TextField
               label="Correo electrónico"
@@ -88,7 +96,7 @@ export default function LoginPage() {
               autoComplete="username"
               inputMode="email"
               icon={<MailIcon />}
-              inputClassName="min-h-12 bg-white shadow-[0_1px_2px_rgba(43,37,39,0.04)]"
+              inputClassName="min-h-12 rounded-xl! bg-white shadow-[0_1px_2px_rgba(31,29,27,0.04)]"
               error={errors.email?.message}
               {...register('email')}
             />
@@ -97,13 +105,13 @@ export default function LoginPage() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               icon={<LockIcon />}
-              inputClassName="min-h-12 bg-white shadow-[0_1px_2px_rgba(43,37,39,0.04)]"
+              inputClassName="min-h-12 rounded-xl! bg-white shadow-[0_1px_2px_rgba(31,29,27,0.04)]"
               trailing={
                 <button
                   type="button"
                   aria-pressed={showPassword}
                   onClick={() => setShowPassword((v) => !v)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-md text-ink/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
                 >
                   {showPassword ? <EyeOffIcon /> : <EyeIcon />}
                   <span className="sr-only">{showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}</span>
@@ -112,60 +120,21 @@ export default function LoginPage() {
               error={errors.password?.message}
               {...register('password')}
             />
-            <Button type="submit" className="min-h-12 w-full gap-2 text-[1.02rem]" disabled={isSubmitting}>
+            <Button type="submit" className="min-h-12 w-full gap-2 rounded-xl! text-[1.02rem] hover:shadow-md" disabled={isSubmitting}>
               {isSubmitting && <Spinner />}
               {isSubmitting ? 'Entrando…' : 'Entrar'}
             </Button>
           </form>
 
-          <p className="mt-6 text-sm text-ink/60">
+          <p className="mt-6 text-sm text-muted">
             ¿Has olvidado la contraseña? Pide a la administración que te la restablezca.
           </p>
-          <p className="mt-12 border-t border-sand pt-5 text-xs text-ink/45">
+          <p className="mt-12 border-t border-line pt-5 text-xs text-muted">
             © {new Date().getFullYear()} Somos Cuidadores · Asistencia a domicilio
           </p>
         </div>
       </div>
     </main>
-  )
-}
-
-/* Iconos de trazo fino, funcionales (identifican el campo o la acción); decorativos para el lector de pantalla. */
-const ICON = 'h-5 w-5'
-
-function MailIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" rx="2.5" />
-      <path d="m4 7 8 6 8-6" />
-    </svg>
-  )
-}
-
-function LockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
-      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
-    </svg>
-  )
-}
-
-function EyeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  )
-}
-
-function EyeOffIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10.6 5.6A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.2 7.2C3.8 8.9 2.5 12 2.5 12S6 18.5 12 18.5a9.5 9.5 0 0 0 4.4-1.1" />
-      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
-    </svg>
   )
 }
 

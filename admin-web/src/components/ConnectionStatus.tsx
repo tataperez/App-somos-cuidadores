@@ -29,8 +29,8 @@ export default function ConnectionStatus() {
   }, [])
 
   return (
-    <section aria-live="polite" className="rounded-md border border-brand/30 bg-white p-5">
-      <h2 className="text-lg font-medium">Conexión con el servidor</h2>
+    <section aria-live="polite" className="rounded-2xl border border-line bg-white p-5 shadow-card">
+      <h2 className="text-lg font-semibold tracking-tight">Conexión con el servidor</h2>
       {state.kind === 'loading' && <p className="mt-3">Comprobando conexión…</p>}
       {state.kind === 'ok' && (
         <dl className="mt-3 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1">

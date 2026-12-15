@@ -13,7 +13,7 @@ export function FullPageMessage({ title, tone = 'neutral', children }: {
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-md flex-col justify-center px-4 py-16 text-center">
       <h1 className={`text-xl font-semibold ${tone === 'alert' ? 'text-alert' : ''}`}>{title}</h1>
-      {children && <p className="mt-3 text-ink/70">{children}</p>}
+      {children && <p className="mt-3 text-muted">{children}</p>}
     </main>
   )
 }
@@ -22,13 +22,13 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primar
 
 export function Button({ variant = 'primary', className = '', ...props }: ButtonProps) {
   const styles = {
-    primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong',
-    secondary: 'border border-ink/20 bg-white text-ink hover:bg-ink/5',
-    danger: 'border border-alert/40 bg-white text-alert hover:bg-alert-soft',
+    primary: 'bg-brand text-white shadow-[0_1px_2px_rgba(143,20,20,0.25)] hover:bg-brand-strong active:bg-brand-deep',
+    secondary: 'border border-line-strong bg-white text-ink hover:border-field/60 hover:bg-paper active:bg-line',
+    danger: 'border border-alert-line bg-white text-alert hover:bg-alert-soft active:bg-alert-line',
   }[variant]
   return (
     <button
-      className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
       {...props}
     />
   )
@@ -60,7 +60,7 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
         </label>
         <div className="relative mt-1">
           {icon && (
-            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-3 flex items-center ${error ? 'text-alert' : 'text-ink/45'}`}>
+            <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-3 flex items-center ${error ? 'text-alert' : 'text-muted'}`}>
               {icon}
             </span>
           )}
@@ -69,7 +69,7 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
             id={id}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
-            className={`block min-h-11 w-full rounded-md border bg-white text-base focus-visible:outline-2 focus-visible:outline-brand ${icon ? 'pl-10' : 'pl-3'} ${trailing ? 'pr-12' : 'pr-3'} ${error ? 'border-alert' : 'border-ink/25'} ${inputClassName}`}
+            className={`block min-h-11 w-full rounded-lg border bg-white text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${icon ? 'pl-10' : 'pl-3'} ${trailing ? 'pr-12' : 'pr-3'} ${error ? 'border-alert' : 'border-field'} ${inputClassName}`}
             {...props}
           />
           {trailing && <span className="absolute inset-y-0 right-1 flex items-center">{trailing}</span>}
@@ -94,7 +94,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
+          className={`mt-1 block min-h-11 w-full rounded-lg border bg-white px-3 text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${error ? 'border-alert' : 'border-field'}`}
           {...props}
         >
           {children}
@@ -107,12 +107,12 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
 
 export function Alert({ tone = 'alert', children }: { tone?: 'alert' | 'info' | 'success'; children: ReactNode }) {
   const styles = {
-    alert: 'bg-alert-soft text-alert',
-    info: 'bg-brand-soft text-ink',
-    success: 'bg-ok-soft text-ok',
+    alert: 'border-alert-line bg-alert-soft text-alert',
+    info: 'border-line bg-white text-ink',
+    success: 'border-ok/20 bg-ok-soft text-ok',
   }[tone]
   return (
-    <p role={tone === 'alert' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-md p-3 ${styles}`}>
+    <p role={tone === 'alert' ? 'alert' : 'status'} className={`flex items-start gap-2.5 rounded-xl border p-3.5 ${styles}`}>
       {tone === 'alert' && (
         // Los errores llevan icono: el rojo también es el color de la marca y no basta para distinguirlos
         <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" fill="currentColor">
@@ -139,7 +139,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
           rows={3}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand ${error ? 'border-alert' : 'border-ink/25'}`}
+          className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${error ? 'border-alert' : 'border-field'}`}
           {...props}
         />
         {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}

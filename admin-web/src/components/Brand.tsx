@@ -29,10 +29,10 @@ export function LogoMark({ className = '', tone = 'brand', size = 'md' }: {
     <span className={`inline-flex items-center font-[family-name:var(--font-display)] ${lg ? 'gap-3' : 'gap-2'} ${className}`}>
       <Heart className={`shrink-0 text-brand-bright ${lg ? 'h-9 w-9' : 'h-7 w-7'}`} />
       <span className="leading-none">
-        <span className={`block font-semibold tracking-[0.14em] ${lg ? 'text-[1.15rem]' : 'text-[0.95rem]'} ${light ? 'text-white' : 'text-brand'}`}>
+        <span className={`block font-extrabold tracking-[0.18em] ${lg ? 'text-[1.15rem]' : 'text-[0.95rem]'} ${light ? 'text-white' : 'text-brand'}`}>
           SOMOS
         </span>
-        <span className={`mt-0.5 block font-medium tracking-[0.2em] ${lg ? 'text-[0.82rem]' : 'text-[0.7rem]'} ${light ? 'text-white/85' : 'text-brand/80'}`}>
+        <span className={`mt-1 block font-semibold tracking-[0.26em] ${lg ? 'text-[0.82rem]' : 'text-[0.7rem]'} ${light ? 'text-white/85' : 'text-muted'}`}>
           CUIDADORES
         </span>
       </span>
