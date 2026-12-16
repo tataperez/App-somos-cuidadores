@@ -457,7 +457,7 @@ class NotificationDeliveryIT {
     }
 
     @Test
-    void welcomeEmailGivesTheAppAddressAndUserButNeverThePasswordAndCanBeResent() {
+    void welcomeEmailCarriesTheProvisionalPasswordOnlyByEmailAndForcesAChangeAndCanBeResent() {
         String mail = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
         String id = api.post("/api/v1/workers", Map.of("fullName", "Prueba Bienvenida", "taxId", dni(), "email", mail),
             admin).text("id");
@@ -466,23 +466,50 @@ class NotificationDeliveryIT {
         assertThat(api.post("/api/v1/workers/" + id + "/welcome", null, admin).status()).isEqualTo(409);
 
         api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        // Mientras está pendiente, el texto privado existe solo en el envío por correo
+        assertThat(privateNotes(mail)).singleElement().asString().contains(PWD);
         deliveries.deliverDue();
         List<String[]> sent = email.to(mail);
         assertThat(sent).hasSize(1);
         assertThat(sent.get(0)[1]).isEqualTo(WELCOME_SUBJECT);
         assertThat(sent.get(0)[2]).startsWith("Hola, Prueba Bienvenida:")
             .contains("Tu usuario es este correo: " + mail)
-            .contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
-            .doesNotContain(PWD).doesNotContain("null");
-        String token = api.login(mail, PWD);
-        assertThat(api.get("/api/v1/notifications/me", token).node().get(0).get("kind").asString()).isEqualTo("BIENVENIDA");
+            .contains("Tu contraseña provisional es: " + PWD)
+            .contains("Ábrelo en la aplicación: https://app.pv.test/cambiar-contrasena")
+            .doesNotContain("null");
+        // Enviado: el texto privado se borra; el aviso de la app nunca lo tuvo
+        assertThat(privateNotes(mail)).containsOnlyNulls();
+        assertThat(jdbc.queryForObject("select count(*) from notification n join app_user u on u.id = "
+            + "n.recipient_user_id where u.email = ? and n.body like ?", Integer.class, mail, "%" + PWD + "%"))
+            .isZero();
 
-        // La oficina puede reenviarla (p. ej. a quien tenía acceso antes de existir este aviso): llega otra vez
+        String token = api.login(mail, PWD);
+        var me = api.get("/api/v1/auth/me", token).node();
+        assertThat(me.get("mustChangePassword").asBoolean()).isTrue();
+        assertThat(api.get("/api/v1/notifications/me", token).node().get(0).get("kind").asString()).isEqualTo("BIENVENIDA");
+        assertThat(api.get("/api/v1/notifications/me", token).body()).doesNotContain(PWD);
+
+        // La oficina la reenvía: contraseña provisional nueva por correo; la anterior deja de servir
         assertThat(api.post("/api/v1/workers/" + id + "/welcome", null, admin).status()).isEqualTo(200);
         deliveries.deliverDue();
         assertThat(email.to(mail)).extracting(m -> m[1]).containsExactly(WELCOME_SUBJECT, WELCOME_SUBJECT);
+        String resent = email.to(mail).get(1)[2];
+        String provisional = resent.substring(resent.indexOf("provisional es: ") + 16).lines().findFirst().orElseThrow();
+        assertThat(provisional).hasSize(14).isNotEqualTo(PWD);
+        assertThat(api.post("/api/v1/auth/login", Map.of("email", mail, "password", PWD), null).status())
+            .isEqualTo(401);
+        String token2 = api.login(mail, provisional);
+        assertThat(api.get("/api/v1/auth/me", token2).node().get("mustChangePassword").asBoolean()).isTrue();
+
+        // Al cambiarla, ya no se le pide más
+        assertThat(api.post("/api/v1/auth/password",
+            Map.of("currentPassword", provisional, "newPassword", "mi frase nueva 2026"), token2).status())
+            .isEqualTo(204);
+        String token3 = api.login(mail, "mi frase nueva 2026");
+        assertThat(api.get("/api/v1/auth/me", token3).node().get("mustChangePassword").asBoolean()).isFalse();
         assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'TRABAJADOR_BIENVENIDA_ENVIADA' "
             + "and entity_id = ?", Integer.class, id)).isEqualTo(1);
+        assertThat(privateNotes(mail)).containsOnlyNulls();
         email.sent.removeIf(m -> m[0].equals(mail));
     }
 
@@ -520,7 +547,13 @@ class NotificationDeliveryIT {
         assertThat(api.put("/api/v1/workers/" + id, Map.of("fullName", "Prueba Cambio Nuevo", "taxId", taxId,
             "email", "jefa@pv.test", "version", version), admin).status()).isEqualTo(409);
         assertThat(api.get("/api/v1/workers/" + id, admin).node().get("email").asString()).isEqualTo(fresh);
-        assertThat(api.login(fresh, PWD)).isNotBlank();
+        assertThat(jdbc.queryForObject("select count(*) from app_user where email = ?", Integer.class, fresh)).isEqualTo(1);
+    }
+
+    private List<String> privateNotes(String mail) {
+        return jdbc.queryForList("select d.private_note from notification_delivery d join notification n on "
+            + "n.id = d.notification_id join app_user u on u.id = n.recipient_user_id where u.email = ? "
+            + "and d.channel = 'CORREO'", String.class, mail);
     }
 
     private List<String> deliveryStatuses(String serviceId, Worker w) {

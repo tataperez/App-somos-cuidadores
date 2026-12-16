@@ -145,19 +145,27 @@ public class DeliveryService implements DeliverNotificationsUseCase {
 
     private void email(Claimed d, Notification n, UserContact contact, NotificationPreferences p) {
         EmailSender sender = email.getIfAvailable();
-        if (sender == null || !p.emailEnabled()) {
+        if (sender == null || (!p.emailEnabled() && d.privateNote() == null)) {
             deliveries.cancel(d.id(), "Correo desactivado");
             return;
         }
-        String to = p.email() != null ? p.email() : contact.email();
-        sender.send(to, n.title(), emailText(n, contact.fullName()));
+        // Un texto privado (p. ej. la contraseña) va solo al correo de la cuenta, nunca al alternativo
+        String to = p.email() != null && d.privateNote() == null ? p.email() : contact.email();
+        sender.send(to, n.title(), emailText(n, contact.fullName(), d.privateNote()));
         deliveries.markSent(d.id(), clock.instant());
     }
 
     String emailText(Notification n, String name) {
+        return emailText(n, name, null);
+    }
+
+    String emailText(Notification n, String name, String privateNote) {
         StringBuilder text = new StringBuilder()
             .append("Hola, ").append(name).append(":\n\n")
             .append(n.body()).append("\n\n");
+        if (privateNote != null) {
+            text.append(privateNote).append("\n\n");
+        }
         if (n.link() != null) {
             text.append("Ábrelo en la aplicación: ").append(publicUrl).append(n.link()).append("\n\n");
         }

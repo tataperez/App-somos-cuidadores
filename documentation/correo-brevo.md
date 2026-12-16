@@ -47,8 +47,16 @@ producción conviene un dominio propio autenticado (SPF/DKIM); queda para la Fas
 
 ## Qué correos se envían
 
-- **Bienvenida**: al dar acceso a una trabajadora, con la dirección de la app y su usuario. **Nunca la contraseña**,
-  que la oficina comunica en persona o por teléfono. Se puede reenviar desde su ficha.
+- **Bienvenida**: al dar acceso a una trabajadora, con la dirección de la app, su usuario y la **contraseña
+  provisional** que puso la oficina. Al entrar por primera vez, la app **obliga a cambiarla** antes de dejarla seguir.
+  La contraseña va **solo en el correo**: no se guarda en el aviso de la app ni va por push, y se borra de la base de
+  datos en cuanto el correo sale (columna `notification_delivery.private_note`). Este correo sale aunque la persona
+  tenga los correos desactivados, y siempre a la dirección de su cuenta.
+- **Reenviar la bienvenida** (botón en su ficha) genera una **contraseña provisional nueva** (la anterior deja de
+  funcionar y se cierran sus sesiones) y la manda por correo. Sirve para quien perdió la contraseña o tenía acceso
+  antes de existir este correo. Sin proveedor de correo configurado, el reenvío se rechaza: restablecer la contraseña
+  desde *Usuarios* y comunicarla en persona.
+- Restablecer la contraseña desde *Usuarios* también la deja como provisional: hay que cambiarla al entrar.
 - Avisos de servicios: disponible, confirmado, cancelado, recordatorio del día anterior y, a la oficina, servicio
   aceptado.
 

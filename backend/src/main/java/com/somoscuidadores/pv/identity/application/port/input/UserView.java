@@ -17,10 +17,13 @@ public record UserView(
         List<Permission> permissions,
         boolean locked,
         Instant lastLoginAt,
-        Instant createdAt) {
+        Instant createdAt,
+        /** Tiene una contraseña provisional puesta por la oficina: la app le pide cambiarla antes de seguir. */
+        boolean mustChangePassword) {
 
     public static UserView from(User u, Instant now) {
         return new UserView(u.id(), u.email().value(), u.fullName(), u.role(), u.status(),
-            u.role().permissions().stream().sorted().toList(), u.isLocked(now), u.lastLoginAt(), u.createdAt());
+            u.role().permissions().stream().sorted().toList(), u.isLocked(now), u.lastLoginAt(), u.createdAt(),
+            u.mustChangePassword());
     }
 }

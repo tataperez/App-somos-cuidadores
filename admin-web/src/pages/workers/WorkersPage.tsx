@@ -49,7 +49,7 @@ export default function WorkersPage() {
       {creating && <NewWorkerForm onCancel={() => setCreating(false)} />}
 
       <div className="flex flex-wrap items-end gap-3">
-        <SearchBox value={q} onChange={onSearch} placeholder="Nombre, DNI/NIE, teléfono o correo" />
+        <SearchBox value={q} onChange={onSearch} placeholder="Nombre, identificación, teléfono o correo" />
         <SelectField label="Estado" className="w-40" value={status}
           onChange={(e) => { setStatus(e.target.value as RecordStatus | ''); setPage(0) }}>
           <option value="ACTIVO">De alta</option>
@@ -135,7 +135,7 @@ export function WorkerFields({ register, errors }: { register: UseFormRegister<W
   return (
     <>
       <TextField label="Nombre completo" error={errors.fullName?.message} {...register('fullName')} />
-      <TextField label="DNI / NIE" error={errors.taxId?.message} {...register('taxId')} />
+      <TextField label="Identificación" hint="DNI, NIE, pasaporte, cédula u otro documento." error={errors.taxId?.message} {...register('taxId')} />
       <TextField label="Teléfono" type="tel" inputMode="tel" error={errors.phone?.message} {...register('phone')} />
       <TextField label="Correo electrónico" type="email" hint="Necesario para darle acceso a la app."
         error={errors.email?.message} {...register('email')} />

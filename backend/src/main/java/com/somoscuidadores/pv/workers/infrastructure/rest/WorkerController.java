@@ -101,7 +101,7 @@ class WorkerController {
     }
 
     @PostMapping("/{id}/welcome")
-    @Operation(summary = "Envía de nuevo el aviso de bienvenida (correo y app) a un trabajador con acceso; sin contraseña")
+    @Operation(summary = "Envía de nuevo la bienvenida (correo y app) con una contraseña provisional nueva")
     WorkerResponse sendWelcome(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         return WorkerResponse.from(workers.sendWelcome(id, RequestActor.of(jwt, request)));
     }

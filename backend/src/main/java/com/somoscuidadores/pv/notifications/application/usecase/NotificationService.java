@@ -74,20 +74,27 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
             Notification n = Notification.create(recipient, m.kind(), m.title(), m.body(), m.link(), m.serviceId(),
                 m.dedupeKey(), now);
             if (notifications.insertIfAbsent(n)) {
-                scheduleDeliveries(n, now);
+                scheduleDeliveries(n, m.emailOnlyNote(), now);
             }
         }
     }
 
-    private void scheduleDeliveries(Notification n, Instant now) {
+    private void scheduleDeliveries(Notification n, String emailOnlyNote, Instant now) {
         NotificationPreferences p = preferences.find(n.recipientUserId())
             .orElseGet(() -> NotificationPreferences.defaults(n.recipientUserId()));
-        if (n.kind().byEmail() && p.emailEnabled() && email.getIfAvailable() != null) {
-            deliveries.insert(UUID.randomUUID(), n.id(), Channel.CORREO, now);
+        boolean mustEmail = emailOnlyNote != null; // p. ej. la contraseña inicial: solo llega por correo
+        if (n.kind().byEmail() && (p.emailEnabled() || mustEmail) && email.getIfAvailable() != null) {
+            deliveries.insert(UUID.randomUUID(), n.id(), Channel.CORREO, now, emailOnlyNote);
         }
         if (p.pushEnabled() && push.enabled() && subscriptions.any(n.recipientUserId())) {
             deliveries.insert(UUID.randomUUID(), n.id(), Channel.PUSH, now);
         }
+    }
+
+    /** Hay proveedor de correo configurado (si no, un texto solo para el correo no llegaría a nadie). */
+    @Override
+    public boolean emailAvailable() {
+        return email.getIfAvailable() != null;
     }
 
     @Override

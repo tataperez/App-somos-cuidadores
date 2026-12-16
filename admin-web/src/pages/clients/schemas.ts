@@ -35,7 +35,7 @@ export type RecipientForm = z.infer<typeof recipientSchema>
 
 export const workerSchema = z.object({
   fullName: z.string().trim().min(1, 'El nombre es obligatorio').max(200),
-  taxId: z.string().trim().min(1, 'El DNI/NIE es obligatorio').max(20),
+  taxId: z.string().trim().min(1, 'La identificación es obligatoria').max(20),
   email: optionalEmail,
   phone: optionalPhone,
   address: optionalText(300),

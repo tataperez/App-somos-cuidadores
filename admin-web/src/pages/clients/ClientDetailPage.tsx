@@ -84,7 +84,7 @@ export default function ClientDetailPage() {
             onSaved={(c) => saved(c, 'Datos del cliente guardados.')} />
         ) : (
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-ink/70">DNI / NIE / CIF</dt><dd>{client.taxId ?? '—'}</dd>
+            <dt className="text-ink/70">Identificación</dt><dd>{client.taxId ?? '—'}</dd>
             <dt className="text-ink/70">Teléfono</dt><dd>{client.phone ?? '—'}</dd>
             <dt className="text-ink/70">Correo</dt><dd className="break-all">{client.email ?? '—'}</dd>
             <dt className="text-ink/70">Facturación</dt><dd>{client.billingAddress ?? '—'}</dd>
