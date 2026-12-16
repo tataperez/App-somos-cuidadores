@@ -74,7 +74,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/cambiar-contrasena" element={<RequireAuth><MustChangePasswordPage /></RequireAuth>} />
+      <Route path="/cambiar-contrasena" element={<MustChangePasswordPage />} />
       <Route
         path="/panel"
         element={
