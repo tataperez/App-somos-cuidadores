@@ -475,7 +475,7 @@ class NotificationDeliveryIT {
         assertThat(sent.get(0)[2]).startsWith("Hola, Prueba Bienvenida:")
             .contains("Tu usuario es este correo: " + mail)
             .contains("Tu contraseña provisional es: " + PWD)
-            .contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
+            .contains("Ábrelo en la aplicación: https://app.pv.test/cambiar-contrasena")
             .doesNotContain("null");
         // Enviado: el texto privado se borra; el aviso de la app nunca lo tuvo
         assertThat(privateNotes(mail)).containsOnlyNulls();

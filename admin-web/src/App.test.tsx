@@ -254,4 +254,41 @@ describe('contraseña provisional', () => {
     expect(await screen.findByRole('heading', { name: 'Bienvenido de nuevo' })).toBeInTheDocument()
   })
 
+  it('el enlace del correo abre «Elige tu contraseña» sin haber entrado y la cambia en un paso', async () => {
+    const api = mockApi({
+      'POST /api/v1/auth/refresh': () => problem(401, 'x', 'x'),
+      'GET /api/v1/system/ping': ping,
+      'POST /api/v1/auth/login': () => json(session(user('TRABAJADOR', { mustChangePassword: true }))),
+      'POST /api/v1/auth/password': () => new Response(null, { status: 204 }),
+    })
+    renderAt('/cambiar-contrasena')
+    expect(await screen.findByRole('heading', { name: 'Elige tu contraseña' })).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Correo electrónico'), 'ana@pv.test')
+    await userEvent.type(screen.getByLabelText('Contraseña provisional (la del correo)'), 'abcd-EFGH-2345')
+    await userEvent.type(screen.getByLabelText('Nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.type(screen.getByLabelText('Repite la nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    await waitFor(() => expect(api.count('POST /api/v1/auth/password')).toBe(1))
+    expect(api.count('POST /api/v1/auth/login')).toBe(1)
+    expect(await screen.findByRole('heading', { name: 'Bienvenido de nuevo' })).toBeInTheDocument()
+    expect(screen.getByText('Contraseña cambiada. Inicia sesión con la nueva contraseña.')).toBeInTheDocument()
+  })
+
+  it('con la provisional equivocada no cambia nada y lo dice', async () => {
+    const api = mockApi({
+      'POST /api/v1/auth/refresh': () => problem(401, 'x', 'x'),
+      'GET /api/v1/system/ping': ping,
+      'POST /api/v1/auth/login': () => problem(401, 'credenciales-invalidas', 'Correo o contraseña incorrectos.'),
+    })
+    renderAt('/cambiar-contrasena')
+    await userEvent.type(await screen.findByLabelText('Correo electrónico'), 'ana@pv.test')
+    await userEvent.type(screen.getByLabelText('Contraseña provisional (la del correo)'), 'mal')
+    await userEvent.type(screen.getByLabelText('Nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.type(screen.getByLabelText('Repite la nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+    expect(await screen.findByText('Correo o contraseña incorrectos.')).toBeInTheDocument()
+    expect(api.count('POST /api/v1/auth/password')).toBe(0)
+  })
 })

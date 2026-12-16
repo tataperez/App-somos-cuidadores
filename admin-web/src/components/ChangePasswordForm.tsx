@@ -27,7 +27,11 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 /** Cambio de la propia contraseña. Al guardar se cierran todas las sesiones y se vuelve a entrar con la nueva. */
-export default function ChangePasswordForm({ provisional = false }: { provisional?: boolean }) {
+export default function ChangePasswordForm({ provisional = false, onChanged }: {
+  provisional?: boolean
+  /** Tras cambiarla (la sesión ya está cerrada): p. ej., ir al login. */
+  onChanged?: () => void
+}) {
   const { endSession } = useAuth()
   const [error, setError] = useState<string | null>(null)
   const {
@@ -41,6 +45,7 @@ export default function ChangePasswordForm({ provisional = false }: { provisiona
     try {
       await changePassword(v.currentPassword, v.newPassword)
       endSession('Contraseña cambiada. Inicia sesión con la nueva contraseña.')
+      onChanged?.()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo cambiar la contraseña.')
     }

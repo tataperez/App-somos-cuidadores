@@ -176,7 +176,8 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
     }
 
     /**
-     * Aviso de bienvenida: dirección de la app (el enlace lo añade el correo) y usuario. La contraseña NO va aquí
+     * Aviso de bienvenida: dirección de la app (el enlace lo añade el correo: lleva directo a elegir contraseña,
+     * donde se escribe el correo, la provisional y la nueva sin entrar antes) y usuario. La contraseña NO va aquí
      * (este texto se guarda y se ve en la app): va aparte, solo en el correo, con {@link #passwordNote}.
      */
     private static Message welcome(String email, String dedupeKey) {
@@ -184,7 +185,7 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
             "La oficina te ha dado acceso a la aplicación de Somos Cuidadores PV. Desde ella verás tu agenda, "
                 + "ficharás tus servicios y recibirás los avisos.\n\n"
                 + "Tu usuario es este correo: " + email + ".",
-            "/trabajador", null, dedupeKey);
+            "/cambiar-contrasena", null, dedupeKey);
     }
 
     /** Solo para el correo: la contraseña provisional y la obligación de cambiarla al entrar. */
