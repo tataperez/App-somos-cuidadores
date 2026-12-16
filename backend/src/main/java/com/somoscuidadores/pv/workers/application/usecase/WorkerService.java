@@ -96,10 +96,16 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
     public WorkerDetail update(UUID workerId, long expectedVersion, WorkerData data, Actor actor) {
         Worker current = load(workerId);
         ensureTaxIdFree(data.taxId(), workerId);
+        if (current.hasAccess() && data.email() == null) {
+            throw new WorkerEmailRequiredException(); // con acceso, el correo es su usuario para entrar
+        }
         Map<String, Object> changes = Changes.diff(current.data().auditFields(), data.auditFields(), Set.of());
         if (!changes.isEmpty()) {
             workers.update(current.withData(data), expectedVersion);
             record(actor, "TRABAJADOR_MODIFICADO", WORKER, workerId, changes);
+            if (current.hasAccess()) {
+                syncAccount(current.userId(), data, actor);
+            }
         }
         return get(workerId);
     }
@@ -156,11 +162,19 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
             throw new InactiveWorkerException();
         }
         String email = worker.data().email();
+        // Repara fichas cuyo correo se cambió antes de que se sincronizara con su usuario de la app
+        syncAccount(worker.userId(), worker.data(), actor);
         // Clave con la hora: cada envío pedido por la oficina es un aviso nuevo (no se descarta como repetido)
         notifications.send(List.of(worker.userId()),
             welcome(email, "BIENVENIDA:" + worker.userId() + ":" + clock.instant().toEpochMilli()));
         record(actor, "TRABAJADOR_BIENVENIDA_ENVIADA", WORKER, workerId, Changes.fields("email", email));
         return get(workerId);
+    }
+
+    /** El usuario de la app sigue a la ficha: mismo correo (su usuario para entrar) y mismo nombre. */
+    private void syncAccount(UUID userId, WorkerData data, Actor actor) {
+        users.changeEmail(userId, data.email(), actor);
+        users.update(userId, new UpdateUserCommand(data.fullName(), null, null, null), actor);
     }
 
     /** Aviso de bienvenida: dirección de la app (el enlace lo añade el correo) y usuario. Nunca la contraseña. */
