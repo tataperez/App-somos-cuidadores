@@ -64,10 +64,10 @@ class JpaUserRepositoryAdapter implements UserRepository {
         }
         if (e.id == null) {
             e.id = user.id();
-            e.email = user.email().value();
             e.createdAt = user.createdAt();
             e.updatedAt = user.createdAt();
         }
+        e.email = user.email().value();
         e.fullName = user.fullName();
         e.passwordHash = user.passwordHash();
         e.role = user.role();

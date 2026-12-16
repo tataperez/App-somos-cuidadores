@@ -5,6 +5,7 @@ import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Conflict;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
+import com.somoscuidadores.pv.scheduling.domain.model.ServicePhase;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
@@ -60,8 +61,9 @@ public interface ManageServicesUseCase {
                         UUID workerId, String workerName, List<String> reasons) {
     }
 
+    /** {@code phase}: seguimiento de la ejecución (en curso, finalizados...), opcional. */
     record ServiceQuery(LocalDate from, LocalDate to, ServiceStatus status, UUID workerId, UUID clientId,
-                        String text) {
+                        String text, ServicePhase phase) {
     }
 
     record ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
@@ -70,7 +72,8 @@ public interface ManageServicesUseCase {
 
     record ServiceSummary(UUID id, Instant start, Instant end, ServiceStatus status, String typeName,
                           UUID careRecipientId, String recipientName, String clientName, String address,
-                          UUID workerId, String workerName, int openProposals) {
+                          UUID workerId, String workerName, int openProposals, Instant actualStart,
+                          Instant actualEnd, Long actualMinutes, boolean endedOffline, boolean overdue) {
     }
 
     record RecipientView(UUID id, String fullName, UUID clientId, String clientName, String phone,

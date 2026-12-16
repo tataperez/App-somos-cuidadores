@@ -80,6 +80,26 @@ public class UserAdministrationService implements ManageUsersUseCase, BootstrapA
 
     @Override
     @Transactional
+    public UserView changeEmail(UUID userId, String newEmail, Actor actor) {
+        Instant now = clock.instant();
+        User user = users.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);
+        EmailAddress email = new EmailAddress(newEmail);
+        if (email.equals(user.email())) {
+            return UserView.from(user, now);
+        }
+        if (users.existsByEmail(email)) {
+            throw new EmailAlreadyRegisteredException();
+        }
+        String previous = user.email().value();
+        user.changeEmail(email);
+        User saved = users.save(user);
+        audit.record(new AuditEvent(actor.userId(), actor.email(), "USUARIO_CORREO_CAMBIADO", ENTITY,
+            saved.id().toString(), Map.of("email", diff(previous, email.value())), actor.ipAddress()));
+        return UserView.from(saved, now);
+    }
+
+    @Override
+    @Transactional
     public UserView update(UUID userId, UpdateUserCommand c, Actor actor) {
         Instant now = clock.instant();
         User user = users.findByIdForUpdate(userId).orElseThrow(UserNotFoundException::new);

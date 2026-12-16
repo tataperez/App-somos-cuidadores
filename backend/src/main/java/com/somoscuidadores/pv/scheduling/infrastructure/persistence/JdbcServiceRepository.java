@@ -52,7 +52,7 @@ class JdbcServiceRepository implements ServiceRepository {
     // ================================================================== servicios
 
     @Override
-    public PageResult<ServiceSummary> search(ServiceQuery q, PageQuery page) {
+    public PageResult<ServiceSummary> search(ServiceQuery q, PageQuery page, Instant now) {
         String where = """
             where (cast(:fromTs as timestamptz) is null or s.scheduled_end > :fromTs)
               and (cast(:toTs as timestamptz) is null or s.scheduled_start < :toTs)
@@ -63,6 +63,13 @@ class JdbcServiceRepository implements ServiceRepository {
                               where p.service_id = s.id and p.worker_id = :worker and p.status = 'PROPUESTA'))
               and (cast(:q as varchar) is null or unaccent_lower(r.full_name) like :q
                    or unaccent_lower(c.full_name) like :q or unaccent_lower(coalesce(w.full_name, '')) like :q)
+              and (cast(:phase as varchar) is null
+                   or (:phase = 'PENDIENTE_INICIO' and s.status = 'ASIGNADO' and e.service_id is null
+                       and s.scheduled_end > :now)
+                   or (:phase = 'EN_CURSO' and s.status = 'ASIGNADO' and e.actual_start is not null
+                       and e.actual_end is null and s.scheduled_end > :now)
+                   or (:phase = 'FINALIZADO' and s.status = 'REALIZADO')
+                   or (:phase = 'SIN_FINALIZAR' and s.status = 'ASIGNADO' and s.scheduled_end <= :now))
             """;
         String from = """
             from service s
@@ -71,31 +78,37 @@ class JdbcServiceRepository implements ServiceRepository {
             join client c on c.id = s.client_id
             left join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
             left join worker w on w.id = a.worker_id
+            left join service_execution e on e.service_id = s.id
             """;
         OffsetDateTime fromTs = q.from() == null ? null : odt(q.from().atStartOfDay(BusinessTime.ZONE).toInstant());
         OffsetDateTime toTs = q.to() == null ? null : odt(q.to().plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant());
         String status = q.status() == null ? null : q.status().name();
         String text = SqlSearch.likePattern(q.text());
+        String phase = q.phase() == null ? null : q.phase().name();
 
         long total = jdbc.sql("select count(*) " + from + where)
             .param("fromTs", fromTs).param("toTs", toTs).param("status", status).param("client", q.clientId())
-            .param("worker", q.workerId()).param("q", text)
+            .param("worker", q.workerId()).param("q", text).param("phase", phase).param("now", odt(now))
             .query(Long.class).single();
         List<ServiceSummary> rows = jdbc.sql("""
                 select s.id, s.scheduled_start, s.scheduled_end, s.status, t.name as type_name, s.care_recipient_id,
                        r.full_name as recipient_name, c.full_name as client_name, s.address, a.worker_id,
                        w.full_name as worker_name,
                        (select count(*) from service_assignment p where p.service_id = s.id and p.status = 'PROPUESTA')
-                           as open_proposals
+                           as open_proposals,
+                       e.actual_start, e.actual_end, e.end_synced_at is not null as ended_offline,
+                       (s.status = 'ASIGNADO' and s.scheduled_end <= :now) as overdue
                 """ + from + where + " order by s.scheduled_start, s.id limit :limit offset :offset")
             .param("fromTs", fromTs).param("toTs", toTs).param("status", status).param("client", q.clientId())
-            .param("worker", q.workerId()).param("q", text)
+            .param("worker", q.workerId()).param("q", text).param("phase", phase).param("now", odt(now))
             .param("limit", page.size()).param("offset", page.offset())
             .query((rs, n) -> new ServiceSummary(rs.getObject("id", UUID.class), instant(rs, "scheduled_start"),
                 instant(rs, "scheduled_end"), ServiceStatus.valueOf(rs.getString("status")), rs.getString("type_name"),
                 rs.getObject("care_recipient_id", UUID.class), rs.getString("recipient_name"),
                 rs.getString("client_name"), rs.getString("address"), rs.getObject("worker_id", UUID.class),
-                rs.getString("worker_name"), rs.getInt("open_proposals")))
+                rs.getString("worker_name"), rs.getInt("open_proposals"), instant(rs, "actual_start"),
+                instant(rs, "actual_end"), minutes(instant(rs, "actual_start"), instant(rs, "actual_end")),
+                rs.getBoolean("ended_offline"), rs.getBoolean("overdue")))
             .list();
         return PageResult.of(rows, page, total);
     }
@@ -286,7 +299,7 @@ class JdbcServiceRepository implements ServiceRepository {
     // ================================================================== horas reales
 
     private static final String EXECUTION_COLUMNS = "service_id, assignment_id, worker_id, actual_start, actual_end, "
-        + "start_source, end_source, note, version";
+        + "start_source, end_source, note, start_synced_at, end_synced_at, version";
 
     @Override
     public Optional<ServiceExecution> findExecution(UUID serviceId) {
@@ -297,7 +310,8 @@ class JdbcServiceRepository implements ServiceRepository {
                 instant(rs, "actual_start"), instant(rs, "actual_end"),
                 ExecutionSource.valueOf(rs.getString("start_source")),
                 rs.getString("end_source") == null ? null : ExecutionSource.valueOf(rs.getString("end_source")),
-                rs.getString("note"), rs.getLong("version")))
+                rs.getString("note"), instant(rs, "start_synced_at"), instant(rs, "end_synced_at"),
+                rs.getLong("version")))
             .optional();
     }
 
@@ -305,9 +319,10 @@ class JdbcServiceRepository implements ServiceRepository {
     public void insertExecution(ServiceExecution e) {
         jdbc.sql("""
                 insert into service_execution (service_id, assignment_id, worker_id, actual_start, actual_end,
-                                               start_source, end_source, note, version)
-                values (:s, :a, :w, :start, :end, :startSource, :endSource, :note, 0)
+                                               start_source, end_source, note, start_synced_at, end_synced_at, version)
+                values (:s, :a, :w, :start, :end, :startSource, :endSource, :note, :startSynced, :endSynced, 0)
                 """)
+            .param("startSynced", odt(e.startSyncedAt())).param("endSynced", odt(e.endSyncedAt()))
             .param("s", e.serviceId()).param("a", e.assignmentId()).param("w", e.workerId())
             .param("start", odt(e.actualStart())).param("end", odt(e.actualEnd()))
             .param("startSource", e.startSource().name())
@@ -319,9 +334,11 @@ class JdbcServiceRepository implements ServiceRepository {
     public void updateExecution(ServiceExecution e, long expectedVersion) {
         int n = jdbc.sql("""
                 update service_execution set actual_start = :start, actual_end = :end, start_source = :startSource,
-                       end_source = :endSource, note = :note, updated_at = now(), version = version + 1
+                       end_source = :endSource, note = :note, start_synced_at = :startSynced,
+                       end_synced_at = :endSynced, updated_at = now(), version = version + 1
                 where service_id = :s and version = :version
                 """)
+            .param("startSynced", odt(e.startSyncedAt())).param("endSynced", odt(e.endSyncedAt()))
             .param("s", e.serviceId()).param("version", expectedVersion)
             .param("start", odt(e.actualStart())).param("end", odt(e.actualEnd()))
             .param("startSource", e.startSource().name())
@@ -420,6 +437,11 @@ class JdbcServiceRepository implements ServiceRepository {
     }
 
     // ================================================================== mapeo
+
+    /** Minutos reales (nulo si falta la entrada o la salida). */
+    private static Long minutes(Instant start, Instant end) {
+        return start == null || end == null ? null : java.time.Duration.between(start, end).toMinutes();
+    }
 
     private static OffsetDateTime odt(Instant i) {
         return i == null ? null : i.atOffset(ZoneOffset.UTC);

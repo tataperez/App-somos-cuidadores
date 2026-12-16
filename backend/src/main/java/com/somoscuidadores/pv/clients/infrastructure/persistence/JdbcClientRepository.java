@@ -26,7 +26,8 @@ import org.springframework.stereotype.Repository;
 class JdbcClientRepository implements ClientRepository {
 
     private static final String CLIENT_COLUMNS =
-        "c.id, c.full_name, c.tax_id, c.email, c.phone, c.billing_address, c.notes, c.status, c.created_at, c.version";
+        "c.id, c.full_name, c.tax_id, c.email, c.phone, c.billing_address, c.notes, c.notify_completion_email, c.status, "
+        + "c.created_at, c.version";
     private static final String RECIPIENT_COLUMNS =
         "id, client_id, full_name, birth_date, phone, address, postal_code, city, care_notes, status, created_at, version";
 
@@ -82,10 +83,11 @@ class JdbcClientRepository implements ClientRepository {
     public void insert(Client c) {
         ClientData d = c.data();
         jdbc.sql("""
-                insert into client (id, full_name, tax_id, email, phone, billing_address, notes, status, created_at,
-                                    updated_at, version)
-                values (:id, :name, :tax, :email, :phone, :addr, :notes, :status, :at, :at, 0)
+                insert into client (id, full_name, tax_id, email, phone, billing_address, notes, notify_completion_email,
+                                    status, created_at, updated_at, version)
+                values (:id, :name, :tax, :email, :phone, :addr, :notes, :notify, :status, :at, :at, 0)
                 """)
+            .param("notify", d.notifyCompletionEmail())
             .param("id", c.id()).param("name", d.fullName()).param("tax", d.taxId()).param("email", d.email())
             .param("phone", d.phone()).param("addr", d.billingAddress()).param("notes", d.notes())
             .param("status", c.status().name()).param("at", Timestamp.from(c.createdAt()))
@@ -97,13 +99,15 @@ class JdbcClientRepository implements ClientRepository {
         ClientData d = c.data();
         int n = jdbc.sql("""
                 update client set full_name = :name, tax_id = :tax, email = :email, phone = :phone,
-                       billing_address = :addr, notes = :notes, status = :status, updated_at = now(),
+                       billing_address = :addr, notes = :notes, notify_completion_email = :notify,
+                       status = :status, updated_at = now(),
                        version = version + 1
                 where id = :id and version = :version
                 """)
             .param("id", c.id()).param("version", expectedVersion).param("name", d.fullName())
             .param("tax", d.taxId()).param("email", d.email()).param("phone", d.phone())
             .param("addr", d.billingAddress()).param("notes", d.notes()).param("status", c.status().name())
+            .param("notify", d.notifyCompletionEmail())
             .update();
         requireOne(n);
     }
@@ -195,7 +199,8 @@ class JdbcClientRepository implements ClientRepository {
     private static Client client(ResultSet rs, int n) throws SQLException {
         return new Client(rs.getObject("id", UUID.class),
             new ClientData(rs.getString("full_name"), rs.getString("tax_id"), rs.getString("email"),
-                rs.getString("phone"), rs.getString("billing_address"), rs.getString("notes")),
+                rs.getString("phone"), rs.getString("billing_address"), rs.getString("notes"),
+                rs.getBoolean("notify_completion_email")),
             RecordStatus.valueOf(rs.getString("status")), rs.getTimestamp("created_at").toInstant(),
             rs.getLong("version"));
     }

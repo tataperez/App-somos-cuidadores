@@ -486,6 +486,43 @@ class NotificationDeliveryIT {
         email.sent.removeIf(m -> m[0].equals(mail));
     }
 
+    @Test
+    void changingTheEmailOfAWorkerWithAccessAlsoChangesHerLoginAndTheWelcomeGoesToTheNewAddress() {
+        String old = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        String taxId = dni();
+        String id = api.post("/api/v1/workers", Map.of("fullName", "Prueba Cambio", "taxId", taxId, "email", old), admin)
+            .text("id");
+        api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        deliveries.deliverDue();
+        email.sent.removeIf(m -> m[0].equals(old));
+
+        String fresh = "n-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        long version = api.get("/api/v1/workers/" + id, admin).node().get("version").asLong();
+        assertThat(api.put("/api/v1/workers/" + id, Map.of("fullName", "Prueba Cambio Nuevo", "taxId", taxId,
+            "email", fresh, "version", version), admin).status()).isEqualTo(200);
+
+        // Entra con el correo nuevo; el antiguo deja de valer
+        assertThat(api.login(fresh, PWD)).isNotBlank();
+        assertThat(api.post("/api/v1/auth/login", Map.of("email", old, "password", PWD), null).status()).isEqualTo(401);
+        assertThat(jdbc.queryForObject("select full_name from app_user where email = ?", String.class, fresh))
+            .isEqualTo("Prueba Cambio Nuevo");
+
+        // La bienvenida va a la dirección nueva y dice el usuario correcto
+        assertThat(api.post("/api/v1/workers/" + id + "/welcome", null, admin).status()).isEqualTo(200);
+        deliveries.deliverDue();
+        assertThat(email.to(old)).isEmpty();
+        assertThat(email.to(fresh)).hasSize(1);
+        assertThat(email.to(fresh).get(0)[2]).contains("Tu usuario es este correo: " + fresh);
+        email.sent.removeIf(m -> m[0].equals(fresh));
+
+        // El correo de otra cuenta no se puede usar: no cambia nada
+        version = api.get("/api/v1/workers/" + id, admin).node().get("version").asLong();
+        assertThat(api.put("/api/v1/workers/" + id, Map.of("fullName", "Prueba Cambio Nuevo", "taxId", taxId,
+            "email", "jefa@pv.test", "version", version), admin).status()).isEqualTo(409);
+        assertThat(api.get("/api/v1/workers/" + id, admin).node().get("email").asString()).isEqualTo(fresh);
+        assertThat(api.login(fresh, PWD)).isNotBlank();
+    }
+
     private List<String> deliveryStatuses(String serviceId, Worker w) {
         return jdbc.queryForList("select d.status from notification_delivery d join notification n on n.id = "
             + "d.notification_id where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid", String.class,

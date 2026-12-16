@@ -226,7 +226,7 @@ export default function ServiceDetailPage() {
           ) : s.execution ? (
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
               <dt className="text-ink/70">Programado</dt>
-              <dd>{timeMadrid(s.start)}–{timeMadrid(s.end)} · {hours(s.durationMinutes)}</dd>
+              <dd>Recogida a las {timeMadrid(s.start)} · fin previsto {timeMadrid(s.end)} · {hours(s.durationMinutes)}</dd>
               <dt className="text-ink/70">Real</dt>
               <dd>
                 {timeMadrid(s.execution.actualStart)}–{s.execution.actualEnd ? timeMadrid(s.execution.actualEnd) : 'en curso'}
@@ -235,6 +235,24 @@ export default function ServiceDetailPage() {
                   <span className="text-ink/70"> ({s.execution.differenceMinutes > 0 ? '+' : '−'}{Math.abs(s.execution.differenceMinutes)} min)</span>
                 )}
               </dd>
+              {(s.execution.startSyncedAt || s.execution.endSyncedAt) && (
+                <>
+                  <dt className="text-ink/70">Sin conexión</dt>
+                  <dd className="text-warn">
+                    {s.execution.startSyncedAt && `Entrada guardada en el móvil y recibida a las ${timeMadrid(s.execution.startSyncedAt)}. `}
+                    {s.execution.endSyncedAt && `Finalización guardada en el móvil y recibida a las ${timeMadrid(s.execution.endSyncedAt)}. `}
+                    La hora es la del móvil; revísala si no cuadra.
+                  </dd>
+                </>
+              )}
+              {s.status === 'ASIGNADO' && !s.execution.actualEnd && new Date(s.end).getTime() < Date.now() && (
+                <>
+                  <dt className="text-ink/70">Aviso</dt>
+                  <dd className="font-medium text-warn">
+                    Ya debería haber terminado y el trabajador no lo ha finalizado. No se cierra solo: confirma la hora real y regístrala.
+                  </dd>
+                </>
+              )}
               <dt className="text-ink/70">Registrado por</dt>
               <dd>
                 {s.execution.startSource === 'TRABAJADOR' ? 'Entrada fichada por el trabajador' : 'Entrada registrada por la oficina'}

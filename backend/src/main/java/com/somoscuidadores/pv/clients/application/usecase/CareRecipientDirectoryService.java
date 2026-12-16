@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.clients.application.usecase;
 
+import com.somoscuidadores.pv.shared.domain.model.RecordStatus;
 import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase;
 import com.somoscuidadores.pv.clients.application.port.output.ClientRepository;
 import java.util.List;
@@ -23,6 +24,14 @@ public class CareRecipientDirectoryService implements CareRecipientDirectoryUseC
     @Transactional(readOnly = true)
     public Optional<RecipientInfo> find(UUID recipientId) {
         return clients.recipientInfo(recipientId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ClientContact> completionEmailContact(UUID clientId) {
+        return clients.findById(clientId)
+            .filter(c -> c.status() == RecordStatus.ACTIVO && c.data().notifyCompletionEmail() && c.data().email() != null)
+            .map(c -> new ClientContact(c.id(), c.data().fullName(), c.data().email()));
     }
 
     @Override

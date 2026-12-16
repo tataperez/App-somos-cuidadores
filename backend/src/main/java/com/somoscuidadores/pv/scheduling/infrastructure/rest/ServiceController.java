@@ -14,6 +14,7 @@ import com.somoscuidadores.pv.scheduling.domain.model.ExecutionSource;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentSource;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
+import com.somoscuidadores.pv.scheduling.domain.model.ServicePhase;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
 import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
@@ -85,7 +86,8 @@ class ServiceController {
 
     /** {@code differenceMinutes}: reales − programados (positivo si duró más de lo previsto). */
     record ExecutionResponse(Instant actualStart, Instant actualEnd, Long actualMinutes, Long differenceMinutes,
-                             ExecutionSource startSource, ExecutionSource endSource, String note) {
+                             ExecutionSource startSource, ExecutionSource endSource, String note,
+                             Instant startSyncedAt, Instant endSyncedAt) {
 
         static ExecutionResponse from(ServiceExecution e, long scheduledMinutes) {
             if (e == null) {
@@ -93,7 +95,8 @@ class ServiceController {
             }
             Long minutes = e.actualMinutes();
             return new ExecutionResponse(e.actualStart(), e.actualEnd(), minutes,
-                minutes == null ? null : minutes - scheduledMinutes, e.startSource(), e.endSource(), e.note());
+                minutes == null ? null : minutes - scheduledMinutes, e.startSource(), e.endSource(), e.note(),
+                e.startSyncedAt(), e.endSyncedAt());
         }
     }
 
@@ -132,7 +135,7 @@ class ServiceController {
     // ------------------------------------------------------------------ endpoints
 
     @GetMapping
-    @Operation(summary = "Servicios por rango de fechas (Europe/Madrid), estado, trabajador, cliente o texto")
+    @Operation(summary = "Servicios por rango de fechas (Europe/Madrid), estado, seguimiento, trabajador, cliente o texto")
     PageResult<ServiceSummary> search(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -140,9 +143,10 @@ class ServiceController {
             @RequestParam(required = false) UUID workerId,
             @RequestParam(required = false) UUID clientId,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) ServicePhase phase,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return services.search(new ServiceQuery(from, to, status, workerId, clientId, q), new PageQuery(page, size));
+        return services.search(new ServiceQuery(from, to, status, workerId, clientId, q, phase), new PageQuery(page, size));
     }
 
     @GetMapping("/conflicts")

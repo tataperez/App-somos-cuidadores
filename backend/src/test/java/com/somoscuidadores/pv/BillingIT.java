@@ -52,7 +52,16 @@ class BillingIT {
 
     static final String ADMIN_PASSWORD = "arranque seguro 2026!";
     static final String PWD = "contraseña de prueba 1";
-    static final LocalDate DAY = LocalDate.now(BusinessTime.ZONE).plusDays(3);
+    /** Un día laborable (las cifras esperadas usan la tarifa de lunes a viernes, no la de fin de semana). */
+    static final LocalDate DAY = weekday(LocalDate.now(BusinessTime.ZONE).plusDays(3));
+
+    static LocalDate weekday(LocalDate d) {
+        LocalDate day = d;
+        while (day.getDayOfWeek() == java.time.DayOfWeek.SATURDAY || day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) {
+            day = day.plusDays(1);
+        }
+        return day;
+    }
     static boolean generalRateCreated;
 
     @Container

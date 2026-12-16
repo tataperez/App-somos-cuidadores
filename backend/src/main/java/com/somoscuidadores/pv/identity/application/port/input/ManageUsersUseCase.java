@@ -12,4 +12,10 @@ public interface ManageUsersUseCase {
     UserView create(CreateUserCommand command, Actor actor);
 
     UserView update(UUID userId, UpdateUserCommand command, Actor actor);
+
+    /**
+     * Cambia el correo (y por tanto el usuario para entrar). Sin cambios si ya es ese correo; error si lo usa otra
+     * cuenta. Las sesiones abiertas se mantienen.
+     */
+    UserView changeEmail(UUID userId, String newEmail, Actor actor);
 }

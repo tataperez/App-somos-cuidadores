@@ -108,7 +108,7 @@ describe('clientes', () => {
     await userEvent.type(within(form).getByLabelText('DNI / NIE / CIF'), '12345678Z')
     await userEvent.click(within(form).getByRole('button', { name: 'Crear cliente' }))
     expect(await within(form).findByText('Ya existe un cliente con ese DNI/NIE/CIF.')).toBeInTheDocument()
-    expect(sent).toEqual({ fullName: 'Lola Martín', taxId: '12345678Z' }) // los campos vacíos no se envían
+    expect(sent).toEqual({ fullName: 'Lola Martín', taxId: '12345678Z', notifyCompletionEmail: false }) // los campos vacíos no se envían
 
     await userEvent.click(within(form).getByRole('button', { name: 'Crear cliente' }))
     expect(await screen.findByRole('heading', { name: 'Lola Martín' })).toBeInTheDocument()

@@ -49,11 +49,13 @@ class ClientController {
 
     // ------------------------------------------------------------------ DTO
 
+    /** {@code notifyCompletionEmail}: el cliente ha pedido un correo al finalizar cada servicio (por defecto, no). */
     record ClientRequest(String fullName, String taxId, String email, String phone, String billingAddress,
-                         String notes, Long version) {
+                         String notes, Boolean notifyCompletionEmail, Long version) {
 
         ClientData toData() {
-            return ClientData.of(fullName, taxId, email, phone, billingAddress, notes);
+            return ClientData.of(fullName, taxId, email, phone, billingAddress, notes,
+                Boolean.TRUE.equals(notifyCompletionEmail));
         }
     }
 
@@ -79,14 +81,14 @@ class ClientController {
     }
 
     record ClientResponse(UUID id, String fullName, String taxId, String email, String phone, String billingAddress,
-                          String notes, RecordStatus status, Instant createdAt, long version,
-                          List<RecipientResponse> recipients) {
+                          String notes, boolean notifyCompletionEmail, RecordStatus status, Instant createdAt,
+                          long version, List<RecipientResponse> recipients) {
 
         static ClientResponse from(ClientDetail detail) {
             var c = detail.client();
             var d = c.data();
             return new ClientResponse(c.id(), d.fullName(), d.taxId(), d.email(), d.phone(), d.billingAddress(),
-                d.notes(), c.status(), c.createdAt(), c.version(),
+                d.notes(), d.notifyCompletionEmail(), c.status(), c.createdAt(), c.version(),
                 detail.recipients().stream().map(RecipientResponse::from).toList());
         }
     }

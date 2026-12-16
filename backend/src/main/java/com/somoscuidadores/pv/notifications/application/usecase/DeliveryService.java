@@ -1,5 +1,7 @@
 package com.somoscuidadores.pv.notifications.application.usecase;
 
+import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository.ClaimedEmail;
 import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase;
 import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase.UserContact;
 import com.somoscuidadores.pv.notifications.application.port.input.DeliverNotificationsUseCase;
@@ -43,6 +45,7 @@ public class DeliveryService implements DeliverNotificationsUseCase {
     static final Duration LEASE = Duration.ofMinutes(5);
 
     private final DeliveryRepository deliveries;
+    private final ContactEmailRepository contactEmails;
     private final PreferenceRepository preferences;
     private final PushSubscriptionRepository subscriptions;
     private final ObjectProvider<EmailSender> email;
@@ -53,11 +56,13 @@ public class DeliveryService implements DeliverNotificationsUseCase {
     private final Clock clock;
     private final String publicUrl;
 
-    public DeliveryService(DeliveryRepository deliveries, PreferenceRepository preferences,
+    public DeliveryService(DeliveryRepository deliveries, ContactEmailRepository contactEmails,
+                           PreferenceRepository preferences,
                            PushSubscriptionRepository subscriptions, ObjectProvider<EmailSender> email,
                            PushSender push, UserDirectoryUseCase users, TransactionTemplate tx, JsonMapper json,
                            Clock clock, @Value("${app.public-url:http://localhost:5173}") String publicUrl) {
         this.deliveries = deliveries;
+        this.contactEmails = contactEmails;
         this.preferences = preferences;
         this.subscriptions = subscriptions;
         this.email = email;
@@ -73,17 +78,54 @@ public class DeliveryService implements DeliverNotificationsUseCase {
     public int deliverDue() {
         Instant now = clock.instant();
         List<Claimed> batch = tx.execute(s -> deliveries.claimDue(now, now.plus(LEASE), BATCH));
-        if (batch == null) {
+        int done = 0;
+        if (batch != null) {
+            for (Claimed d : batch) {
+                try {
+                    deliver(d);
+                } catch (RuntimeException e) {
+                    failed(d, e);
+                }
+            }
+            done = batch.size();
+        }
+        return done + deliverContactEmails(now);
+    }
+
+    /** Correos a personas sin cuenta (clientes): mismo lote, reserva y reintentos que los avisos. */
+    private int deliverContactEmails(Instant now) {
+        List<ClaimedEmail> batch = tx.execute(s -> contactEmails.claimDue(now, now.plus(LEASE), BATCH));
+        if (batch == null || batch.isEmpty()) {
             return 0;
         }
-        for (Claimed d : batch) {
+        EmailSender sender = email.getIfAvailable();
+        for (ClaimedEmail e : batch) {
             try {
-                deliver(d);
-            } catch (RuntimeException e) {
-                failed(d, e);
+                if (sender == null) {
+                    contactEmails.fail(e.id(), "Correo desactivado");
+                    continue;
+                }
+                sender.send(e.to(), e.subject(), contactText(e));
+                contactEmails.markSent(e.id(), clock.instant());
+            } catch (RuntimeException ex) {
+                String error = truncate(ex.getClass().getSimpleName() + ": " + ex.getMessage());
+                Optional<Duration> wait = Delivery.retryDelay(e.attempts());
+                if (wait.isPresent()) {
+                    log.warn("Correo a contacto {} fallido (intento {}): {}", e.id(), e.attempts(), error);
+                    contactEmails.retry(e.id(), clock.instant().plus(wait.get()), error);
+                } else {
+                    log.error("Correo a contacto {} FALLIDO tras {} intentos: {}", e.id(), e.attempts(), error);
+                    contactEmails.fail(e.id(), error);
+                }
             }
         }
         return batch.size();
+    }
+
+    String contactText(ClaimedEmail e) {
+        return "Hola, " + e.name() + ":\n\n" + e.body() + "\n\n"
+            + "—\nSomos Cuidadores PV. Recibe este correo porque pidió que le avisáramos al finalizar cada servicio. "
+            + "Si prefiere no recibirlo, díganoslo y lo desactivaremos.\n";
     }
 
     private void deliver(Claimed d) {

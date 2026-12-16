@@ -2,7 +2,7 @@ import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
   ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
-  RecipientOption, ServiceDetail, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
+  RecipientOption, ServiceDetail, ServicePhase, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
 
@@ -135,6 +135,7 @@ export interface ServiceSearch {
   from?: string
   to?: string
   status?: ServiceStatus | ''
+  phase?: ServicePhase | ''
   workerId?: string
   q?: string
   page?: number
@@ -296,8 +297,11 @@ export const agendaApi = {
     apiFetch<AgendaItem>(`/api/v1/workers/me/offers/${assignmentId}/accept`, { method: 'POST', body: {} }),
   reject: (assignmentId: string, note?: string) =>
     apiFetch<void>(`/api/v1/workers/me/offers/${assignmentId}/reject`, { method: 'POST', body: { note } }),
-  checkIn: (serviceId: string) =>
-    apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-in`, { method: 'POST' }),
-  checkOut: (serviceId: string, body: { note?: string; serviceKm?: number }) =>
+  /** {@code occurredAt}: solo al enviar un fichaje guardado sin conexión (hora del móvil). */
+  checkIn: (serviceId: string, occurredAt?: string) =>
+    apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-in`,
+      { method: 'POST', body: occurredAt ? { occurredAt } : undefined }),
+  /** Finaliza el servicio. {@code occurredAt}: solo si se finalizó sin conexión (hora del móvil). */
+  checkOut: (serviceId: string, body: { note?: string; serviceKm?: number; occurredAt?: string }) =>
     apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-out`, { method: 'POST', body }),
 }

@@ -4,6 +4,7 @@ import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUs
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
@@ -14,10 +15,15 @@ import java.util.UUID;
  */
 public interface ServiceExecutionUseCase {
 
-    AgendaItem checkIn(UUID serviceId, Actor actor);
+    /** @param occurredAt hora guardada en el móvil si se fichó sin conexión; {@code null} = hora del servidor */
+    AgendaItem checkIn(UUID serviceId, Instant occurredAt, Actor actor);
 
-    /** {@code serviceKm}: km recorridos durante el servicio (acompañamientos, recados), opcional. */
-    AgendaItem checkOut(UUID serviceId, String note, BigDecimal serviceKm, Actor actor);
+    /**
+     * Finaliza el servicio (queda REALIZADO) y avisa a la oficina y, si lo pidió, al cliente.
+     * {@code serviceKm}: km recorridos durante el servicio (acompañamientos, recados), opcional.
+     * @param occurredAt hora guardada en el móvil si se finalizó sin conexión; {@code null} = hora del servidor
+     */
+    AgendaItem checkOut(UUID serviceId, String note, BigDecimal serviceKm, Instant occurredAt, Actor actor);
 
     ServiceDetail recordByOffice(UUID serviceId, ExecutionInput input, Actor actor);
 

@@ -108,6 +108,7 @@ function NewClientForm({ onCancel }: { onCancel: () => void }) {
     } catch (e) {
       setError(applyServerError(e, setFieldError, {
         'nif-invalido': 'taxId', 'nif-duplicado': 'taxId', 'email-invalido': 'email', 'telefono-invalido': 'phone',
+        'email-obligatorio-para-avisos': 'email',
       }))
     }
   }
@@ -143,6 +144,15 @@ export function ClientFields({ register, errors }: {
       <TextField label="Dirección de facturación" className="sm:col-span-2"
         error={errors.billingAddress?.message} {...register('billingAddress')} />
       <TextField label="Notas" className="sm:col-span-2" error={errors.notes?.message} {...register('notes')} />
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 sm:col-span-2">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" {...register('notifyCompletionEmail')} />
+        <span>
+          <span className="block font-medium">Avisarle por correo al finalizar cada servicio</span>
+          <span className="block text-sm text-muted">
+            Solo si el cliente lo ha pedido. Recibirá quién hizo el servicio, la fecha y la hora real de finalización.
+          </span>
+        </span>
+      </label>
     </>
   )
 }

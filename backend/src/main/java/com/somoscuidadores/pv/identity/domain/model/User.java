@@ -9,7 +9,7 @@ import java.util.UUID;
 public class User {
 
     private final UUID id;
-    private final EmailAddress email;
+    private EmailAddress email;
     private String fullName;
     private String passwordHash;
     private Role role;
@@ -84,6 +84,11 @@ public class User {
         this.passwordChangedAt = now;
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
+    }
+
+    /** Cambia el correo, que es también el usuario para entrar. La unicidad la comprueba el caso de uso. */
+    public void changeEmail(EmailAddress newEmail) {
+        this.email = Objects.requireNonNull(newEmail);
     }
 
     public void rename(String newName) {
