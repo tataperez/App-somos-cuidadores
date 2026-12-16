@@ -25,6 +25,16 @@ public interface SendNotificationsUseCase {
      * @param dedupeKey hecho que origina el aviso (p. ej. "DISPONIBLE:" + id de la propuesta)
      * @param link      ruta de la aplicación a la que lleva el aviso
      */
+    /**
+     * Correo a una persona sin cuenta en la app (p. ej. un cliente que lo ha pedido). Solo se apunta si el envío de
+     * correo está configurado; la misma clave y dirección no se envían dos veces.
+     */
+    void emailContact(ContactMessage message);
+
+    /** @param dedupeKey hecho que origina el correo (p. ej. "FINALIZADO:" + id del servicio) */
+    record ContactMessage(String to, String name, String subject, String body, UUID serviceId, String dedupeKey) {
+    }
+
     record Message(NotificationKind kind, String title, String body, String link, UUID serviceId, String dedupeKey) {
     }
 }

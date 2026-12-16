@@ -15,13 +15,16 @@ public enum NotificationKind {
     /** Al trabajador: el día anterior, recordatorio de su servicio. */
     SERVICIO_RECORDATORIO,
     /** Al trabajador: ya tiene acceso a la app (dirección y usuario; nunca la contraseña). */
-    BIENVENIDA;
+    BIENVENIDA,
+    /** A la oficina: un trabajador ha finalizado un servicio (con la hora real). */
+    SERVICIO_FINALIZADO;
 
     /**
      * Si se envía también por correo. «Ya no disponible» va solo a la app y al push: puede llegar a decenas de
-     * personas a la vez y el correo «disponible» que no se llegó a enviar ya se cancela.
+     * personas a la vez y el correo «disponible» que no se llegó a enviar ya se cancela. «Finalizado», igual.
      */
     public boolean byEmail() {
-        return this != SERVICIO_NO_DISPONIBLE;
+        // «Finalizado» llega a la oficina en cada servicio: en la app y por push, sin llenar su correo
+        return this != SERVICIO_NO_DISPONIBLE && this != SERVICIO_FINALIZADO;
     }
 }

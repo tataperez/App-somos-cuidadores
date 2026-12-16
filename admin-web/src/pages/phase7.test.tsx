@@ -22,7 +22,10 @@ function renderAt(path: string) {
   )
 }
 
-beforeEach(() => setAccessToken(null))
+beforeEach(() => {
+  setAccessToken(null)
+  window.localStorage.clear()
+})
 afterEach(() => vi.unstubAllGlobals())
 
 const MIN = 60_000
@@ -53,7 +56,7 @@ describe('fichaje del trabajador', () => {
     status: 'ACTIVO', hasAccess: true, createdAt: '2026-11-01T10:00:00Z', version: 0, qualifications: [], availability: [], absences: [],
   }
 
-  it('ficha la entrada, luego la salida con los km hechos con la persona', async () => {
+  it('ficha la entrada y finaliza el servicio tras confirmarlo, con los km hechos con la persona', async () => {
     const start = new Date(Date.now() + 30 * MIN).toISOString()
     const end = new Date(Date.now() + 150 * MIN).toISOString()
     const inAt = new Date(Date.now()).toISOString()
@@ -75,16 +78,76 @@ describe('fichaje del trabajador', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Fichar entrada' }))
     expect(await screen.findByText(`En curso desde las ${timeMadrid(inAt)}`)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Fichar salida' }))
-    const form = screen.getByRole('form', { name: 'Fichar salida' })
+    await userEvent.click(screen.getByRole('button', { name: 'Finalizar servicio' }))
+    const form = screen.getByRole('form', { name: 'Finalizar servicio' })
+    expect(within(form).getByText('¿Estás seguro de que deseas finalizar este servicio?')).toBeInTheDocument()
     await userEvent.type(within(form).getByLabelText('Km con la persona (opcional)'), 'muchos')
-    await userEvent.click(within(form).getByRole('button', { name: 'Confirmar salida' }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Sí, finalizar' }))
     expect(within(form).getByText('Indica un número de km entre 0 y 2000')).toBeInTheDocument()
     await userEvent.clear(within(form).getByLabelText('Km con la persona (opcional)'))
     await userEvent.type(within(form).getByLabelText('Km con la persona (opcional)'), '8,5')
-    await userEvent.click(within(form).getByRole('button', { name: 'Confirmar salida' }))
-    expect(await screen.findByText(`Realizado: ${timeMadrid(inAt)}–${timeMadrid(end)}`)).toBeInTheDocument()
+    await userEvent.click(within(form).getByRole('button', { name: 'Sí, finalizar' }))
+    expect(await screen.findByText(new RegExp(`^Finalizado: ${timeMadrid(inAt)}–${timeMadrid(end)}`))).toHaveTextContent('· 2 h 30 min')
+    expect(screen.getByText(/Servicio finalizado a las .*Hemos avisado a la oficina/)).toBeInTheDocument()
+    // La hora la pone el servidor: el móvil no la envía
     expect(checkOutBody).toEqual({ serviceKm: 8.5 })
+  })
+
+  it('sin conexión guarda la finalización con la hora en que se pulsó y la envía al volver la conexión', async () => {
+    const start = new Date(Date.now() - 60 * MIN).toISOString()
+    const end = new Date(Date.now() + 60 * MIN).toISOString()
+    const inAt = new Date(Date.now() - 55 * MIN).toISOString()
+    const item: AgendaItem = { serviceId: 's1', assignmentId: 'a1', start, end, typeName: 'Acompañamiento',
+      recipientName: 'Dolores Pérez', address: 'Calle Luna 5', status: 'ASIGNADO', actualStart: inAt }
+    let online = false
+    let synced: { occurredAt?: string; serviceKm?: number } | undefined
+    mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(user('TRABAJADOR'))),
+      'GET /api/v1/workers/me': () => json(me),
+      'GET /api/v1/workers/me/services': () => json([synced ? { ...item, status: 'REALIZADO', actualEnd: synced.occurredAt } : item]),
+      'GET /api/v1/workers/me/offers': () => json([]),
+      'POST /api/v1/workers/me/services/s1/check-out': (body) => {
+        if (!online) throw new TypeError('Failed to fetch')
+        synced = body as typeof synced
+        return json({ ...item, status: 'REALIZADO', actualEnd: synced?.occurredAt })
+      },
+    })
+    renderAt('/trabajador')
+    await userEvent.click(await screen.findByRole('button', { name: 'Finalizar servicio' }))
+    const before = Date.now()
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, finalizar' }))
+    expect(await screen.findByText(/Sin conexión: hemos guardado la finalización/)).toBeInTheDocument()
+    expect(screen.getByText('Guardado sin conexión: se enviará cuando vuelva la conexión.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Finalizar servicio' })).not.toBeInTheDocument()
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    expect(await screen.findByText('Se ha enviado el fichaje que guardaste sin conexión.')).toBeInTheDocument()
+    // Se envía la hora en que se pulsó, no la de llegada
+    const occurred = new Date(synced?.occurredAt ?? '').getTime()
+    expect(occurred).toBeGreaterThanOrEqual(before - 1000)
+    expect(occurred).toBeLessThanOrEqual(Date.now())
+    expect(screen.queryByText('Guardado sin conexión: se enviará cuando vuelva la conexión.')).not.toBeInTheDocument()
+    expect(Object.keys(window.localStorage).filter((k) => k.startsWith('pv-fichajes-pendientes'))).toHaveLength(0)
+  })
+
+  it('si el servicio ya estaba finalizado (doble pulsación o reenvío) lo dice sin dar error', async () => {
+    const item: AgendaItem = { serviceId: 's1', assignmentId: 'a1', start: new Date(Date.now() - 60 * MIN).toISOString(),
+      end: new Date(Date.now() + 60 * MIN).toISOString(), typeName: 'Aseo', recipientName: 'Luis', address: 'Calle Mar 1',
+      status: 'ASIGNADO', actualStart: new Date(Date.now() - 50 * MIN).toISOString() }
+    const api = mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(user('TRABAJADOR'))),
+      'GET /api/v1/workers/me': () => json(me),
+      'GET /api/v1/workers/me/services': () => json([item]),
+      'GET /api/v1/workers/me/offers': () => json([]),
+      'POST /api/v1/workers/me/services/s1/check-out': () => problem(422, 'salida-ya-fichada', 'Ya fichaste la salida de este servicio.'),
+    })
+    renderAt('/trabajador')
+    await userEvent.click(await screen.findByRole('button', { name: 'Finalizar servicio' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, finalizar' }))
+    expect(await screen.findByText('Este servicio ya estaba finalizado.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(api.count('POST /api/v1/workers/me/services/s1/check-out')).toBe(1)
   })
 
   it('no ofrece fichar antes de tiempo y explica el error del servidor', async () => {

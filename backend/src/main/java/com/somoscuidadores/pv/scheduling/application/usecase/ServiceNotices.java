@@ -3,11 +3,13 @@ package com.somoscuidadores.pv.scheduling.application.usecase;
 import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.Message;
+import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.ContactMessage;
 import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
 import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository;
 import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
 import com.somoscuidadores.pv.shared.time.BusinessTime;
 import com.somoscuidadores.pv.workers.application.port.input.WorkerDirectoryUseCase;
@@ -33,6 +35,7 @@ class ServiceNotices {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES);
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm", ES);
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d/M 'a las' HH:mm", ES);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", ES);
     static final String WORKER_LINK = "/trabajador";
 
     private final SendNotificationsUseCase notifications;
@@ -115,6 +118,50 @@ class ServiceNotices {
             a.typeName() + " · " + a.recipientName() + " · " + start.format(DAY) + ", " + start.format(HOUR) + "–"
                 + end.format(HOUR) + " · " + a.address() + ".",
             WORKER_LINK, a.serviceId(), "RECORDATORIO:" + a.serviceId() + ":" + a.workerId() + ":" + a.start()));
+    }
+
+    /**
+     * El trabajador finalizó el servicio: aviso a la oficina (app y push) y, si el cliente lo pidió, correo al cliente.
+     * La clave es el servicio, así una repetición nunca duplica el aviso.
+     */
+    void completed(CareService s, WorkerInfo worker, ServiceExecution e) {
+        var recipient = recipients.find(s.careRecipientId());
+        String person = recipient.map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
+        String client = recipient.map(CareRecipientDirectoryUseCase.RecipientInfo::clientName).orElse("");
+        var end = e.actualEnd().atZone(BusinessTime.ZONE);
+        String date = end.format(DATE);
+        String hour = end.format(HOUR);
+        String duration = duration(e.actualMinutes());
+        String ref = reference(s.id());
+        String offline = e.endSyncedAt() == null ? ""
+            : " Registrado sin conexión; recibido a las " + e.endSyncedAt().atZone(BusinessTime.ZONE).format(HOUR) + ".";
+        notifications.sendToOffice(new Message(NotificationKind.SERVICIO_FINALIZADO, "Servicio finalizado",
+            "El trabajador " + worker.fullName() + " ha completado el servicio de " + person
+                + (client.isBlank() || client.equals(person) ? "" : " (cliente: " + client + ")")
+                + " el día " + date + " a las " + hour + ". Duración real: " + duration + ". Servicio " + ref + "."
+                + offline,
+            "/panel/servicios/" + s.id(), s.id(), "FINALIZADO:" + s.id()));
+        recipient.flatMap(r -> recipients.completionEmailContact(r.clientId())).ifPresent(c ->
+            notifications.emailContact(new ContactMessage(c.email(), c.fullName(), "Servicio finalizado",
+                worker.fullName() + " ha finalizado el servicio de " + person + " el día " + date + " a las " + hour
+                    + " (hora de Madrid). Inicio: " + e.actualStart().atZone(BusinessTime.ZONE).format(HOUR)
+                    + ". Duración: " + duration + ".\nReferencia del servicio: " + ref + ".",
+                s.id(), "FINALIZADO:" + s.id())));
+    }
+
+    /** "1 h 30 min", "45 min". */
+    static String duration(Long minutes) {
+        if (minutes == null) {
+            return "—";
+        }
+        long h = minutes / 60;
+        long m = minutes % 60;
+        return h == 0 ? m + " min" : m == 0 ? h + " h" : h + " h " + m + " min";
+    }
+
+    /** Referencia corta y legible del servicio (primeros 8 caracteres de su identificador). */
+    static String reference(UUID id) {
+        return id.toString().substring(0, 8).toUpperCase(Locale.ROOT);
     }
 
     private void noLongerAvailable(CareService s, List<Assignment> withdrawn, String why) {

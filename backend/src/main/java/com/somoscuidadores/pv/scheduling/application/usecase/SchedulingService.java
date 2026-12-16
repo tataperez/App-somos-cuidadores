@@ -112,7 +112,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     @Override
     @Transactional(readOnly = true)
     public PageResult<ServiceSummary> search(ServiceQuery query, PageQuery page) {
-        return services.search(query, page);
+        return services.search(query, page, clock.instant());
     }
 
     @Override

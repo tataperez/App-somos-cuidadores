@@ -15,6 +15,10 @@ export const clientSchema = z.object({
   phone: optionalPhone,
   billingAddress: optionalText(300),
   notes: optionalText(2000),
+  /** Consentimiento: correo al cliente al finalizar cada servicio (desactivado por defecto). */
+  notifyCompletionEmail: z.boolean().optional(),
+}).refine((v) => !v.notifyCompletionEmail || !!v.email?.trim(), {
+  path: ['email'], message: 'Indica el correo del cliente para poder avisarle',
 })
 export type ClientForm = z.infer<typeof clientSchema>
 

@@ -89,6 +89,8 @@ export default function ClientDetailPage() {
             <dt className="text-ink/70">Correo</dt><dd className="break-all">{client.email ?? '—'}</dd>
             <dt className="text-ink/70">Facturación</dt><dd>{client.billingAddress ?? '—'}</dd>
             <dt className="text-ink/70">Notas</dt><dd className="whitespace-pre-line">{client.notes ?? '—'}</dd>
+            <dt className="text-ink/70">Aviso al finalizar</dt>
+            <dd>{client.notifyCompletionEmail ? 'Sí, por correo' : 'No'}</dd>
           </dl>
         )}
       </Section>
@@ -159,6 +161,7 @@ function EditClientForm({ client, onCancel, onSaved }: {
       defaultValues: {
         fullName: client.fullName, taxId: client.taxId ?? '', email: client.email ?? '', phone: client.phone ?? '',
         billingAddress: client.billingAddress ?? '', notes: client.notes ?? '',
+        notifyCompletionEmail: client.notifyCompletionEmail ?? false,
       },
     })
   const onSubmit = async (v: ClientForm) => {
@@ -168,6 +171,7 @@ function EditClientForm({ client, onCancel, onSaved }: {
     } catch (e) {
       setError(applyServerError(e, setFieldError, {
         'nif-invalido': 'taxId', 'nif-duplicado': 'taxId', 'email-invalido': 'email', 'telefono-invalido': 'phone',
+        'email-obligatorio-para-avisos': 'email',
       }))
     }
   }

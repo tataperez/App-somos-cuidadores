@@ -19,7 +19,8 @@ public interface ServiceRepository {
 
     // ------------------------------------------------------------------ servicios
 
-    PageResult<ServiceSummary> search(ServiceQuery query, PageQuery page);
+    /** @param now para el seguimiento (en curso, sin finalizar...) */
+    PageResult<ServiceSummary> search(ServiceQuery query, PageQuery page, Instant now);
 
     Optional<CareService> findById(UUID id);
 

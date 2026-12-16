@@ -1,5 +1,7 @@
 package com.somoscuidadores.pv.notifications.application.usecase;
 
+import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository;
+import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository.PendingEmail;
 import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase;
 import com.somoscuidadores.pv.identity.domain.model.Permission;
 import com.somoscuidadores.pv.notifications.application.port.input.MyNotificationsUseCase;
@@ -38,6 +40,7 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
 
     private final NotificationRepository notifications;
     private final DeliveryRepository deliveries;
+    private final ContactEmailRepository contactEmails;
     private final PreferenceRepository preferences;
     private final PushSubscriptionRepository subscriptions;
     private final ObjectProvider<EmailSender> email;
@@ -46,11 +49,12 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     private final Clock clock;
 
     public NotificationService(NotificationRepository notifications, DeliveryRepository deliveries,
-                               PreferenceRepository preferences, PushSubscriptionRepository subscriptions,
+                               ContactEmailRepository contactEmails, PreferenceRepository preferences, PushSubscriptionRepository subscriptions,
                                ObjectProvider<EmailSender> email, PushSender push, UserDirectoryUseCase users,
                                Clock clock) {
         this.notifications = notifications;
         this.deliveries = deliveries;
+        this.contactEmails = contactEmails;
         this.preferences = preferences;
         this.subscriptions = subscriptions;
         this.email = email;
@@ -84,6 +88,16 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
         if (p.pushEnabled() && push.enabled() && subscriptions.any(n.recipientUserId())) {
             deliveries.insert(UUID.randomUUID(), n.id(), Channel.PUSH, now);
         }
+    }
+
+    @Override
+    @Transactional
+    public void emailContact(ContactMessage m) {
+        if (email.getIfAvailable() == null || m.to() == null || m.to().isBlank()) {
+            return; // sin correo configurado no se apunta nada (como en los avisos a usuarios)
+        }
+        contactEmails.insertIfAbsent(new PendingEmail(UUID.randomUUID(), m.to().strip(), m.name(), m.subject(),
+            m.body(), m.serviceId(), m.dedupeKey()), clock.instant());
     }
 
     @Override

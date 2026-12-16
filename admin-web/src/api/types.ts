@@ -85,6 +85,8 @@ export interface Client {
   phone: string | null
   billingAddress: string | null
   notes: string | null
+  /** El cliente pidió un correo al finalizar cada servicio. */
+  notifyCompletionEmail?: boolean
   status: RecordStatus
   createdAt: string
   version: number
@@ -216,6 +218,24 @@ export interface ServiceSummary {
   workerId: string | null
   workerName: string | null
   openProposals: number
+  /** Horas reales (si se fichó o la oficina las registró). */
+  actualStart?: string
+  actualEnd?: string
+  actualMinutes?: number
+  /** La finalización se registró sin conexión y llegó después. */
+  endedOffline?: boolean
+  /** Asignado y pasada su hora prevista de fin sin finalizar: no se cierra solo. */
+  overdue?: boolean
+}
+
+/** Seguimiento de la ejecución (filtro de la oficina). */
+export type ServicePhase = 'PENDIENTE_INICIO' | 'EN_CURSO' | 'FINALIZADO' | 'SIN_FINALIZAR'
+
+export const SERVICE_PHASE_LABEL: Record<ServicePhase, string> = {
+  PENDIENTE_INICIO: 'Pendientes de inicio',
+  EN_CURSO: 'En curso',
+  FINALIZADO: 'Finalizados',
+  SIN_FINALIZAR: 'Sin finalizar (fuera de hora)',
 }
 
 export interface ServiceAssignment {
@@ -263,6 +283,9 @@ export interface ServiceExecution {
   startSource: ExecutionSource
   endSource?: ExecutionSource
   note?: string
+  /** Si se fichó sin conexión: cuándo llegó al servidor (la hora real es la del móvil). */
+  startSyncedAt?: string
+  endSyncedAt?: string
 }
 
 export interface RecipientOption {
@@ -376,7 +399,7 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
 
 export type NotificationKind =
   | 'SERVICIO_DISPONIBLE' | 'SERVICIO_CONFIRMADO' | 'SERVICIO_NO_DISPONIBLE' | 'SERVICIO_CANCELADO' | 'SERVICIO_ACEPTADO'
-  | 'SERVICIO_RECORDATORIO' | 'BIENVENIDA'
+  | 'SERVICIO_RECORDATORIO' | 'BIENVENIDA' | 'SERVICIO_FINALIZADO'
 
 /** Cómo recibe los avisos la persona (Fase 9). */
 export interface NotificationSettings {

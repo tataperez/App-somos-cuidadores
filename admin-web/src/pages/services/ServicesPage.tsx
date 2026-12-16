@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/client'
 import { servicesApi, serviceTypesApi } from '../../api/records'
 import {
-  SERVICE_STATUS_LABEL, type Page, type RecipientOption, type ServiceStatus, type ServiceSummary, type ServiceType,
+  SERVICE_PHASE_LABEL, SERVICE_STATUS_LABEL, type Page, type RecipientOption, type ServicePhase, type ServiceStatus,
+  type ServiceSummary, type ServiceType,
 } from '../../api/types'
 import { addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid, useLatest } from '../../components/common'
 import { RecipientPicker } from '../../components/pickers'
@@ -22,6 +23,28 @@ export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
   return <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[status]}`}>{SERVICE_STATUS_LABEL[status]}</span>
 }
 
+/** "1 h 52 min" a partir de minutos. */
+export function minutesLabel(minutes?: number | null): string | null {
+  if (minutes == null || minutes < 0) return null
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`
+}
+
+/** Horas reales de un servicio en la lista: recogida programada, inicio y fin reales y duración. */
+function RealTimes({ s }: { s: ServiceSummary }) {
+  if (!s.actualStart && !s.overdue) return null
+  const d = minutesLabel(s.actualMinutes)
+  return (
+    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted">
+      <span>Recogida programada <span className="font-medium text-ink">{timeMadrid(s.start)}</span></span>
+      <span>Inicio real <span className="font-medium text-ink">{s.actualStart ? timeMadrid(s.actualStart) : '—'}</span></span>
+      <span>Fin real <span className="font-medium text-ink">{s.actualEnd ? timeMadrid(s.actualEnd) : '—'}</span></span>
+      {d && <span>Duración <span className="font-medium text-ink">{d}</span></span>}
+    </span>
+  )
+}
+
 export default function ServicesPage() {
   const [params, setParams] = useSearchParams()
   const today = todayMadrid()
@@ -30,6 +53,7 @@ export default function ServicesPage() {
   const from = view === 'semana' ? monday : params.get('from') ?? today
   const to = view === 'semana' ? addDays(monday, 6) : params.get('to') ?? addDays(from, 13)
   const status = (params.get('status') ?? '') as ServiceStatus | ''
+  const phase = (params.get('seguimiento') ?? '') as ServicePhase | ''
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
   const [data, setData] = useState<Page<ServiceSummary> | null>(null)
@@ -50,7 +74,7 @@ export default function ServicesPage() {
   const load = useCallback(async () => {
     const isLatest = latest()
     try {
-      const result = await servicesApi.search({ from, to, status, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 })
+      const result = await servicesApi.search({ from, to, status, phase, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 })
       if (!isLatest()) return // llegó tarde: ya hay una búsqueda más reciente
       setData(result)
       setError(null)
@@ -58,7 +82,7 @@ export default function ServicesPage() {
       if (!isLatest()) return
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los servicios.')
     }
-  }, [from, to, status, q, page, view, latest])
+  }, [from, to, status, phase, q, page, view, latest])
 
   useEffect(() => {
     void load()
@@ -113,6 +137,12 @@ export default function ServicesPage() {
             <option key={s} value={s}>{SERVICE_STATUS_LABEL[s]}</option>
           ))}
         </SelectField>
+        <SelectField label="Seguimiento" className="w-56" value={phase} onChange={(e) => set({ seguimiento: e.target.value })}>
+          <option value="">Todos</option>
+          {(Object.keys(SERVICE_PHASE_LABEL) as ServicePhase[]).map((p) => (
+            <option key={p} value={p}>{SERVICE_PHASE_LABEL[p]}</option>
+          ))}
+        </SelectField>
         <SearchBox value={q} onChange={onSearch} placeholder="Persona, cliente o trabajador" />
       </div>
 
@@ -127,7 +157,7 @@ export default function ServicesPage() {
           <h2 className="mb-2 font-medium text-ink/80">{dayLabelMadrid(items[0].start)}</h2>
           <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white">
             {items.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={s.overdue ? 'border-l-4 border-l-warn-line bg-warn-bg' : ''}>
                 <Link to={`/panel/servicios/${s.id}`}
                   className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="min-w-0">
@@ -135,10 +165,25 @@ export default function ServicesPage() {
                       {timeMadrid(s.start)}–{timeMadrid(s.end)} · {s.recipientName}
                     </span>
                     <span className="block text-sm text-ink/70">{s.typeName} · {s.address}</span>
+                    <RealTimes s={s} />
                   </span>
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     {s.workerName && <span>{s.workerName}</span>}
                     {s.status === 'OFERTADO' && <span className="text-ink/60">{s.openProposals} propuesta(s)</span>}
+                    {s.overdue && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn-line" />
+                        {s.actualStart ? 'Sin finalizar' : 'Sin iniciar'} · fuera de hora
+                      </span>
+                    )}
+                    {s.status === 'ASIGNADO' && s.actualStart && !s.overdue && (
+                      <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">En curso</span>
+                    )}
+                    {s.endedOffline && (
+                      <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-medium text-muted" title="Finalizado sin conexión: la hora es la del móvil">
+                        Sin conexión
+                      </span>
+                    )}
                     <ServiceStatusBadge status={s.status} />
                   </span>
                 </Link>

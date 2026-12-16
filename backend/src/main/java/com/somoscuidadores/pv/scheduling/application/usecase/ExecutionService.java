@@ -48,16 +48,18 @@ public class ExecutionService implements ServiceExecutionUseCase {
     private final WorkerDirectoryUseCase workers;
     private final RecordMileageUseCase mileage;
     private final RecordAuditEventUseCase audit;
+    private final ServiceNotices notices;
     private final Clock clock;
 
     public ExecutionService(ServiceRepository services, ManageServicesUseCase manageServices,
                             WorkerDirectoryUseCase workers, RecordMileageUseCase mileage,
-                            RecordAuditEventUseCase audit, Clock clock) {
+                            RecordAuditEventUseCase audit, ServiceNotices notices, Clock clock) {
         this.services = services;
         this.manageServices = manageServices;
         this.workers = workers;
         this.mileage = mileage;
         this.audit = audit;
+        this.notices = notices;
         this.clock = clock;
     }
 
@@ -65,7 +67,7 @@ public class ExecutionService implements ServiceExecutionUseCase {
 
     @Override
     @Transactional
-    public AgendaItem checkIn(UUID serviceId, Actor actor) {
+    public AgendaItem checkIn(UUID serviceId, Instant occurredAt, Actor actor) {
         WorkerInfo me = me(actor);
         CareService s = lock(serviceId);
         Assignment a = myActiveAssignment(s, me);
@@ -73,28 +75,31 @@ public class ExecutionService implements ServiceExecutionUseCase {
         if (existing.isPresent()) {
             throw new ExecutionRuleException("entrada-ya-fichada", "Ya fichaste la entrada de este servicio.");
         }
-        ServiceExecution e = ServiceExecution.checkIn(s, a, clock.instant());
+        ServiceExecution e = ServiceExecution.checkIn(s, a, occurredAt, clock.instant());
         services.insertExecution(e);
         record(actor, "ENTRADA_FICHADA", serviceId, Changes.fields("trabajador", me.fullName(),
-            "entrada", e.actualStart().toString()));
+            "entrada", e.actualStart().toString(), "sinConexionRecibidaA", str(e.startSyncedAt())));
         return agendaItem(me, s);
     }
 
     @Override
     @Transactional
-    public AgendaItem checkOut(UUID serviceId, String note, BigDecimal serviceKm, Actor actor) {
+    public AgendaItem checkOut(UUID serviceId, String note, BigDecimal serviceKm, Instant occurredAt, Actor actor) {
         WorkerInfo me = me(actor);
         CareService s = lock(serviceId);
         Assignment a = myActiveAssignment(s, me);
         ServiceExecution e = services.findExecution(serviceId).orElseThrow(() ->
             new ExecutionRuleException("sin-entrada", "Primero ficha la entrada del servicio."));
-        ServiceExecution next = e.checkOut(clock.instant(), note);
+        ServiceExecution next = e.checkOut(occurredAt, clock.instant(), note);
         services.updateExecution(next, e.version());
         services.update(s.completed(), s.version());
         record(actor, "SALIDA_FICHADA", serviceId, Changes.fields("trabajador", me.fullName(),
             "salida", next.actualEnd().toString(), "minutosReales", next.actualMinutes(),
-            "kmDurante", serviceKm == null ? null : serviceKm.toPlainString(), "nota", next.note()));
+            "kmDurante", serviceKm == null ? null : serviceKm.toPlainString(), "nota", next.note(),
+            "sinConexionRecibidaA", str(next.endSyncedAt())));
         afterCompletion(s, a, serviceKm);
+        // Misma transacción: si algo falla no queda ni la finalización ni los avisos; la clave evita duplicados
+        notices.completed(s, me, next);
         return agendaItem(me, s);
     }
 
@@ -168,6 +173,10 @@ public class ExecutionService implements ServiceExecutionUseCase {
     private AgendaItem agendaItem(WorkerInfo me, CareService s) {
         return services.agendaOf(me.id(), s.schedule().start(), s.schedule().end()).stream()
             .filter(i -> i.serviceId().equals(s.id())).findFirst().orElseThrow();
+    }
+
+    private static String str(Instant i) {
+        return i == null ? null : i.toString();
     }
 
     private void record(Actor actor, String action, UUID serviceId, Map<String, Object> changes) {

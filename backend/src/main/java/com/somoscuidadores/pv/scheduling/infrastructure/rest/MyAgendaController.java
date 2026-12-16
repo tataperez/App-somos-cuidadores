@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -42,22 +43,31 @@ class MyAgendaController {
     record NoteRequest(String note) {
     }
 
-    /** {@code serviceKm}: km recorridos durante el servicio (acompañamientos, recados), opcional. */
-    record CheckOutRequest(String note, BigDecimal serviceKm) {
+    /**
+     * {@code serviceKm}: km recorridos durante el servicio (acompañamientos, recados), opcional.
+     * {@code occurredAt}: solo si se finalizó sin conexión (hora guardada en el móvil); si no, cuenta la del servidor.
+     */
+    record CheckOutRequest(String note, BigDecimal serviceKm, Instant occurredAt) {
+    }
+
+    /** {@code occurredAt}: solo si se fichó sin conexión (hora guardada en el móvil). */
+    record CheckInRequest(Instant occurredAt) {
     }
 
     @PostMapping("/services/{serviceId}/check-in")
     @Operation(summary = "Ficho la entrada (desde una hora antes del inicio)")
-    AgendaItem checkIn(@PathVariable UUID serviceId, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
-        return execution.checkIn(serviceId, RequestActor.of(jwt, request));
+    AgendaItem checkIn(@PathVariable UUID serviceId, @RequestBody(required = false) CheckInRequest body,
+                       @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        return execution.checkIn(serviceId, body == null ? null : body.occurredAt(), RequestActor.of(jwt, request));
     }
 
     @PostMapping("/services/{serviceId}/check-out")
-    @Operation(summary = "Ficho la salida; el servicio queda realizado")
+    @Operation(summary = "Finalizo el servicio: queda realizado y se avisa a la oficina (y al cliente, si lo pidió)")
     AgendaItem checkOut(@PathVariable UUID serviceId, @RequestBody(required = false) CheckOutRequest body,
                         @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         return execution.checkOut(serviceId, body == null ? null : body.note(),
-            body == null ? null : body.serviceKm(), RequestActor.of(jwt, request));
+            body == null ? null : body.serviceKm(), body == null ? null : body.occurredAt(),
+            RequestActor.of(jwt, request));
     }
 
     @GetMapping("/services")
