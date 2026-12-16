@@ -18,6 +18,8 @@ public class User {
     private Instant lockedUntil;
     private Instant lastLoginAt;
     private Instant passwordChangedAt;
+    /** La contraseña la puso la oficina (o se envió por correo): hay que cambiarla al entrar. */
+    private boolean mustChangePassword;
     private final Instant createdAt;
     private final Long version;
 
@@ -25,6 +27,14 @@ public class User {
     public User(UUID id, EmailAddress email, String fullName, String passwordHash, Role role, UserStatus status,
                 int failedLoginAttempts, Instant lockedUntil, Instant lastLoginAt, Instant passwordChangedAt,
                 Instant createdAt, Long version) {
+        this(id, email, fullName, passwordHash, role, status, failedLoginAttempts, lockedUntil, lastLoginAt,
+            passwordChangedAt, false, createdAt, version);
+    }
+
+    @SuppressWarnings("java:S107") // reconstrucción desde persistencia
+    public User(UUID id, EmailAddress email, String fullName, String passwordHash, Role role, UserStatus status,
+                int failedLoginAttempts, Instant lockedUntil, Instant lastLoginAt, Instant passwordChangedAt,
+                boolean mustChangePassword, Instant createdAt, Long version) {
         this.id = Objects.requireNonNull(id);
         this.email = Objects.requireNonNull(email);
         this.fullName = requireName(fullName);
@@ -35,13 +45,21 @@ public class User {
         this.lockedUntil = lockedUntil;
         this.lastLoginAt = lastLoginAt;
         this.passwordChangedAt = passwordChangedAt;
+        this.mustChangePassword = mustChangePassword;
         this.createdAt = createdAt;
         this.version = version;
     }
 
     public static User create(EmailAddress email, String fullName, String passwordHash, Role role, Instant now) {
         return new User(UUID.randomUUID(), email, fullName, passwordHash, role, UserStatus.ACTIVO,
-            0, null, null, now, now, null);
+            0, null, null, now, false, now, null);
+    }
+
+    /** Alta hecha por la oficina con una contraseña inicial: la persona tendrá que cambiarla al entrar. */
+    public static User createWithInitialPassword(EmailAddress email, String fullName, String passwordHash, Role role,
+                                                 Instant now) {
+        return new User(UUID.randomUUID(), email, fullName, passwordHash, role, UserStatus.ACTIVO,
+            0, null, null, now, true, now, null);
     }
 
     private static String requireName(String name) {
@@ -79,11 +97,19 @@ public class User {
         lastLoginAt = now;
     }
 
+    /** La persona cambia su propia contraseña: deja de tener una contraseña provisional. */
     public void changePassword(String newHash, Instant now) {
         this.passwordHash = Objects.requireNonNull(newHash);
         this.passwordChangedAt = now;
         this.failedLoginAttempts = 0;
         this.lockedUntil = null;
+        this.mustChangePassword = false;
+    }
+
+    /** La oficina pone una contraseña provisional (restablecer o reenviar bienvenida): hay que cambiarla al entrar. */
+    public void setProvisionalPassword(String newHash, Instant now) {
+        changePassword(newHash, now);
+        this.mustChangePassword = true;
     }
 
     public void rename(String newName) {
@@ -112,6 +138,7 @@ public class User {
     public Instant lockedUntil() { return lockedUntil; }
     public Instant lastLoginAt() { return lastLoginAt; }
     public Instant passwordChangedAt() { return passwordChangedAt; }
+    public boolean mustChangePassword() { return mustChangePassword; }
     public Instant createdAt() { return createdAt; }
     public Long version() { return version; }
 }

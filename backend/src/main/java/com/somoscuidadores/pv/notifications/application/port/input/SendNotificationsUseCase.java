@@ -12,6 +12,9 @@ public interface SendNotificationsUseCase {
 
     void send(Collection<UUID> recipientUserIds, Message message);
 
+    /** Hay proveedor de correo configurado (si no, un texto solo para el correo no llegaría a nadie). */
+    boolean emailAvailable();
+
     /** A todas las personas activas de la oficina que gestionan servicios. */
     void sendToOffice(Message message);
 
@@ -25,6 +28,27 @@ public interface SendNotificationsUseCase {
      * @param dedupeKey hecho que origina el aviso (p. ej. "DISPONIBLE:" + id de la propuesta)
      * @param link      ruta de la aplicación a la que lleva el aviso
      */
-    record Message(NotificationKind kind, String title, String body, String link, UUID serviceId, String dedupeKey) {
+    record Message(NotificationKind kind, String title, String body, String link, UUID serviceId, String dedupeKey,
+                   String emailOnlyNote) {
+
+        public Message(NotificationKind kind, String title, String body, String link, UUID serviceId,
+                       String dedupeKey) {
+            this(kind, title, body, link, serviceId, dedupeKey, null);
+        }
+
+        /**
+         * Texto que solo va en el correo (p. ej. la contraseña inicial): no se guarda en el aviso de la app ni va por
+         * push, y se borra del envío en cuanto sale o se cancela. Con él, el correo se envía aunque la persona tenga
+         * los avisos por correo desactivados.
+         */
+        public Message withEmailOnlyNote(String note) {
+            return new Message(kind, title, body, link, serviceId, dedupeKey, note);
+        }
+
+        @Override
+        public String toString() {
+            return "Message[kind=" + kind + ", title=" + title + ", dedupeKey=" + dedupeKey
+                + (emailOnlyNote == null ? "" : ", emailOnlyNote=***") + "]";
+        }
     }
 }

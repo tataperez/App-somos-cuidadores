@@ -11,7 +11,12 @@ import java.util.UUID;
 public interface DeliveryRepository {
 
     /** Apunta un envío pendiente (si ya existe para ese aviso y canal, no hace nada). */
-    void insert(UUID id, UUID notificationId, Channel channel, Instant due);
+    default void insert(UUID id, UUID notificationId, Channel channel, Instant due) {
+        insert(id, notificationId, channel, due, null);
+    }
+
+    /** @param privateNote texto solo para el correo; se borra al enviarlo, cancelarlo o darlo por fallido */
+    void insert(UUID id, UUID notificationId, Channel channel, Instant due, String privateNote);
 
     /**
      * Reserva hasta {@code limit} envíos vencidos: suma un intento y los aparta hasta {@code leaseUntil} para que
@@ -31,6 +36,15 @@ public interface DeliveryRepository {
     /** Cancela los pendientes de avisos de ese servicio y tipos. @return cuántos */
     int cancelPending(UUID serviceId, Collection<NotificationKind> kinds, String reason);
 
-    record Claimed(UUID id, Channel channel, int attempts, Notification notification) {
+    record Claimed(UUID id, Channel channel, int attempts, Notification notification, String privateNote) {
+
+        public Claimed(UUID id, Channel channel, int attempts, Notification notification) {
+            this(id, channel, attempts, notification, null);
+        }
+
+        @Override
+        public String toString() {
+            return "Claimed[id=" + id + ", channel=" + channel + ", attempts=" + attempts + "]";
+        }
     }
 }

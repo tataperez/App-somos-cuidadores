@@ -25,13 +25,15 @@ class JdbcDeliveryRepository implements DeliveryRepository {
     }
 
     @Override
-    public void insert(UUID id, UUID notificationId, Channel channel, Instant due) {
+    public void insert(UUID id, UUID notificationId, Channel channel, Instant due, String privateNote) {
         jdbc.sql("""
-                insert into notification_delivery (id, notification_id, channel, next_attempt_at, created_at)
-                values (:id, :n, :channel, :due, :due)
+                insert into notification_delivery (id, notification_id, channel, next_attempt_at, created_at,
+                                                   private_note)
+                values (:id, :n, :channel, :due, :due, :note)
                 on conflict (notification_id, channel) do nothing
                 """)
             .param("id", id).param("n", notificationId).param("channel", channel.name()).param("due", odt(due))
+            .param("note", privateNote)
             .update();
     }
 
@@ -46,10 +48,10 @@ class JdbcDeliveryRepository implements DeliveryRepository {
                                    order by next_attempt_at
                                    limit :limit
                                    for update skip locked)
-                    returning d.id, d.channel, d.attempts, d.notification_id
+                    returning d.id, d.channel, d.attempts, d.notification_id, d.private_note
                 )
-                select c.id as delivery_id, c.channel, c.attempts, n.id, n.recipient_user_id, n.kind, n.title,
-                       n.body, n.link, n.service_id, n.dedupe_key, n.created_at, n.read_at
+                select c.id as delivery_id, c.channel, c.attempts, c.private_note, n.id, n.recipient_user_id,
+                       n.kind, n.title, n.body, n.link, n.service_id, n.dedupe_key, n.created_at, n.read_at
                 from claimed c join notification n on n.id = c.notification_id
                 order by n.created_at
                 """)
@@ -59,7 +61,11 @@ class JdbcDeliveryRepository implements DeliveryRepository {
 
     @Override
     public void markSent(UUID id, Instant now) {
-        jdbc.sql("update notification_delivery set status = 'ENVIADO', sent_at = :now, last_error = null where id = :id")
+        jdbc.sql("""
+                update notification_delivery set status = 'ENVIADO', sent_at = :now, last_error = null,
+                    private_note = null
+                where id = :id
+                """)
             .param("id", id).param("now", odt(now)).update();
     }
 
@@ -74,20 +80,26 @@ class JdbcDeliveryRepository implements DeliveryRepository {
 
     @Override
     public void fail(UUID id, String error) {
-        jdbc.sql("update notification_delivery set status = 'FALLIDO', last_error = :error where id = :id and status = 'PENDIENTE'")
+        jdbc.sql("""
+                update notification_delivery set status = 'FALLIDO', last_error = :error, private_note = null
+                where id = :id and status = 'PENDIENTE'
+                """)
             .param("id", id).param("error", error).update();
     }
 
     @Override
     public void cancel(UUID id, String reason) {
-        jdbc.sql("update notification_delivery set status = 'CANCELADO', last_error = :reason where id = :id and status = 'PENDIENTE'")
+        jdbc.sql("""
+                update notification_delivery set status = 'CANCELADO', last_error = :reason, private_note = null
+                where id = :id and status = 'PENDIENTE'
+                """)
             .param("id", id).param("reason", reason).update();
     }
 
     @Override
     public int cancelPending(UUID serviceId, Collection<NotificationKind> kinds, String reason) {
         return jdbc.sql("""
-                update notification_delivery d set status = 'CANCELADO', last_error = :reason
+                update notification_delivery d set status = 'CANCELADO', last_error = :reason, private_note = null
                 from notification n
                 where n.id = d.notification_id and d.status = 'PENDIENTE'
                   and n.service_id = :service and n.kind in (:kinds)
@@ -112,6 +124,6 @@ class JdbcDeliveryRepository implements DeliveryRepository {
             rs.getString("link"), rs.getObject("service_id", UUID.class), rs.getString("dedupe_key"),
             instant(rs, "created_at"), instant(rs, "read_at"));
         return new Claimed(rs.getObject("delivery_id", UUID.class), Channel.valueOf(rs.getString("channel")),
-            rs.getInt("attempts"), n);
+            rs.getInt("attempts"), n, rs.getString("private_note"));
     }
 }

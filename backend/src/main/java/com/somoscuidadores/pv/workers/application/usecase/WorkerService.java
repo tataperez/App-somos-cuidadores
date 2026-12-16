@@ -22,6 +22,7 @@ import com.somoscuidadores.pv.workers.application.port.input.WorkerSelfServiceUs
 import com.somoscuidadores.pv.workers.application.port.output.WorkerRepository;
 import com.somoscuidadores.pv.workers.domain.exception.AbsenceNotFoundException;
 import com.somoscuidadores.pv.workers.domain.exception.AbsenceOverlapException;
+import com.somoscuidadores.pv.workers.domain.exception.EmailNotConfiguredException;
 import com.somoscuidadores.pv.workers.domain.exception.InactiveWorkerException;
 import com.somoscuidadores.pv.workers.domain.exception.QualificationNotFoundException;
 import com.somoscuidadores.pv.workers.domain.exception.WorkerAlreadyHasAccessException;
@@ -140,8 +141,10 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
         workers.update(worker.withUser(user.id()), worker.version());
         record(actor, "TRABAJADOR_ACCESO_CONCEDIDO", WORKER, workerId,
             Changes.fields("usuario", user.id().toString(), "email", user.email()));
-        // Misma transacción: si algo falla, no queda ni el acceso ni el aviso
-        notifications.send(List.of(user.id()), welcome(user.email(), "BIENVENIDA:" + user.id()));
+        // Misma transacción: si algo falla, no queda ni el acceso ni el aviso.
+        // La contraseña inicial va solo en el correo (no en el aviso de la app) y al entrar hay que cambiarla.
+        notifications.send(List.of(user.id()),
+            welcome(user.email(), "BIENVENIDA:" + user.id()).withEmailOnlyNote(passwordNote(initialPassword)));
         return get(workerId);
     }
 
@@ -155,23 +158,40 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
         if (worker.status() != RecordStatus.ACTIVO) {
             throw new InactiveWorkerException();
         }
+        if (!notifications.emailAvailable()) {
+            throw new EmailNotConfiguredException();
+        }
         String email = worker.data().email();
+        // Reenviar la bienvenida pone una contraseña provisional nueva (la anterior no se puede recuperar: solo se
+        // guarda su hash) y la manda por correo; al entrar, la app pide cambiarla. Cierra las sesiones abiertas.
+        String provisional = ProvisionalPassword.generate();
+        users.update(worker.userId(), new UpdateUserCommand(null, null, null, provisional), actor);
         // Clave con la hora: cada envío pedido por la oficina es un aviso nuevo (no se descarta como repetido)
         notifications.send(List.of(worker.userId()),
-            welcome(email, "BIENVENIDA:" + worker.userId() + ":" + clock.instant().toEpochMilli()));
-        record(actor, "TRABAJADOR_BIENVENIDA_ENVIADA", WORKER, workerId, Changes.fields("email", email));
+            welcome(email, "BIENVENIDA:" + worker.userId() + ":" + clock.instant().toEpochMilli())
+                .withEmailOnlyNote(passwordNote(provisional)));
+        record(actor, "TRABAJADOR_BIENVENIDA_ENVIADA", WORKER, workerId,
+            Changes.fields("email", email, "contrasena", "provisional nueva"));
         return get(workerId);
     }
 
-    /** Aviso de bienvenida: dirección de la app (el enlace lo añade el correo) y usuario. Nunca la contraseña. */
+    /**
+     * Aviso de bienvenida: dirección de la app (el enlace lo añade el correo) y usuario. La contraseña NO va aquí
+     * (este texto se guarda y se ve en la app): va aparte, solo en el correo, con {@link #passwordNote}.
+     */
     private static Message welcome(String email, String dedupeKey) {
         return new Message(NotificationKind.BIENVENIDA, "Ya tienes acceso a Somos Cuidadores PV",
             "La oficina te ha dado acceso a la aplicación de Somos Cuidadores PV. Desde ella verás tu agenda, "
                 + "ficharás tus servicios y recibirás los avisos.\n\n"
-                + "Tu usuario es este correo: " + email + ".\n"
-                + "La contraseña inicial te la da la oficina en persona o por teléfono; nunca se envía por correo. "
-                + "Al entrar por primera vez, cámbiala en «Mi cuenta».",
+                + "Tu usuario es este correo: " + email + ".",
             "/trabajador", null, dedupeKey);
+    }
+
+    /** Solo para el correo: la contraseña provisional y la obligación de cambiarla al entrar. */
+    private static String passwordNote(String password) {
+        return "Tu contraseña provisional es: " + password + "\n"
+            + "Al entrar por primera vez, la aplicación te pedirá que elijas una contraseña nueva. "
+            + "No compartas este correo con nadie.";
     }
 
     // ================================================================== habilitaciones y disponibilidad
