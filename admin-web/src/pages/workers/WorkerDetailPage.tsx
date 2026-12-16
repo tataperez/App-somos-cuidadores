@@ -90,7 +90,7 @@ export default function WorkerDetailPage() {
           <EditWorkerForm worker={worker} onCancel={() => setPanel(null)} onSaved={(w) => saved(w, 'Ficha guardada.')} />
         ) : (
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-ink/70">DNI / NIE</dt><dd>{worker.taxId}</dd>
+            <dt className="text-ink/70">Identificación</dt><dd>{worker.taxId}</dd>
             <dt className="text-ink/70">Teléfono</dt><dd>{worker.phone ?? '—'}</dd>
             <dt className="text-ink/70">Correo</dt><dd className="break-all">{worker.email ?? '—'}</dd>
             <dt className="text-ink/70">Dirección</dt><dd>{[worker.address, worker.city].filter(Boolean).join(', ') || '—'}</dd>

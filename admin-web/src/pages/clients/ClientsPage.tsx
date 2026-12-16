@@ -50,7 +50,7 @@ export default function ClientsPage() {
       {creating && <NewClientForm onCancel={() => setCreating(false)} />}
 
       <div className="flex flex-wrap items-end gap-3">
-        <SearchBox value={q} onChange={onSearch} placeholder="Nombre, DNI, teléfono o persona atendida" />
+        <SearchBox value={q} onChange={onSearch} placeholder="Nombre, identificación, teléfono o persona atendida" />
         <SelectField label="Estado" className="w-40" value={status}
           onChange={(e) => { setStatus(e.target.value as RecordStatus | ''); setPage(0) }}>
           <option value="ACTIVO">Activos</option>
@@ -136,7 +136,7 @@ export function ClientFields({ register, errors }: {
   return (
     <>
       <TextField label="Nombre completo o razón social" error={errors.fullName?.message} {...register('fullName')} />
-      <TextField label="DNI / NIE / CIF" hint="Opcional. Se comprueba la letra de control."
+      <TextField label="Identificación" hint="Opcional. DNI, NIE, CIF, pasaporte u otro documento."
         error={errors.taxId?.message} {...register('taxId')} />
       <TextField label="Teléfono" type="tel" inputMode="tel" error={errors.phone?.message} {...register('phone')} />
       <TextField label="Correo electrónico" type="email" error={errors.email?.message} {...register('email')} />

@@ -35,6 +35,31 @@ class SharedDomainTest {
             .hasMessageContaining("no es válido");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "'1.036.654.321', 1036654321",
+        "pa-123456, PA123456",
+        "AB1234567, AB1234567",
+        "1234567Z, 1234567Z"
+    })
+    void acceptsOtherIdentityDocuments(String raw, String expected) {
+        assertThat(IdentityDocument.normalize(raw)).isEqualTo(expected);
+        assertThat(IdentityDocument.normalizePerson(raw)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"12345678A", "X1234567A", "B12345675", "ABCDEFGHI", "1234", "", "12345678901234567890X"})
+    void identityDocumentStillChecksSpanishControlAndShape(String raw) {
+        assertThatThrownBy(() -> IdentityDocument.normalize(raw)).isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void identityDocumentForPeopleRejectsCompanies() {
+        assertThatThrownBy(() -> IdentityDocument.normalizePerson("B12345674")).hasMessageContaining("CIF");
+        assertThat(IdentityDocument.normalizePerson("12345678Z")).isEqualTo("12345678Z");
+        assertThat(IdentityDocument.normalize("B12345674")).isEqualTo("B12345674");
+    }
+
     @Test
     void personTaxIdRejectsCompanies() {
         assertThatThrownBy(() -> SpanishTaxId.normalizePerson("B12345674")).hasMessageContaining("DNI o NIE");
