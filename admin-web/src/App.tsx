@@ -6,6 +6,7 @@ import { FullPageMessage } from './components/ui'
 import AppLayout from './layouts/AppLayout'
 import AccountPage from './pages/AccountPage'
 import LoginPage from './pages/LoginPage'
+import MustChangePasswordPage from './pages/MustChangePasswordPage'
 import WorkerHomePage from './pages/WorkerHomePage'
 import NotificationsPage from './pages/NotificationsPage'
 
@@ -73,6 +74,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/cambiar-contrasena" element={<RequireAuth><MustChangePasswordPage /></RequireAuth>} />
       <Route
         path="/panel"
         element={

@@ -22,6 +22,8 @@ export interface User {
   locked: boolean
   lastLoginAt: string | null
   createdAt: string
+  /** Contraseña provisional (puesta por la oficina o enviada por correo): hay que cambiarla antes de seguir. */
+  mustChangePassword?: boolean
 }
 
 export interface TokenResponse {

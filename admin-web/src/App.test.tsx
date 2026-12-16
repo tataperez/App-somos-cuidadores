@@ -232,3 +232,26 @@ describe('gestión de usuarios', () => {
     expect(within(row).queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument()
   })
 })
+
+describe('contraseña provisional', () => {
+  it('con contraseña provisional, la app obliga a cambiarla antes de seguir y luego vuelve al login', async () => {
+    const api = mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(user('TRABAJADOR', { mustChangePassword: true }))),
+      'GET /api/v1/system/ping': ping,
+      'POST /api/v1/auth/password': () => new Response(null, { status: 204 }),
+      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    })
+    renderAt('/trabajador')
+    expect(await screen.findByRole('heading', { name: 'Elige tu contraseña' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Mi agenda' })).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Contraseña provisional (la del correo)'), 'abcd-EFGH-2345')
+    await userEvent.type(screen.getByLabelText('Nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.type(screen.getByLabelText('Repite la nueva contraseña'), 'mi frase nueva 2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    await waitFor(() => expect(api.count('POST /api/v1/auth/password')).toBe(1))
+    expect(await screen.findByRole('heading', { name: 'Bienvenido de nuevo' })).toBeInTheDocument()
+  })
+
+})

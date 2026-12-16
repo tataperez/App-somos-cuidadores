@@ -71,7 +71,8 @@ public class UserAdministrationService implements ManageUsersUseCase, BootstrapA
             throw new EmailAlreadyRegisteredException();
         }
         PasswordPolicy.validate(c.initialPassword(), email);
-        User created = users.save(User.create(email, c.fullName(), hasher.hash(c.initialPassword()), c.role(), now));
+        User created = users.save(User.createWithInitialPassword(email, c.fullName(), hasher.hash(c.initialPassword()),
+            c.role(), now));
         audit.record(new AuditEvent(actor.userId(), actor.email(), "USUARIO_CREADO", ENTITY, created.id().toString(),
             Map.of("email", email.value(), "nombre", created.fullName(), "rol", created.role().name()),
             actor.ipAddress()));
@@ -115,7 +116,7 @@ public class UserAdministrationService implements ManageUsersUseCase, BootstrapA
             user.changeStatus(c.status());
         }
         if (c.newPassword() != null) {
-            user.changePassword(hasher.hash(c.newPassword()), now);
+            user.setProvisionalPassword(hasher.hash(c.newPassword()), now);
             changes.put("contrasena", "restablecida");
         }
         if (changes.isEmpty()) {

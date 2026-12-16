@@ -28,6 +28,7 @@ export default function WorkerDetailPage() {
     (location.state as { created?: boolean } | null)?.created ? 'Trabajador creado.' : null,
   )
   const [panel, setPanel] = useState<Panel>(null)
+  const [confirmWelcome, setConfirmWelcome] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -102,16 +103,31 @@ export default function WorkerDetailPage() {
         {worker.hasAccess ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
-            {/* Correo con la dirección de la app y su usuario; la contraseña nunca se envía */}
-            <Button variant="secondary" disabled={!active}
-              onClick={() => void act(() => workersApi.sendWelcome(worker.id),
-                `Correo de bienvenida enviado a ${worker.email}. Si no le llega en unos minutos, que revise la carpeta de correo no deseado.`)}>
-              Enviar correo de bienvenida
-            </Button>
+            {/* Correo con la app, su usuario y una contraseña provisional nueva (la anterior deja de servir) */}
+            {confirmWelcome ? (
+              <div className="w-full space-y-2 rounded-md bg-amber-50 p-3 text-sm">
+                <p>
+                  Se le enviará por correo una <strong>contraseña provisional nueva</strong> y la actual dejará de
+                  funcionar. Al entrar, la app le pedirá que la cambie.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => {
+                    setConfirmWelcome(false)
+                    void act(() => workersApi.sendWelcome(worker.id),
+                      `Correo de bienvenida enviado a ${worker.email} con una contraseña provisional nueva. Si no le llega en unos minutos, que revise la carpeta de correo no deseado.`)
+                  }}>Sí, enviar contraseña nueva</Button>
+                  <Button variant="secondary" onClick={() => setConfirmWelcome(false)}>Cancelar</Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="secondary" disabled={!active} onClick={() => setConfirmWelcome(true)}>
+                Enviar correo de bienvenida
+              </Button>
+            )}
           </div>
         ) : panel === 'access' ? (
           <GrantAccessForm worker={worker} onCancel={() => setPanel(null)}
-            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada. Le hemos enviado un correo de bienvenida (sin la contraseña).`)} />
+            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada. Le hemos enviado un correo de bienvenida con su usuario y la contraseña; al entrar, la app le pedirá cambiarla.`)} />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>
@@ -231,8 +247,8 @@ function GrantAccessForm({ worker, onCancel, onSaved }: { worker: Worker; onCanc
       }
     }}>
       <p className="w-full text-sm text-ink/70">
-        Usuario: <span className="font-medium">{worker.email}</span>. Comunícale la contraseña inicial por un canal
-        seguro; podrá cambiarla desde «Mi cuenta».
+        Usuario: <span className="font-medium">{worker.email}</span>. Le llegará un correo de bienvenida con su usuario
+        y esta contraseña provisional; al entrar por primera vez, la app le pedirá que la cambie.
       </p>
       <TextField label="Contraseña inicial" type="password" autoComplete="new-password" className="min-w-64 flex-1"
         value={password} onChange={(e) => setPassword(e.target.value)} error={error ?? undefined} />

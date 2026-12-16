@@ -49,6 +49,9 @@ class UserJpaEntity {
     @Column(name = "password_changed_at", nullable = false)
     Instant passwordChangedAt;
 
+    @Column(name = "must_change_password", nullable = false)
+    boolean mustChangePassword;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     Instant createdAt;
 

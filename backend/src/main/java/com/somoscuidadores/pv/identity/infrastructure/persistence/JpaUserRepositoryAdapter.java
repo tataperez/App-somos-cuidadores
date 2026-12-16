@@ -76,11 +76,13 @@ class JpaUserRepositoryAdapter implements UserRepository {
         e.lockedUntil = user.lockedUntil();
         e.lastLoginAt = user.lastLoginAt();
         e.passwordChangedAt = user.passwordChangedAt();
+        e.mustChangePassword = user.mustChangePassword();
         return toDomain(jpa.saveAndFlush(e));
     }
 
     static User toDomain(UserJpaEntity e) {
         return new User(e.id, new EmailAddress(e.email), e.fullName, e.passwordHash, e.role, e.status,
-            e.failedLoginAttempts, e.lockedUntil, e.lastLoginAt, e.passwordChangedAt, e.createdAt, e.version);
+            e.failedLoginAttempts, e.lockedUntil, e.lastLoginAt, e.passwordChangedAt, e.mustChangePassword, e.createdAt,
+            e.version);
     }
 }

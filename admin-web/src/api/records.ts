@@ -95,7 +95,7 @@ export const workersApi = {
     apiFetch<Worker>(`/api/v1/workers/${id}/status`, { method: 'PATCH', body: { status } }),
   grantAccess: (id: string, password: string) =>
     apiFetch<Worker>(`/api/v1/workers/${id}/access`, { method: 'POST', body: { password } }),
-  /** Reenvía el aviso de bienvenida (correo y app), sin contraseña. */
+  /** Reenvía la bienvenida (correo y app) con una contraseña provisional nueva que hay que cambiar al entrar. */
   sendWelcome: (id: string) => apiFetch<Worker>(`/api/v1/workers/${id}/welcome`, { method: 'POST' }),
   addQualification: (id: string, q: QualificationInput) =>
     apiFetch<Worker>(`/api/v1/workers/${id}/qualifications`, { method: 'POST', body: q }),
