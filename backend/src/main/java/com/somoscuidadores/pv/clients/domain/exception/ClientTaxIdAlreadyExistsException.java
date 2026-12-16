@@ -5,6 +5,6 @@ import com.somoscuidadores.pv.shared.domain.exception.ConflictException;
 public class ClientTaxIdAlreadyExistsException extends ConflictException {
 
     public ClientTaxIdAlreadyExistsException() {
-        super("nif-duplicado", "Ya existe un cliente con ese DNI/NIE/CIF.");
+        super("nif-duplicado", "Ya existe un cliente con esa identificación.");
     }
 }

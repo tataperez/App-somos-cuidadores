@@ -56,7 +56,7 @@ public final class Fields {
     }
 
     public static String optionalTaxId(String value) {
-        return value == null || value.isBlank() ? null : SpanishTaxId.normalize(value);
+        return value == null || value.isBlank() ? null : IdentityDocument.normalize(value);
     }
 
     private static String checkMax(String v, String fieldLabel, int max) {
