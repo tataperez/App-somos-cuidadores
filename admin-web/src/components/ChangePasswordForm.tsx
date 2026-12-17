@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { changePassword } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
-import { Alert, Button, TextField } from './ui'
+import { Alert, Button } from './ui'
+import PasswordField from './PasswordField'
 
 export const passwordRule = z
   .string()
@@ -60,12 +61,12 @@ export default function ChangePasswordForm({ provisional = false, onChanged }: {
           : 'Al cambiarla se cerrará la sesión en todos tus dispositivos.'}
       </p>
       {error && <Alert>{error}</Alert>}
-      <TextField label={provisional ? 'Contraseña provisional (la del correo)' : 'Contraseña actual'} type="password"
+      <PasswordField label={provisional ? 'Contraseña provisional (la del correo)' : 'Contraseña actual'}
         autoComplete="current-password" error={errors.currentPassword?.message} {...register('currentPassword')} />
-      <TextField label="Nueva contraseña" type="password" autoComplete="new-password"
+      <PasswordField label="Nueva contraseña" autoComplete="new-password"
         hint="Entre 12 y 64 caracteres. Una frase fácil de recordar es una buena opción."
         error={errors.newPassword?.message} {...register('newPassword')} />
-      <TextField label="Repite la nueva contraseña" type="password" autoComplete="new-password"
+      <PasswordField label="Repite la nueva contraseña" autoComplete="new-password"
         error={errors.confirm?.message} {...register('confirm')} />
       <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Cambiar contraseña'}</Button>
     </form>

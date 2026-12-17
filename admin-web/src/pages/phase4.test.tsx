@@ -160,6 +160,10 @@ describe('trabajadores', () => {
     renderAt('/panel/trabajadores/w1')
     await userEvent.click(await screen.findByRole('button', { name: 'Dar acceso a la app' }))
     const form = screen.getByRole('form', { name: 'Dar acceso' })
+    // Viene una contraseña provisional generada y visible (formato xxxx-xxxx-xxxx); aquí se escribe otra
+    expect((within(form).getByLabelText('Contraseña inicial') as HTMLInputElement).value).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/)
+    expect(within(form).getByLabelText('Contraseña inicial')).toHaveAttribute('type', 'text')
+    await userEvent.clear(within(form).getByLabelText('Contraseña inicial'))
     await userEvent.type(within(form).getByLabelText('Contraseña inicial'), 'corta')
     await userEvent.click(within(form).getByRole('button', { name: 'Crear acceso' }))
     expect(await within(form).findByText('Mínimo 12 caracteres')).toBeInTheDocument()

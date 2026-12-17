@@ -7,6 +7,8 @@ import { ApiError } from '../api/client'
 import { ROLE_LABEL, STATUS_LABEL, type Role, type User } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Alert, Button, SelectField, TextField } from '../components/ui'
+import ProvisionalPasswordField from '../components/ProvisionalPasswordField'
+import { generateProvisionalPassword } from '../lib/provisionalPassword'
 import { passwordRule } from './AccountPage'
 
 const ROLES: Role[] = ['ADMINISTRADOR', 'COORDINADOR', 'TRABAJADOR']
@@ -60,7 +62,10 @@ export default function UsersPage() {
       {creating && (
         <NewUserForm
           onCancel={() => setCreating(false)}
-          onCreated={(u) => { setCreating(false); onSaved(`Usuario ${u.email} creado.`) }}
+          onCreated={(u, password) => {
+            setCreating(false)
+            onSaved(`Usuario ${u.email} creado. Contraseña provisional: ${password} (díctasela tal cual; al entrar se le pedirá cambiarla).`)
+          }}
         />
       )}
 
@@ -77,19 +82,23 @@ export default function UsersPage() {
   )
 }
 
-function NewUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (u: User) => void }) {
+function NewUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (u: User, password: string) => void }) {
   const [error, setError] = useState<string | null>(null)
   const {
     register,
     handleSubmit,
     setError: setFieldError,
     formState: { errors, isSubmitting },
-  } = useForm<NewUserValues>({ resolver: zodResolver(newUserSchema), defaultValues: { role: 'TRABAJADOR' } })
+    setValue,
+  } = useForm<NewUserValues>({
+    resolver: zodResolver(newUserSchema),
+    defaultValues: { role: 'TRABAJADOR', password: generateProvisionalPassword() },
+  })
 
   const onSubmit = async (v: NewUserValues) => {
     setError(null)
     try {
-      onCreated(await createUser(v))
+      onCreated(await createUser(v), v.password)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'email-duplicado') {
         setFieldError('email', { message: e.message })
@@ -112,9 +121,8 @@ function NewUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreated:
       <SelectField label="Rol" error={errors.role?.message} {...register('role')}>
         {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
       </SelectField>
-      <TextField label="Contraseña inicial" type="password" autoComplete="new-password"
-        hint="Entre 12 y 64 caracteres. Comunícasela por un canal seguro."
-        error={errors.password?.message} {...register('password')} />
+      <ProvisionalPasswordField label="Contraseña inicial" className="sm:col-span-2" error={errors.password?.message}
+        onGenerate={() => setValue('password', generateProvisionalPassword())} {...register('password')} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
         <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creando…' : 'Crear usuario'}</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
@@ -129,7 +137,7 @@ function UserRow({ user, onSaved }: { user: User; onSaved: (msg: string) => void
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
-  const [newPassword, setNewPassword] = useState('')
+  const [newPassword, setNewPassword] = useState(() => generateProvisionalPassword())
 
   const save = async (changes: UserChanges, msg: string) => {
     setBusy(true)
@@ -137,7 +145,7 @@ function UserRow({ user, onSaved }: { user: User; onSaved: (msg: string) => void
     try {
       await updateUser(user.id, changes)
       setResetting(false)
-      setNewPassword('')
+      setNewPassword(generateProvisionalPassword())
       onSaved(msg)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudo guardar el cambio.')
@@ -199,11 +207,12 @@ function UserRow({ user, onSaved }: { user: User; onSaved: (msg: string) => void
               setError(check.error.issues[0]?.message ?? 'Contraseña no válida')
               return
             }
-            void save({ newPassword }, `Contraseña de ${user.email} restablecida. Sus sesiones se han cerrado.`)
+            void save({ newPassword }, `Contraseña de ${user.email} restablecida: ${newPassword} (díctasela tal cual; al entrar se le pedirá cambiarla). Sus sesiones se han cerrado y, si estaba bloqueada, ya no lo está.`)
           }}
         >
-          <TextField label={`Nueva contraseña para ${user.fullName}`} type="password" autoComplete="new-password"
-            className="min-w-64 flex-1" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+          <ProvisionalPasswordField label={`Nueva contraseña provisional para ${user.fullName}`} className="min-w-64 flex-1"
+            value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+            onGenerate={() => setNewPassword(generateProvisionalPassword())} />
           <Button type="submit" disabled={busy}>Guardar</Button>
         </form>
       )}

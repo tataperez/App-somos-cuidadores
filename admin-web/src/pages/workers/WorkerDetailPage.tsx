@@ -9,6 +9,8 @@ import { QUALIFICATION_LABEL, type QualificationType, type Worker } from '../../
 import { useAuth } from '../../auth/AuthProvider'
 import { applyServerError, clean, Section, StatusBadge, timeMadrid, todayMadrid } from '../../components/common'
 import { Alert, Button, SelectField, TextField } from '../../components/ui'
+import ProvisionalPasswordField from '../../components/ProvisionalPasswordField'
+import { generateProvisionalPassword } from '../../lib/provisionalPassword'
 import { passwordRule } from '../AccountPage'
 import { workerSchema, type WorkerForm } from '../clients/schemas'
 import { WORKER_ERRORS, WorkerFields } from './WorkersPage'
@@ -147,9 +149,9 @@ export default function WorkerDetailPage() {
           </div>
         ) : panel === 'access' ? (
           <GrantAccessForm worker={worker} onCancel={() => setPanel(null)}
-            onSaved={(w) => saved(w, w.emailConfigured === false
+            onSaved={(w, password) => { setProvisional(password); saved(w, w.emailConfigured === false
               ? `Acceso creado. El envío de correos no está configurado: comunícale tú el correo y la contraseña inicial. Al entrar, la app le pedirá cambiarla.`
-              : `Acceso creado. ${w.fullName} recibirá un correo de bienvenida con su usuario y la contraseña indicada; al entrar, la app le pedirá cambiarla. Comprueba abajo que el correo sale.`)} />
+              : `Acceso creado. ${w.fullName} recibirá un correo de bienvenida con su usuario y la contraseña indicada; al entrar, la app le pedirá cambiarla. Comprueba abajo que el correo sale.`) }} />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>
@@ -243,8 +245,12 @@ function EditWorkerForm({ worker, onCancel, onSaved }: { worker: Worker; onCance
   )
 }
 
-function GrantAccessForm({ worker, onCancel, onSaved }: { worker: Worker; onCancel: () => void; onSaved: (w: Worker) => void }) {
-  const [password, setPassword] = useState('')
+function GrantAccessForm({ worker, onCancel, onSaved }: {
+  worker: Worker
+  onCancel: () => void
+  onSaved: (w: Worker, password: string) => void
+}) {
+  const [password, setPassword] = useState(() => generateProvisionalPassword())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   if (!worker.email) {
@@ -261,7 +267,7 @@ function GrantAccessForm({ worker, onCancel, onSaved }: { worker: Worker; onCanc
       setBusy(true)
       setError(null)
       try {
-        onSaved(await workersApi.grantAccess(worker.id, password))
+        onSaved(await workersApi.grantAccess(worker.id, password), password)
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'No se pudo crear el acceso.')
       } finally {
@@ -272,8 +278,9 @@ function GrantAccessForm({ worker, onCancel, onSaved }: { worker: Worker; onCanc
         Usuario: <span className="font-medium">{worker.email}</span>. Le llegará un correo de bienvenida con su usuario
         y esta contraseña provisional; al entrar por primera vez, la app le pedirá que la cambie.
       </p>
-      <TextField label="Contraseña inicial" type="password" autoComplete="new-password" className="min-w-64 flex-1"
-        value={password} onChange={(e) => setPassword(e.target.value)} error={error ?? undefined} />
+      <ProvisionalPasswordField label="Contraseña inicial" className="w-full" value={password}
+        onChange={(e) => setPassword(e.target.value)} onGenerate={() => setPassword(generateProvisionalPassword())}
+        error={error ?? undefined} />
       <Button type="submit" disabled={busy}>Crear acceso</Button>
       <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
     </form>
