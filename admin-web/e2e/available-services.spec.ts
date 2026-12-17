@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { signOut } from './nav'
+import { passwordOf, signOut, signIn } from './nav'
 
 /**
  * Asignación exclusiva de servicios: la oficina publica, todos los disponibles reciben aviso,
@@ -12,10 +12,7 @@ const WORKER_PASSWORD = 'prueba e2e segura 1'
 test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'Define E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD')
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
+  await signIn(page, email, password)
 }
 
 function dni(): string {
@@ -130,7 +127,7 @@ test('publicar, aceptar en exclusiva, avisar a los demás y consultar', async ({
   const publish = await request.post(`/api/v1/services/${data.race}/publish`, { headers: data.headers })
   expect(publish.status()).toBe(200)
   const accept = async (email: string) => {
-    const headers = await token(request, email, WORKER_PASSWORD)
+    const headers = await token(request, email, passwordOf(email, WORKER_PASSWORD))
     const offers: { serviceId: string; assignmentId: string }[] = await (await request.get('/api/v1/workers/me/offers', { headers })).json()
     const mine = offers.find((o) => o.serviceId === data.race)
     expect(mine).toBeDefined()

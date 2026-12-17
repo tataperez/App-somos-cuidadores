@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { signOut } from './nav'
+import { signOut, signIn } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -8,10 +8,7 @@ const WORKER_PASSWORD = 'contraseña de prueba 1'
 test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'Define E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD')
 
 async function login(page: Page, email: string, password: string, heading: RegExp) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
+  await signIn(page, email, password)
   await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 

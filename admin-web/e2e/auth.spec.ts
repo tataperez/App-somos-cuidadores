@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { goToSection, signOut } from './nav'
+import { goToSection, signOut, signIn } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -8,10 +8,7 @@ const WORKER_PASSWORD = 'prueba e2e segura 1'
 test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'Define E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD')
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
+  await signIn(page, email, password)
 }
 
 test('credenciales incorrectas muestran un error sin revelar si el correo existe', async ({ page }) => {
