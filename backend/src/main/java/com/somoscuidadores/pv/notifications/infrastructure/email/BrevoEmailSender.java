@@ -68,7 +68,8 @@ class BrevoEmailSender implements EmailSender {
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new IllegalStateException("No se pudo conectar con Brevo: " + e.getMessage(), e);
+            throw new IllegalStateException("No se pudo conectar con Brevo ("
+                + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()) + ")", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Envío a Brevo interrumpido", e);

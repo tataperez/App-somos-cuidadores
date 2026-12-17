@@ -556,6 +556,38 @@ class NotificationDeliveryIT {
             + "and d.channel = 'CORREO'", String.class, mail);
     }
 
+    @Test
+    void ifTheWelcomeEmailCannotBeSentTheOfficeSeesItAndGetsTheProvisionalPasswordToDictate() {
+        String mail = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        String id = api.post("/api/v1/workers", Map.of("fullName", "Prueba Sin Correo", "taxId", dni(), "email", mail),
+            admin).text("id");
+        api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin);
+        deliveries.deliverDue();
+        JsonNode sent = api.get("/api/v1/workers/" + id, admin).node().get("welcomeEmail");
+        assertThat(sent.get("status").asString()).isEqualTo("ENVIADO");
+        assertThat(api.get("/api/v1/workers/" + id, admin).node().get("emailConfigured").asBoolean()).isTrue();
+        email.sent.removeIf(m -> m[0].equals(mail));
+
+        // El proveedor de correo falla (p. ej. Brevo mal configurado): la contraseña provisional nueva ya está puesta
+        email.down.set(true);
+        JsonNode resent = api.post("/api/v1/workers/" + id + "/welcome", null, admin).node();
+        String provisional = resent.get("provisionalPassword").asString();
+        assertThat(provisional).hasSize(14);
+        assertThat(resent.get("worker").get("id").asString()).isEqualTo(id);
+        deliveries.deliverDue();
+        JsonNode failing = api.get("/api/v1/workers/" + id, admin).node().get("welcomeEmail");
+        assertThat(failing.get("status").asString()).isEqualTo("PENDIENTE"); // se reintenta
+        assertThat(failing.get("lastError").asString()).contains("SMTP no disponible");
+        assertThat(failing.has("sentAt")).isFalse();
+        assertThat(email.to(mail)).isEmpty();
+
+        // La oficina dicta la provisional y la trabajadora puede entrar con ella
+        assertThat(api.login(mail, provisional)).isNotBlank();
+        // La vista de la propia trabajadora no muestra el estado de los correos
+        email.down.set(false);
+        deliveries.deliverDue();
+    }
+
     private List<String> deliveryStatuses(String serviceId, Worker w) {
         return jdbc.queryForList("select d.status from notification_delivery d join notification n on n.id = "
             + "d.notification_id where n.service_id = ?::uuid and n.recipient_user_id = ?::uuid", String.class,

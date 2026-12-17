@@ -8,6 +8,7 @@ import com.somoscuidadores.pv.identity.application.port.input.UpdateUserCommand;
 import com.somoscuidadores.pv.identity.application.port.input.UserView;
 import com.somoscuidadores.pv.identity.domain.model.Role;
 import com.somoscuidadores.pv.identity.domain.model.UserStatus;
+import com.somoscuidadores.pv.notifications.application.port.input.EmailStatusQuery;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.Message;
 import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
@@ -18,6 +19,8 @@ import com.somoscuidadores.pv.shared.domain.model.PageResult.PageQuery;
 import com.somoscuidadores.pv.shared.domain.model.RecordStatus;
 import com.somoscuidadores.pv.workers.application.port.input.ManageAbsencesUseCase;
 import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase;
+import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.WelcomeEmail;
+import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.WelcomeResult;
 import com.somoscuidadores.pv.workers.application.port.input.WorkerSelfServiceUseCase;
 import com.somoscuidadores.pv.workers.application.port.output.WorkerRepository;
 import com.somoscuidadores.pv.workers.domain.exception.AbsenceNotFoundException;
@@ -57,14 +60,16 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
     private final ManageUsersUseCase users;
     private final RecordAuditEventUseCase audit;
     private final SendNotificationsUseCase notifications;
+    private final EmailStatusQuery emailStatus;
     private final Clock clock;
 
     public WorkerService(WorkerRepository workers, ManageUsersUseCase users, RecordAuditEventUseCase audit,
-                         SendNotificationsUseCase notifications, Clock clock) {
+                         SendNotificationsUseCase notifications, EmailStatusQuery emailStatus, Clock clock) {
         this.workers = workers;
         this.users = users;
         this.audit = audit;
         this.notifications = notifications;
+        this.emailStatus = emailStatus;
         this.clock = clock;
     }
 
@@ -156,7 +161,7 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
 
     @Override
     @Transactional
-    public WorkerDetail sendWelcome(UUID workerId, Actor actor) {
+    public WelcomeResult sendWelcome(UUID workerId, Actor actor) {
         Worker worker = load(workerId);
         if (!worker.hasAccess()) {
             throw new WorkerHasNoAccessException();
@@ -180,7 +185,8 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
                 .withEmailOnlyNote(passwordNote(provisional)));
         record(actor, "TRABAJADOR_BIENVENIDA_ENVIADA", WORKER, workerId,
             Changes.fields("email", email, "contrasena", "provisional nueva"));
-        return get(workerId);
+        // Se devuelve a la oficina para que pueda dictarla si el correo tarda o no llega
+        return new WelcomeResult(get(workerId), provisional);
     }
 
     /** El usuario de la app sigue a la ficha: mismo correo (su usuario para entrar) y mismo nombre. */
@@ -198,7 +204,7 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
         return new Message(NotificationKind.BIENVENIDA, "Ya tienes acceso a Somos Cuidadores PV",
             "La oficina te ha dado acceso a la aplicación de Somos Cuidadores PV. Desde ella verás tu agenda, "
                 + "ficharás tus servicios y recibirás los avisos.\n\n"
-                + "Tu usuario es este correo: " + email + ".",
+                + "Tu usuario es este correo: " + email,
             "/cambiar-contrasena", null, dedupeKey);
     }
 
@@ -357,8 +363,13 @@ public class WorkerService implements ManageWorkersUseCase, ManageAbsencesUseCas
 
     private WorkerDetail detail(Worker w) {
         LocalDate today = today();
+        WelcomeEmail welcome = w.hasAccess()
+            ? emailStatus.latestEmail(w.userId(), NotificationKind.BIENVENIDA)
+                .map(e -> new WelcomeEmail(e.status(), e.requestedAt(), e.sentAt(), e.lastError())).orElse(null)
+            : null;
         return new WorkerDetail(w, workers.qualificationsOf(w.id()), workers.availabilityOf(w.id()),
-            workers.absencesOf(w.id(), today.minusDays(ABSENCE_HISTORY_DAYS)), today);
+            workers.absencesOf(w.id(), today.minusDays(ABSENCE_HISTORY_DAYS)), today, welcome,
+            notifications.emailAvailable());
     }
 
     private void ensureTaxIdFree(String taxId, UUID excludeId) {

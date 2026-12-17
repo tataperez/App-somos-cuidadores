@@ -102,8 +102,13 @@ class WorkerController {
 
     @PostMapping("/{id}/welcome")
     @Operation(summary = "Envía de nuevo la bienvenida (correo y app) con una contraseña provisional nueva")
-    WorkerResponse sendWelcome(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
-        return WorkerResponse.from(workers.sendWelcome(id, RequestActor.of(jwt, request)));
+    WelcomeResponse sendWelcome(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        var r = workers.sendWelcome(id, RequestActor.of(jwt, request));
+        return new WelcomeResponse(WorkerResponse.from(r.worker()), r.provisionalPassword());
+    }
+
+    /** La contraseña provisional se muestra una sola vez a la oficina, por si el correo no llega. */
+    record WelcomeResponse(WorkerResponse worker, String provisionalPassword) {
     }
 
     @PostMapping("/{id}/qualifications")

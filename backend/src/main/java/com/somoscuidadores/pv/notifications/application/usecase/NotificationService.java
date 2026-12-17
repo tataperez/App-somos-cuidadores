@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.notifications.application.usecase;
 
+import com.somoscuidadores.pv.notifications.application.port.input.EmailStatusQuery;
 import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository;
 import com.somoscuidadores.pv.notifications.application.port.output.ContactEmailRepository.PendingEmail;
 import com.somoscuidadores.pv.identity.application.port.input.UserDirectoryUseCase;
@@ -24,6 +25,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -34,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * preferencias de cada persona (patrón «outbox»). {@link DeliveryService} los entrega después con reintentos.
  */
 @Service
-public class NotificationService implements SendNotificationsUseCase, MyNotificationsUseCase {
+public class NotificationService implements SendNotificationsUseCase, MyNotificationsUseCase, EmailStatusQuery {
 
     static final int MAX_LIMIT = 100;
 
@@ -95,6 +97,13 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     @Override
     public boolean emailAvailable() {
         return email.getIfAvailable() != null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<EmailStatus> latestEmail(UUID userId, NotificationKind kind) {
+        return deliveries.latestEmail(userId, kind)
+            .map(d -> new EmailStatus(d.status(), d.requestedAt(), d.sentAt(), d.lastError(), d.attempts()));
     }
 
     @Override

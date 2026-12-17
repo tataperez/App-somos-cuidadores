@@ -36,7 +36,7 @@ public interface ManageWorkersUseCase {
      * Vuelve a enviar el aviso de bienvenida (correo y app) a un trabajador que ya tiene acceso, p. ej. si se le
      * dio antes de existir este aviso o no le llegó. No incluye la contraseña.
      */
-    WorkerDetail sendWelcome(UUID workerId, Actor actor);
+    WelcomeResult sendWelcome(UUID workerId, Actor actor);
 
     WorkerDetail addQualification(UUID workerId, QualificationInput input, Actor actor);
 
@@ -49,8 +49,27 @@ public interface ManageWorkersUseCase {
     }
 
     /** Ficha completa. {@code absences}: las vigentes y las que terminaron en los últimos 90 días. */
+    /**
+     * @param welcomeEmail    último correo de bienvenida (nulo si nunca se pidió o no tiene acceso)
+     * @param emailConfigured el servidor puede enviar correos
+     */
     record WorkerDetail(Worker worker, List<Qualification> qualifications, List<AvailabilitySlot> availability,
-                        List<Absence> absences, LocalDate today) {
+                        List<Absence> absences, LocalDate today, WelcomeEmail welcomeEmail, boolean emailConfigured) {
+    }
+
+    /** Si el correo de bienvenida salió: PENDIENTE (en cola o reintentando), ENVIADO, FALLIDO o CANCELADO. */
+    record WelcomeEmail(String status, java.time.Instant requestedAt, java.time.Instant sentAt, String lastError) {
+    }
+
+    /**
+     * Resultado de reenviar la bienvenida. {@code provisionalPassword} se muestra UNA vez a la oficina para que pueda
+     * dictarla si el correo no llega (la contraseña anterior ya no sirve); no se guarda en claro en ningún sitio.
+     */
+    record WelcomeResult(WorkerDetail worker, String provisionalPassword) {
+        @Override
+        public String toString() {
+            return "WelcomeResult[worker=" + worker.worker().id() + ", provisionalPassword=***]";
+        }
     }
 
     record QualificationInput(QualificationType type, String description, LocalDate issuedOn, LocalDate expiresOn) {
