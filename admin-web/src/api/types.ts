@@ -165,6 +165,17 @@ export interface Worker {
   qualifications: Qualification[]
   availability: Slot[]
   absences: Absence[]
+  /** Último correo de bienvenida (solo para la oficina). */
+  welcomeEmail?: WelcomeEmail
+  /** El servidor puede enviar correos (solo para la oficina). */
+  emailConfigured?: boolean
+}
+
+export interface WelcomeEmail {
+  status: 'PENDIENTE' | 'ENVIADO' | 'FALLIDO' | 'CANCELADO'
+  requestedAt: string
+  sentAt?: string
+  lastError?: string
 }
 
 export const RECORD_STATUS_LABEL: Record<RecordStatus, string> = { ACTIVO: 'Activo', INACTIVO: 'Inactivo' }

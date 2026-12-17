@@ -4,6 +4,7 @@ import com.somoscuidadores.pv.shared.domain.model.RecordStatus;
 import com.somoscuidadores.pv.workers.application.port.input.ManageAbsencesUseCase.AbsenceView;
 import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.AbsenceInput;
 import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.QualificationInput;
+import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.WelcomeEmail;
 import com.somoscuidadores.pv.workers.application.port.input.ManageWorkersUseCase.WorkerDetail;
 import com.somoscuidadores.pv.workers.domain.model.Absence;
 import com.somoscuidadores.pv.workers.domain.model.AbsenceStatus;
@@ -97,7 +98,7 @@ final class WorkerDtos {
     record WorkerResponse(UUID id, String fullName, String taxId, String email, String phone, String address,
                           String city, String notes, RecordStatus status, boolean hasAccess, Instant createdAt,
                           long version, List<QualificationResponse> qualifications, List<SlotDto> availability,
-                          List<AbsenceResponse> absences) {
+                          List<AbsenceResponse> absences, WelcomeEmailResponse welcomeEmail, Boolean emailConfigured) {
 
         static WorkerResponse from(WorkerDetail d) {
             return build(d, true);
@@ -116,7 +117,16 @@ final class WorkerDtos {
                 w.createdAt(), w.version(),
                 d.qualifications().stream().map(q -> QualificationResponse.from(q, d.today())).toList(),
                 d.availability().stream().map(SlotDto::from).toList(),
-                d.absences().stream().map(a -> AbsenceResponse.from(a, data.fullName())).toList());
+                d.absences().stream().map(a -> AbsenceResponse.from(a, data.fullName())).toList(),
+                includeNotes && d.welcomeEmail() != null ? WelcomeEmailResponse.from(d.welcomeEmail()) : null,
+                includeNotes ? d.emailConfigured() : null);
+        }
+    }
+
+    /** Estado del último correo de bienvenida (solo para la oficina). */
+    record WelcomeEmailResponse(String status, Instant requestedAt, Instant sentAt, String lastError) {
+        static WelcomeEmailResponse from(WelcomeEmail e) {
+            return new WelcomeEmailResponse(e.status(), e.requestedAt(), e.sentAt(), e.lastError());
         }
     }
 }

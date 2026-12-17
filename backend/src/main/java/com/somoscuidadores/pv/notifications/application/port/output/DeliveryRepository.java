@@ -36,6 +36,12 @@ public interface DeliveryRepository {
     /** Cancela los pendientes de avisos de ese servicio y tipos. @return cuántos */
     int cancelPending(UUID serviceId, Collection<NotificationKind> kinds, String reason);
 
+    /** Último envío por correo de un aviso de ese tipo a esa persona (para mostrar a la oficina si llegó). */
+    java.util.Optional<EmailDelivery> latestEmail(UUID userId, NotificationKind kind);
+
+    record EmailDelivery(String status, Instant requestedAt, Instant sentAt, String lastError, int attempts) {
+    }
+
     record Claimed(UUID id, Channel channel, int attempts, Notification notification, String privateNote) {
 
         public Claimed(UUID id, Channel channel, int attempts, Notification notification) {

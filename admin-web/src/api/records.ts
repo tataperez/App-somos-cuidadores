@@ -96,7 +96,9 @@ export const workersApi = {
   grantAccess: (id: string, password: string) =>
     apiFetch<Worker>(`/api/v1/workers/${id}/access`, { method: 'POST', body: { password } }),
   /** Reenvía la bienvenida (correo y app) con una contraseña provisional nueva que hay que cambiar al entrar. */
-  sendWelcome: (id: string) => apiFetch<Worker>(`/api/v1/workers/${id}/welcome`, { method: 'POST' }),
+  /** Devuelve la ficha y la contraseña provisional nueva, que se muestra una vez a la oficina por si el correo no llega. */
+  sendWelcome: (id: string) =>
+    apiFetch<{ worker: Worker; provisionalPassword: string }>(`/api/v1/workers/${id}/welcome`, { method: 'POST' }),
   addQualification: (id: string, q: QualificationInput) =>
     apiFetch<Worker>(`/api/v1/workers/${id}/qualifications`, { method: 'POST', body: q }),
   removeQualification: (id: string, qid: string) =>

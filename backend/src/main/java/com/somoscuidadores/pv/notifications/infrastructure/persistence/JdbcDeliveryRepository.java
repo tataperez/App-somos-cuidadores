@@ -60,6 +60,22 @@ class JdbcDeliveryRepository implements DeliveryRepository {
     }
 
     @Override
+    public java.util.Optional<EmailDelivery> latestEmail(UUID userId, NotificationKind kind) {
+        return jdbc.sql("""
+                select d.status, n.created_at, d.sent_at, d.last_error, d.attempts
+                from notification_delivery d join notification n on n.id = d.notification_id
+                where n.recipient_user_id = :u and n.kind = :k and d.channel = 'CORREO'
+                order by n.created_at desc, d.created_at desc
+                limit 1
+                """)
+            .param("u", userId).param("k", kind.name())
+            .query((rs, n) -> new EmailDelivery(rs.getString("status"), rs.getTimestamp("created_at").toInstant(),
+                rs.getTimestamp("sent_at") == null ? null : rs.getTimestamp("sent_at").toInstant(),
+                rs.getString("last_error"), rs.getInt("attempts")))
+            .optional();
+    }
+
+    @Override
     public void markSent(UUID id, Instant now) {
         jdbc.sql("""
                 update notification_delivery set status = 'ENVIADO', sent_at = :now, last_error = null,

@@ -115,6 +115,7 @@ function FirstPasswordForm({ onChanged }: { onChanged: () => void }) {
       <TextField label="Correo electrónico" type="email" autoComplete="username" inputMode="email"
         error={errors.email?.message} {...register('email')} />
       <TextField label="Contraseña provisional (la del correo)" type="password" autoComplete="current-password"
+        hint="Escríbela tal cual llega, con mayúsculas, minúsculas y guiones. Si te la dio la oficina, la que te dijeron."
         error={errors.currentPassword?.message} {...register('currentPassword')} />
       <TextField label="Nueva contraseña" type="password" autoComplete="new-password"
         hint="Entre 12 y 64 caracteres. Una frase fácil de recordar es una buena opción."

@@ -7,7 +7,7 @@ import { ApiError } from '../../api/client'
 import { absencesApi, workersApi } from '../../api/records'
 import { QUALIFICATION_LABEL, type QualificationType, type Worker } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
-import { applyServerError, clean, Section, StatusBadge, todayMadrid } from '../../components/common'
+import { applyServerError, clean, Section, StatusBadge, timeMadrid, todayMadrid } from '../../components/common'
 import { Alert, Button, SelectField, TextField } from '../../components/ui'
 import { passwordRule } from '../AccountPage'
 import { workerSchema, type WorkerForm } from '../clients/schemas'
@@ -29,6 +29,8 @@ export default function WorkerDetailPage() {
   )
   const [panel, setPanel] = useState<Panel>(null)
   const [confirmWelcome, setConfirmWelcome] = useState(false)
+  // Contraseña provisional recién generada: se muestra una sola vez para poder dictarla si el correo no llega
+  const [provisional, setProvisional] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -102,7 +104,10 @@ export default function WorkerDetailPage() {
       <Section title="Acceso a la aplicación">
         {worker.hasAccess ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
+            <div className="space-y-1">
+              <p>Tiene acceso con su correo <span className="break-all font-medium">{worker.email}</span>.</p>
+              <WelcomeStatus worker={worker} />
+            </div>
             {/* Correo con la app, su usuario y una contraseña provisional nueva (la anterior deja de servir) */}
             {confirmWelcome ? (
               <div className="w-full space-y-2 rounded-md bg-amber-50 p-3 text-sm">
@@ -113,8 +118,10 @@ export default function WorkerDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => {
                     setConfirmWelcome(false)
-                    void act(() => workersApi.sendWelcome(worker.id),
-                      `Correo de bienvenida enviado a ${worker.email} con una contraseña provisional nueva. Si no le llega en unos minutos, que revise la carpeta de correo no deseado.`)
+                    void workersApi.sendWelcome(worker.id).then((r) => {
+                      setProvisional(r.provisionalPassword)
+                      saved(r.worker, `Bienvenida enviada a ${worker.email} con una contraseña provisional nueva. La anterior ya no sirve.`)
+                    }).catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'No se pudo enviar la bienvenida.'))
                   }}>Sí, enviar contraseña nueva</Button>
                   <Button variant="secondary" onClick={() => setConfirmWelcome(false)}>Cancelar</Button>
                 </div>
@@ -124,10 +131,25 @@ export default function WorkerDetailPage() {
                 Enviar correo de bienvenida
               </Button>
             )}
+            {provisional && (
+              <div role="status" className="w-full space-y-2 rounded-xl border-2 border-warn-line bg-warn-bg p-4">
+                <p className="font-semibold">Contraseña provisional nueva</p>
+                <p className="select-all rounded-lg bg-white px-3 py-2 font-mono text-lg tracking-wider" aria-label="Contraseña provisional">
+                  {provisional}
+                </p>
+                <p className="text-sm text-muted">
+                  Va en el correo, pero si no le llega díctasela por teléfono (con los guiones). Es la única vez que se
+                  muestra: la anterior ya no sirve. Al entrar, la app le pedirá elegir una propia.
+                </p>
+                <Button variant="secondary" onClick={() => setProvisional(null)}>Ya se la he comunicado</Button>
+              </div>
+            )}
           </div>
         ) : panel === 'access' ? (
           <GrantAccessForm worker={worker} onCancel={() => setPanel(null)}
-            onSaved={(w) => saved(w, `Acceso creado. ${w.fullName} ya puede entrar con su correo y la contraseña indicada. Le hemos enviado un correo de bienvenida con su usuario y la contraseña; al entrar, la app le pedirá cambiarla.`)} />
+            onSaved={(w) => saved(w, w.emailConfigured === false
+              ? `Acceso creado. El envío de correos no está configurado: comunícale tú el correo y la contraseña inicial. Al entrar, la app le pedirá cambiarla.`
+              : `Acceso creado. ${w.fullName} recibirá un correo de bienvenida con su usuario y la contraseña indicada; al entrar, la app le pedirá cambiarla. Comprueba abajo que el correo sale.`)} />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>
@@ -305,5 +327,31 @@ function QualificationForm({ onSubmit, onCancel }: {
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
       </div>
     </form>
+  )
+}
+
+/** Si el último correo de bienvenida salió de verdad: así la oficina no da por recibido lo que no llegó. */
+function WelcomeStatus({ worker }: { worker: Worker }) {
+  const e = worker.welcomeEmail
+  // El motivo técnico sin el nombre de la excepción («IllegalStateException: …»)
+  const reason = e?.lastError?.replace(/^[A-Za-z.]*Exception:\s*/, '')
+  if (!e) {
+    return worker.emailConfigured === false
+      ? <p className="text-sm text-warn">El envío de correos no está configurado: comunícale la contraseña en persona o por teléfono.</p>
+      : null
+  }
+  const when = (iso: string) => `${new Date(iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric' })} a las ${timeMadrid(iso)}`
+  if (e.status === 'ENVIADO' && e.sentAt) {
+    return <p className="text-sm text-ok">Correo de bienvenida enviado el {when(e.sentAt)}. Si no lo ve, que mire en «correo no deseado».</p>
+  }
+  if (e.status === 'PENDIENTE') {
+    return e.lastError
+      ? <p className="text-sm font-medium text-warn">El correo de bienvenida aún no ha salido: el servidor de correo falla ({reason}). Se sigue reintentando; si urge, dicta la contraseña.</p>
+      : <p className="text-sm text-muted">Correo de bienvenida en cola de envío (pedido el {when(e.requestedAt)}).</p>
+  }
+  return (
+    <p className="text-sm font-medium text-alert">
+      El correo de bienvenida no se pudo enviar{reason ? ` (${reason})` : ''}. Reenvíalo y dicta la contraseña provisional que aparecerá.
+    </p>
   )
 }
