@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { goToSection, signOut } from './nav'
+import { goToSection, signOut, completeProvisionalIfAsked } from './nav'
 
 /** Fase 10: panel de inicio con datos reales e informes de actividad y económico, con su descarga a Excel. */
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
@@ -67,6 +67,7 @@ test('el inicio y los informes muestran datos reales y se descargan', async ({ p
   await page.getByLabel('Correo electrónico').fill(email)
   await page.getByLabel('Contraseña').fill(PASSWORD)
   await page.getByRole('button', { name: 'Entrar' }).click()
+  await completeProvisionalIfAsked(page, email, PASSWORD)
   await expect(page.getByRole('region', { name: /^Hoy, / })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Cobros' })).toHaveCount(0)
   await goToSection(page, 'Informes')

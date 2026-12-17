@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { signIn } from './nav'
 
 /**
  * Fase 9: el aviso de «servicio disponible» llega por correo (Mailpit en desarrollo) y por push al navegador
@@ -13,10 +14,7 @@ const WORKER_PASSWORD = 'prueba e2e segura 1'
 test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'Define E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD')
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
+  await signIn(page, email, password)
 }
 
 function dni(): string {

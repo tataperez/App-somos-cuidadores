@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { goToSection, signOut } from './nav'
+import { goToSection, signOut, signIn } from './nav'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -8,10 +8,7 @@ const WORKER_PASSWORD = 'prueba e2e segura 1'
 test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'Define E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD')
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
-  await page.getByRole('button', { name: 'Entrar' }).click()
+  await signIn(page, email, password)
 }
 
 function validDni(): string {
@@ -35,10 +32,10 @@ test('ciclo completo: cliente con persona atendida, trabajador con acceso y ause
   await page.getByRole('button', { name: 'Nuevo cliente' }).click()
   const clientForm = page.getByRole('form', { name: 'Nuevo cliente' })
   await clientForm.getByLabel('Nombre completo o razón social').fill(`Inés Muñoz E2E ${tag}`)
-  await clientForm.getByLabel('DNI / NIE / CIF').fill('12345678A') // letra incorrecta
+  await clientForm.getByLabel('Identificación').fill('12345678A') // letra incorrecta
   await clientForm.getByRole('button', { name: 'Crear cliente' }).click()
-  await expect(clientForm.getByText(/no es válido/)).toBeVisible()
-  await clientForm.getByLabel('DNI / NIE / CIF').fill('')
+  await expect(clientForm.getByText(/no cuadra|no es válid/)).toBeVisible()
+  await clientForm.getByLabel('Identificación').fill('')
   await clientForm.getByLabel('Teléfono').fill('600 123 456')
   await clientForm.getByLabel('Dirección de facturación').fill('Calle Alcalá 100, Madrid')
   await clientForm.getByRole('button', { name: 'Crear cliente' }).click()
@@ -68,7 +65,7 @@ test('ciclo completo: cliente con persona atendida, trabajador con acceso y ause
   await page.getByRole('button', { name: 'Nuevo trabajador' }).click()
   const wf = page.getByRole('form', { name: 'Nuevo trabajador' })
   await wf.getByLabel('Nombre completo').fill(`Javier E2E ${tag}`)
-  await wf.getByLabel('DNI / NIE').fill(validDni())
+  await wf.getByLabel('Identificación').fill(validDni())
   await wf.getByLabel('Correo electrónico').fill(workerEmail)
   await wf.getByRole('button', { name: 'Crear trabajador' }).click()
   await expect(page.getByText('Trabajador creado.')).toBeVisible()
