@@ -8,6 +8,7 @@ import { ApiError } from '../api/client'
 import { homePathFor, useAuth } from '../auth/AuthProvider'
 import ChangePasswordForm, { passwordRule } from '../components/ChangePasswordForm'
 import { Alert, Button, FullPageMessage, TextField } from '../components/ui'
+import PasswordField from '../components/PasswordField'
 
 const DONE = 'Contraseña cambiada. Inicia sesión con la nueva contraseña.'
 
@@ -114,13 +115,13 @@ function FirstPasswordForm({ onChanged }: { onChanged: () => void }) {
       {error && <Alert>{error}</Alert>}
       <TextField label="Correo electrónico" type="email" autoComplete="username" inputMode="email"
         error={errors.email?.message} {...register('email')} />
-      <TextField label="Contraseña provisional (la del correo)" type="password" autoComplete="current-password"
+      <PasswordField label="Contraseña provisional (la del correo)" autoComplete="current-password"
         hint="Escríbela tal cual llega, con mayúsculas, minúsculas y guiones. Si te la dio la oficina, la que te dijeron."
         error={errors.currentPassword?.message} {...register('currentPassword')} />
-      <TextField label="Nueva contraseña" type="password" autoComplete="new-password"
+      <PasswordField label="Nueva contraseña" autoComplete="new-password"
         hint="Entre 12 y 64 caracteres. Una frase fácil de recordar es una buena opción."
         error={errors.newPassword?.message} {...register('newPassword')} />
-      <TextField label="Repite la nueva contraseña" type="password" autoComplete="new-password"
+      <PasswordField label="Repite la nueva contraseña" autoComplete="new-password"
         error={errors.confirm?.message} {...register('confirm')} />
       <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Guardar contraseña'}</Button>
     </form>

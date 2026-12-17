@@ -197,10 +197,14 @@ describe('gestión de usuarios', () => {
     const form = screen.getByRole('form', { name: 'Nuevo usuario' })
     await userEvent.type(within(form).getByLabelText('Nombre completo'), 'Luis Nuevo')
     await userEvent.type(within(form).getByLabelText('Correo electrónico'), 'luis@pv.test')
+    // Viene una contraseña provisional generada y visible (formato xxxx-xxxx-xxxx); aquí se escribe otra
+    expect((within(form).getByLabelText('Contraseña inicial') as HTMLInputElement).value).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/)
+    expect(within(form).getByLabelText('Contraseña inicial')).toHaveAttribute('type', 'text')
+    await userEvent.clear(within(form).getByLabelText('Contraseña inicial'))
     await userEvent.type(within(form).getByLabelText('Contraseña inicial'), 'contraseña inicial 1')
     await userEvent.click(within(form).getByRole('button', { name: 'Crear usuario' }))
 
-    expect(await screen.findByText('Usuario luis@pv.test creado.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Usuario luis@pv.test creado. Contraseña provisional: contraseña inicial 1/)).toBeInTheDocument()
     expect(await screen.findByText('Luis Nuevo')).toBeInTheDocument()
     expect(sent).toEqual({ fullName: 'Luis Nuevo', email: 'luis@pv.test', role: 'TRABAJADOR', password: 'contraseña inicial 1' })
   })
@@ -214,6 +218,10 @@ describe('gestión de usuarios', () => {
     const form = screen.getByRole('form', { name: 'Nuevo usuario' })
     await userEvent.type(within(form).getByLabelText('Nombre completo'), 'Ana')
     await userEvent.type(within(form).getByLabelText('Correo electrónico'), 'administrador@pv.test')
+    // Viene una contraseña provisional generada y visible (formato xxxx-xxxx-xxxx); aquí se escribe otra
+    expect((within(form).getByLabelText('Contraseña inicial') as HTMLInputElement).value).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/)
+    expect(within(form).getByLabelText('Contraseña inicial')).toHaveAttribute('type', 'text')
+    await userEvent.clear(within(form).getByLabelText('Contraseña inicial'))
     await userEvent.type(within(form).getByLabelText('Contraseña inicial'), 'corta')
     await userEvent.click(within(form).getByRole('button', { name: 'Crear usuario' }))
     expect(await within(form).findByText('Mínimo 12 caracteres')).toBeInTheDocument()
