@@ -1,7 +1,7 @@
 import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
-  ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
+  ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, SettlementLine, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
   RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
@@ -278,6 +278,61 @@ export interface SettlementSearch {
   status?: SettlementStatus | ''
   from?: string
   to?: string
+  /** Trabajador o cliente concreto */
+  partyId?: string
+}
+
+/** Totales de liquidaciones de un trabajador en un periodo. */
+export interface WorkerTotals {
+  workerId: string
+  workerName: string
+  settlements: number
+  settled: number
+  paid: number
+  outstanding: number
+  drafts: number
+  draftTotal: number
+}
+
+export type WorkerSettlementState = 'PENDIENTE' | 'CALCULADA' | 'CONFIRMADA' | 'PAGADA'
+
+/** Liquidación del trabajador de un servicio realizado. */
+export interface WorkerSettlement {
+  serviceId: string
+  completed: boolean
+  state: WorkerSettlementState
+  settlementId?: string
+  version?: number
+  /** Solo de este servicio; si es false y hay liquidación, va dentro de una por periodo */
+  perService: boolean
+  workerName?: string
+  line?: SettlementLine
+  calculatedAmount?: number
+  finalAmount?: number
+  difference?: number
+  manual: boolean
+  paid?: number
+  outstanding?: number
+  approvedAt?: string
+  paidAt?: string
+  changes: { amount: number; reason: string; by?: string; at: string }[]
+  payments: { id: string; amount: number; paidOn: string; method: PaymentMethod; reference?: string; createdAt: string }[]
+}
+
+const ws = (serviceId: string) => `/api/v1/services/${serviceId}/worker-settlement`
+
+export const workerSettlementApi = {
+  get: (serviceId: string) => apiFetch<WorkerSettlement>(ws(serviceId)),
+  calculate: (serviceId: string) => apiFetch<WorkerSettlement>(`${ws(serviceId)}/calculate`, { method: 'POST' }),
+  finalAmount: (serviceId: string, amount: number, reason: string) =>
+    apiFetch<WorkerSettlement>(`${ws(serviceId)}/final-amount`, { method: 'PUT', body: { amount, reason } }),
+  recalculate: (serviceId: string) => apiFetch<WorkerSettlement>(`${ws(serviceId)}/recalculate`, { method: 'POST' }),
+  confirm: (serviceId: string, version: number) =>
+    apiFetch<WorkerSettlement>(`${ws(serviceId)}/confirm`, { method: 'POST', body: { version } }),
+  pay: (serviceId: string, version: number, p: { paidOn?: string; method: PaymentMethod; reference?: string }) =>
+    apiFetch<WorkerSettlement>(`${ws(serviceId)}/pay`, { method: 'POST', body: { ...p, version } }),
+  cancel: (serviceId: string, version: number, reason: string) =>
+    apiFetch<WorkerSettlement>(`${ws(serviceId)}/cancel`, { method: 'POST', body: { version, reason } }),
 }
 
 export const settlementsApi = {
@@ -298,6 +353,8 @@ export const settlementsApi = {
   cancel: (id: string, version: number, reason: string) =>
     apiFetch<SettlementDetail>(`/api/v1/settlements/${id}/cancel`, { method: 'POST', body: { version, reason } }),
   csv: (id: string) => apiDownload(`/api/v1/settlements/${id}/export.csv`, 'text/csv'),
+  workerTotals: (from: string, to: string) =>
+    apiFetch<WorkerTotals[]>(`/api/v1/settlements/worker-totals${query({ from, to })}`),
 }
 
 export interface PaymentInput {

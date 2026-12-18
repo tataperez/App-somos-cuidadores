@@ -41,10 +41,18 @@ public interface ManageSettlementsUseCase {
 
     SettlementDetail cancel(UUID settlementId, long expectedVersion, String reason, Actor actor);
 
+    /** Totales por trabajador (liquidado, pagado, pendiente, borradores) de las liquidaciones que tocan el periodo. */
+    List<WorkerTotals> workerTotals(
+        LocalDate from, LocalDate to);
+
     /** CSV para Excel (separador ';', decimales con coma, UTF-8 con BOM). */
     String exportCsv(UUID settlementId);
 
-    record SettlementQuery(Party party, SettlementStatus status, LocalDate from, LocalDate to) {
+    record SettlementQuery(Party party, SettlementStatus status, LocalDate from, LocalDate to, UUID partyId) {
+
+        public SettlementQuery(Party party, SettlementStatus status, LocalDate from, LocalDate to) {
+            this(party, status, from, to, null);
+        }
     }
 
     record SettlementSummary(Settlement settlement, String partyName, int lines, int linesWithIssues) {
@@ -59,5 +67,16 @@ public interface ManageSettlementsUseCase {
 
     record Receivable(UUID settlementId, UUID partyId, String partyName, LocalDate periodFrom, LocalDate periodTo,
                       BigDecimal total, BigDecimal paid, BigDecimal outstanding, Instant approvedAt) {
+    }
+
+    /**
+     * @param settled     total de las aprobadas y pagadas
+     * @param paid        lo ya pagado
+     * @param outstanding lo aprobado pendiente de pagar
+     * @param draftTotal  total de los borradores (aún sin confirmar)
+     */
+    record WorkerTotals(UUID workerId, String workerName, int settlements, java.math.BigDecimal settled,
+                        java.math.BigDecimal paid, java.math.BigDecimal outstanding, int drafts,
+                        java.math.BigDecimal draftTotal) {
     }
 }

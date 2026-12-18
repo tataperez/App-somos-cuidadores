@@ -130,9 +130,18 @@ class SettlementController {
                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                                  LocalDate from,
                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-                                 LocalDate to) {
-        return settlements.search(new SettlementQuery(party, status, from, to)).stream()
+                                 LocalDate to,
+                                 @RequestParam(required = false) UUID partyId) {
+        return settlements.search(new SettlementQuery(party, status, from, to, partyId)).stream()
             .map(SummaryResponse::from).toList();
+    }
+
+    @GetMapping("/worker-totals")
+    @Operation(summary = "Por trabajador: liquidado, pagado, pendiente de pagar y borradores del periodo")
+    List<ManageSettlementsUseCase.WorkerTotals> workerTotals(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return settlements.workerTotals(from, to);
     }
 
     @PostMapping

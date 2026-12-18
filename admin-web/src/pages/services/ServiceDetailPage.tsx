@@ -6,6 +6,7 @@ import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type Serv
 import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
 import MileageList from '../mileage/MileageList'
 import ServiceBillingSection from '../billing/ServiceBillingSection'
+import WorkerSettlementSection from '../billing/WorkerSettlementSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
@@ -286,8 +287,12 @@ export default function ServiceDetailPage() {
       )}
 
       {s.status === 'REALIZADO' && can('LIQUIDACIONES_GESTIONAR') && (
-        <ServiceBillingSection serviceId={s.id}
-          refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+        <>
+          <WorkerSettlementSection serviceId={s.id}
+            refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+          <ServiceBillingSection serviceId={s.id}
+            refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+        </>
       )}
 
       <Section title="Historial">

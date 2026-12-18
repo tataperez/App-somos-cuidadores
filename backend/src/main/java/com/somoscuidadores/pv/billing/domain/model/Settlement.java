@@ -72,12 +72,20 @@ public record Settlement(UUID id, Party party, UUID partyId, LocalDate periodFro
     }
 
     public Settlement approve(List<SettlementLine> lines, UUID by, Instant now) {
+        return approve(lines, false, by, now);
+    }
+
+    /**
+     * @param manualAmount el importe final lo fijó la administración a mano: se confirma aunque el cálculo automático
+     *                     tenga incidencias (sin tarifa o km por revisar), porque ya no depende de él
+     */
+    public Settlement approve(List<SettlementLine> lines, boolean manualAmount, UUID by, Instant now) {
         requireDraft();
         if (lines.isEmpty()) {
             throw new SettlementStateException("La liquidación no tiene servicios.");
         }
         long withIssues = lines.stream().filter(SettlementLine::hasIssues).count();
-        if (withIssues > 0) {
+        if (withIssues > 0 && !manualAmount) {
             throw new SettlementStateException("Hay " + withIssues + (withIssues == 1 ? " servicio" : " servicios")
                 + " con incidencias (sin tarifa o km por revisar). Resuélvelas y recalcula antes de aprobar.");
         }

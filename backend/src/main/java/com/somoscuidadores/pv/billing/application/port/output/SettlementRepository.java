@@ -68,4 +68,23 @@ public interface SettlementRepository {
 
     record ActiveLine(SettlementLine line, com.somoscuidadores.pv.billing.domain.model.SettlementStatus status) {
     }
+
+    // ------------------------------------------------------------------ liquidación por servicio
+
+    /** Marca la liquidación como de un único servicio. */
+    void markForService(UUID settlementId, UUID serviceId);
+
+    /** El servicio de una liquidación por servicio (vacío si es por periodo). */
+    Optional<UUID> serviceOf(UUID settlementId);
+
+    boolean isManual(UUID settlementId);
+
+    void markManual(UUID settlementId);
+
+    /** Quién hizo cada ajuste (nombre y correo), por id de ajuste. */
+    java.util.Map<UUID, String> adjustmentAuthors(UUID settlementId);
+
+    /** Totales por trabajador de las liquidaciones no anuladas cuyo periodo toca [from, to]. */
+    List<com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.WorkerTotals> workerTotals(java.time.LocalDate from, java.time.LocalDate to);
+
 }

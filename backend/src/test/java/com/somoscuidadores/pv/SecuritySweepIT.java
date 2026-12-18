@@ -177,6 +177,9 @@ class SecuritySweepIT {
         if (p.matches("/api/v1/mileage/\\{[^}]+}/(authorized|billable)")) {
             return false;
         }
+        if (p.contains("/worker-settlement")) {
+            return false; // la liquidación del trabajador es dinero: solo administración
+        }
         return p.startsWith("/api/v1/clients") || p.startsWith("/api/v1/care-recipients")
             || p.startsWith("/api/v1/workers") || p.startsWith("/api/v1/absences")
             || p.startsWith("/api/v1/services") || p.startsWith("/api/v1/service-types")
