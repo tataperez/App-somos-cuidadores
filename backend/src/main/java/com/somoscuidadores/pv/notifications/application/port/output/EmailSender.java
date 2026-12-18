@@ -7,4 +7,12 @@ package com.somoscuidadores.pv.notifications.application.port.output;
 public interface EmailSender {
 
     void send(String to, String subject, String text);
+
+    /**
+     * Con versión HTML (botones, formato); el texto sigue yendo para los clientes de correo que no muestran HTML.
+     * Por defecto se envía solo el texto.
+     */
+    default void send(String to, String subject, String text, String html) {
+        send(to, subject, text);
+    }
 }

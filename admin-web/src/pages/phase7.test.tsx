@@ -170,6 +170,67 @@ describe('fichaje del trabajador', () => {
   })
 })
 
+describe('desplazamiento con GPS', () => {
+  const me: Worker = {
+    id: 'w1', fullName: 'Toni Trabajador', taxId: '12345678Z', email: null, phone: null, address: null, city: null,
+    status: 'ACTIVO', hasAccess: true, createdAt: '2026-11-01T10:00:00Z', version: 0, qualifications: [], availability: [], absences: [],
+  }
+
+  it('pide aceptar el aviso de ubicación, inicia el desplazamiento con la posición y registra la llegada', async () => {
+    // GPS simulado: una posición en Bilbao
+    const geo = {
+      getCurrentPosition: (ok: PositionCallback) => ok({ coords: { latitude: 43.263, longitude: -2.935, accuracy: 8 }, timestamp: Date.now() } as GeolocationPosition),
+      watchPosition: () => 1,
+      clearWatch: vi.fn(),
+    }
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geo })
+    const start = new Date(Date.now() + 45 * MIN).toISOString()
+    const item: AgendaItem = { serviceId: 's1', assignmentId: 'a1', start, end: new Date(Date.now() + 165 * MIN).toISOString(),
+      typeName: 'Acompañamiento', recipientName: 'Dolores Pérez', address: 'Gran Vía 1, 48001 Bilbao', status: 'ASIGNADO', endOpen: true }
+    let accepted = false
+    let startBody: unknown
+    let arriveBody: unknown
+    const startedAt = new Date().toISOString()
+    mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(user('TRABAJADOR'))),
+      'GET /api/v1/workers/me': () => json(me),
+      'GET /api/v1/workers/me/services': () => json([item]),
+      'GET /api/v1/workers/me/offers': () => json([]),
+      'GET /api/v1/workers/me/location-notice': () => json({ version: '2026-12', ...(accepted ? { acceptedAt: startedAt } : {}) }),
+      'POST /api/v1/workers/me/location-notice': () => {
+        accepted = true
+        return json({ version: '2026-12', acceptedAt: startedAt })
+      },
+      'POST /api/v1/workers/me/services/s1/travel/start': (body) => {
+        startBody = body
+        return json({ startedAt, gpsKm: 0, gpsPoints: 1, gpsRejected: 0, gpsGaps: 0 })
+      },
+      'POST /api/v1/workers/me/services/s1/travel/arrive': (body) => {
+        arriveBody = body
+        return json({ startedAt, arrivedAt: new Date().toISOString(), travelMinutes: 20, gpsKm: 6.8, gpsPoints: 40, gpsRejected: 1, gpsGaps: 0 })
+      },
+    })
+    renderAt('/trabajador')
+    expect(await screen.findByText(/Recogida .* · fin abierto/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cómo llegar (Google Maps)' })).toHaveAttribute('href', expect.stringContaining('google.com/maps/dir'))
+    await userEvent.click(screen.getByRole('button', { name: 'Iniciar desplazamiento' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Uso de tu ubicación' })
+    expect(dialog).toHaveTextContent('solo mientras te desplazas a un servicio')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'He leído el aviso y lo acepto' }))
+    expect(await screen.findByText(/En camino desde las/)).toBeInTheDocument()
+    expect(startBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
+    expect(screen.getByText(/Mantén esta pantalla abierta/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'He llegado' }))
+    expect(await screen.findByText(/Has llegado a las/)).toBeInTheDocument()
+    expect(arriveBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
+    expect(screen.getByText(/Llegada registrada a las .* Hemos avisado a la oficina/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fichar entrada' })).toBeInTheDocument()
+    expect(geo.clearWatch).toHaveBeenCalled()
+    Reflect.deleteProperty(navigator, 'geolocation')
+  })
+})
+
 describe('horas reales y kilómetros en la oficina', () => {
   it('registra las horas de un servicio sin fichar, con motivo obligatorio', async () => {
     let sent: unknown

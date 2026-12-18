@@ -3,6 +3,7 @@ package com.somoscuidadores.pv.clients.domain.model;
 import com.somoscuidadores.pv.shared.domain.exception.InvalidInputException;
 import com.somoscuidadores.pv.shared.domain.model.Changes;
 import com.somoscuidadores.pv.shared.domain.model.Fields;
+import com.somoscuidadores.pv.shared.domain.model.SpanishProvince;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,10 @@ public record CareRecipientData(
         String cp = Fields.optional(postalCode, "El código postal", 10);
         if (cp != null && !cp.matches("\\d{5}")) {
             throw new InvalidInputException("codigo-postal-invalido", "El código postal debe tener 5 dígitos.");
+        }
+        if (cp != null && SpanishProvince.ofPostalCode(cp).isEmpty()) {
+            throw new InvalidInputException("codigo-postal-invalido",
+                "El código postal no corresponde a ninguna provincia española (debe empezar entre 01 y 52).");
         }
         return new CareRecipientData(
             Fields.required(fullName, "El nombre", 200),

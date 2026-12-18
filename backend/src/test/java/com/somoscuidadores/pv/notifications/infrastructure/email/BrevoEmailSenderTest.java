@@ -70,6 +70,15 @@ class BrevoEmailSenderTest {
     }
 
     @Test
+    void anHtmlVersionTravelsNextToThePlainText() {
+        sender().send("ana@pv.test", "Nuevo servicio disponible - Somos Cuidadores", "Texto",
+            "<p><a href=\"https://app/trabajador\">Ver y aceptar el servicio</a></p>");
+        JsonNode body = json.readTree(received.get(0).body());
+        assertThat(body.get("textContent").asString()).isEqualTo("Texto");
+        assertThat(body.get("htmlContent").asString()).contains("Ver y aceptar el servicio");
+    }
+
+    @Test
     void aRejectedSendIsAnErrorSoItWillBeRetried() {
         status.set(401);
         assertThatThrownBy(() -> sender().send("ana@pv.test", "Asunto", "Texto"))

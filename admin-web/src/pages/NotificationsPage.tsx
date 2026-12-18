@@ -54,7 +54,7 @@ export default function NotificationsPage() {
                   </span>
                   <span className="text-sm text-ink/60">{WHEN.format(new Date(n.createdAt))}</span>
                 </span>
-                <span className="block text-sm text-ink/80">{n.body}</span>
+                <span className="block whitespace-pre-line text-sm text-ink/80">{n.body}</span>
               </button>
             </li>
           ))}

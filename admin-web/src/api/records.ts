@@ -2,7 +2,7 @@ import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
   ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
-  RecipientOption, ServiceDetail, ServicePhase, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
+  RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
 
@@ -129,8 +129,35 @@ export interface ServiceInput {
   serviceTypeId: string
   date: string
   startTime: string
-  endTime: string
+  /** Sin hora de fin: fin abierto (la marca la trabajadora al finalizar). */
+  endTime?: string
+  /** Con fin abierto: duración aproximada solo para planificar (no se cobra por ella). */
+  estimatedMinutes?: number
   instructions?: string
+}
+
+export interface MyRate {
+  hourlyAmount: number
+  weekendHourlyAmount?: number
+  perKmAmount: number
+  nightPct?: number
+  holidayPct?: number
+  ownRate: boolean
+}
+
+/** Paso del desplazamiento: posición opcional (sin permiso o sin señal) y hora del móvil solo si fue sin conexión. */
+export interface TravelStep {
+  lat?: number
+  lng?: number
+  accuracy?: number
+  occurredAt?: string
+}
+
+export interface GpsPoint {
+  at: string
+  lat: number
+  lng: number
+  accuracy: number
 }
 
 export interface ServiceSearch {
@@ -303,6 +330,17 @@ export const agendaApi = {
   checkIn: (serviceId: string, occurredAt?: string) =>
     apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-in`,
       { method: 'POST', body: occurredAt ? { occurredAt } : undefined }),
+  /** Mi tarifa vigente, para valorar los servicios ofrecidos (sin tarifa: undefined). */
+  myRate: () => apiFetch<MyRate | undefined>('/api/v1/workers/me/rate'),
+  locationNotice: () => apiFetch<{ version: string; acceptedAt?: string }>('/api/v1/workers/me/location-notice'),
+  acceptLocationNotice: () =>
+    apiFetch<{ version: string; acceptedAt: string }>('/api/v1/workers/me/location-notice', { method: 'POST' }),
+  travelStart: (serviceId: string, body: TravelStep) =>
+    apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/start`, { method: 'POST', body }),
+  travelPoints: (serviceId: string, points: GpsPoint[]) =>
+    apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/points`, { method: 'POST', body: { points } }),
+  travelArrive: (serviceId: string, body: TravelStep) =>
+    apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/arrive`, { method: 'POST', body }),
   /** Finaliza el servicio. {@code occurredAt}: solo si se finalizó sin conexión (hora del móvil). */
   checkOut: (serviceId: string, body: { note?: string; serviceKm?: number; occurredAt?: string }) =>
     apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-out`, { method: 'POST', body }),

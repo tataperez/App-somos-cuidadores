@@ -5,6 +5,6 @@ import com.somoscuidadores.pv.shared.domain.exception.ConflictException;
 public class OfferNotAvailableException extends ConflictException {
 
     public OfferNotAvailableException() {
-        super("oferta-no-disponible", "El servicio ya fue asignado a otra persona o ya no está disponible.");
+        super("oferta-no-disponible", "Este servicio acaba de ser asignado a otro trabajador (o la oficina lo ha retirado).");
     }
 }

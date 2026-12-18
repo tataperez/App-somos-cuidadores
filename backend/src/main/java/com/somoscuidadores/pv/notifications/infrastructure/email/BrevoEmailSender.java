@@ -51,12 +51,21 @@ class BrevoEmailSender implements EmailSender {
 
     @Override
     public void send(String to, String subject, String text) {
+        send(to, subject, text, null);
+    }
+
+    @Override
+    public void send(String to, String subject, String text, String html) {
         String name = from.getPersonal() != null ? from.getPersonal() : "Somos Cuidadores PV";
-        String body = json.writeValueAsString(Map.of(
-            "sender", Map.of("name", name, "email", from.getAddress()),
-            "to", List.of(Map.of("email", to)),
-            "subject", subject,
-            "textContent", text));
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("sender", Map.of("name", name, "email", from.getAddress()));
+        payload.put("to", List.of(Map.of("email", to)));
+        payload.put("subject", subject);
+        payload.put("textContent", text);
+        if (html != null) {
+            payload.put("htmlContent", html);
+        }
+        String body = json.writeValueAsString(payload);
         HttpRequest request = HttpRequest.newBuilder(endpoint)
             .timeout(TIMEOUT)
             .header("api-key", apiKey)

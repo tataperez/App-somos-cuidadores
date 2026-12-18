@@ -62,11 +62,13 @@ class ServiceController {
     // ------------------------------------------------------------------ DTO
 
     /** {@code date} + horas en Europe/Madrid; si {@code endTime <= startTime} termina al día siguiente. */
+    /** Sin {@code endTime}: fin abierto, con {@code estimatedMinutes} (opcional) solo para planificar. */
     record ServiceRequest(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
-                          LocalTime endTime, String instructions, Long version) {
+                          LocalTime endTime, String instructions, Integer estimatedMinutes, Long version) {
 
         ServiceInput toInput() {
-            return new ServiceInput(careRecipientId, serviceTypeId, date, startTime, endTime, instructions);
+            return new ServiceInput(careRecipientId, serviceTypeId, date, startTime, endTime, instructions,
+                estimatedMinutes);
         }
     }
 
@@ -112,7 +114,8 @@ class ServiceController {
                            LocalTime startTime, LocalTime endTime, Instant start, Instant end, boolean overnight,
                            long durationMinutes, String address, String instructions, ServiceStatus status,
                            String cancelReason, Instant cancelledAt, long version,
-                           List<AssignmentResponse> assignments, ExecutionResponse execution) {
+                           List<AssignmentResponse> assignments, ExecutionResponse execution, boolean endOpen,
+                           TravelResponse travel) {
 
         static ServiceResponse from(ServiceDetail d) {
             var s = d.service();
@@ -128,7 +131,8 @@ class ServiceController {
                     return new AssignmentResponse(a.id(), a.workerId(), v.workerName(), a.source(), a.status(),
                         a.responseNote(), a.respondedAt(), a.createdAt());
                 }).toList(),
-                ExecutionResponse.from(d.execution(), sch.duration().toMinutes()));
+                ExecutionResponse.from(d.execution(), sch.duration().toMinutes()), sch.endOpen(),
+                TravelResponse.from(d.travel()));
         }
     }
 

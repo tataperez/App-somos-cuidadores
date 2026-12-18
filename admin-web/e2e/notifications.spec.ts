@@ -86,7 +86,7 @@ test('el aviso de un servicio disponible llega por correo y por push', async ({ 
   await expect.poll(async () => {
     const r = await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${data.email}"` } })
     const found = (await r.json()).messages as { ID: string; Subject: string }[]
-    message = found.find((m) => m.Subject === 'Servicio disponible')
+    message = found.find((m) => m.Subject === 'Nuevo servicio disponible - Somos Cuidadores')
     return message !== undefined
   }, { timeout: 90_000, intervals: [3_000] }).toBe(true)
   const mail = await (await request.get(`${MAILPIT}/api/v1/message/${message!.ID}`)).json()
@@ -95,7 +95,10 @@ test('el aviso de un servicio disponible llega por correo y por push', async ({ 
   expect(mail.Text).toContain(data.recipient)
   expect(mail.Text).toContain('Ábrelo en la aplicación: http://localhost:5173/trabajador')
   await page.goto(`${MAILPIT}/view/${message!.ID}`)
-  await expect(page.getByText('Ábrelo en la aplicación', { exact: false }).first()).toBeVisible()
+  // Versión HTML con botón para aceptar el servicio
+  expect(mail.HTML).toContain('Ver y aceptar el servicio')
+  // Mailpit muestra el HTML dentro de un marco
+  await expect(page.frameLocator('iframe').first().getByText('Ver y aceptar el servicio')).toBeVisible()
   await shot(page, '2-correo-mailpit')
 
   // Push: el servidor lo cifra y el servicio push del navegador lo acepta

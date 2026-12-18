@@ -15,6 +15,7 @@ import com.somoscuidadores.pv.scheduling.application.port.input.ManageServiceTyp
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository;
+import com.somoscuidadores.pv.scheduling.application.port.output.TravelRepository;
 import com.somoscuidadores.pv.scheduling.domain.exception.AssignmentNotFoundException;
 import com.somoscuidadores.pv.scheduling.domain.exception.OfferNotAvailableException;
 import com.somoscuidadores.pv.scheduling.domain.exception.RecipientNotSchedulableException;
@@ -76,6 +77,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     private final RecordAuditEventUseCase audit;
     private final QueryAuditTrailUseCase auditTrail;
     private final Clock clock;
+    private final TravelRepository travels;
     private final TravelEstimateUseCase travel;
     private final Duration travelBuffer;
     private final Duration travelSlack;
@@ -93,8 +95,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
                              @Value("${app.scheduling.travel-buffer:PT30M}") Duration travelBuffer,
                              @Value("${app.scheduling.travel-slack:PT10M}") Duration travelSlack,
                              @Value("${app.scheduling.travel-lookaround:PT3H}") Duration lookaround,
-                             ServiceNotices notices) {
+                             ServiceNotices notices, TravelRepository travels) {
         this.notices = notices;
+        this.travels = travels;
         this.travel = travel;
         this.travelBuffer = travelBuffer;
         this.travelSlack = travelSlack;
@@ -141,12 +144,13 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             throw new RecipientNotSchedulableException();
         }
         ServiceType type = activeType(in.serviceTypeId());
-        ServiceSchedule schedule = ServiceSchedule.of(in.date(), in.startTime(), in.endTime());
+        ServiceSchedule schedule = in.schedule();
         CareService s = CareService.create(r.id(), r.clientId(), type.id(), schedule, r.address(), in.instructions(),
             actor.userId(), clock.instant());
         services.insert(s);
         record(actor, "SERVICIO_CREADO", s.id(), Changes.fields("personaAtendida", r.fullName(),
-            "tipo", type.name(), "inicio", s.schedule().start().toString(), "fin", s.schedule().end().toString()));
+            "tipo", type.name(), "inicio", s.schedule().start().toString(), "fin", s.schedule().end().toString(),
+            "finAbierto", s.schedule().endOpen() ? "sí: el fin es una estimación para planificar" : null));
         return detail(s);
     }
 
@@ -157,7 +161,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         ServiceType type = in.serviceTypeId() == null || in.serviceTypeId().equals(current.serviceTypeId())
             ? services.findType(current.serviceTypeId()).orElseThrow(ServiceTypeNotFoundException::new)
             : activeType(in.serviceTypeId());
-        ServiceSchedule schedule = ServiceSchedule.of(in.date(), in.startTime(), in.endTime());
+        ServiceSchedule schedule = in.schedule();
         CareService next = current.reschedule(type.id(), schedule, in.instructions(), clock.instant());
         boolean timeChanged = !next.schedule().start().equals(current.schedule().start())
             || !next.schedule().end().equals(current.schedule().end());
@@ -622,7 +626,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             new RecipientView(r.id(), r.fullName(), r.clientId(), r.clientName(), r.phone(), r.careNotes()),
             assignments.stream().map(a -> new AssignmentView(a,
                 names.containsKey(a.workerId()) ? names.get(a.workerId()).fullName() : "(desconocido)")).toList(),
-            services.findExecution(s.id()).orElse(null));
+            services.findExecution(s.id()).orElse(null), travels.find(s.id()).orElse(null));
     }
 
     private static Map<String, Object> auditFields(CareService s, String typeName) {
