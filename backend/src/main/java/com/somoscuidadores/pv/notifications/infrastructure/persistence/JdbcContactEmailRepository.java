@@ -70,4 +70,11 @@ class JdbcContactEmailRepository implements ContactEmailRepository {
     private static OffsetDateTime odt(Instant i) {
         return i == null ? null : i.atOffset(ZoneOffset.UTC);
     }
+
+    @Override
+    public int purge(Instant createdBefore) {
+        return jdbc.sql("delete from contact_email where status <> 'PENDIENTE' and created_at < :before")
+            .param("before", OffsetDateTime.ofInstant(createdBefore, ZoneOffset.UTC))
+            .update();
+    }
 }

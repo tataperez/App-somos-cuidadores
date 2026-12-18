@@ -18,4 +18,10 @@ public interface NotificationRepository {
     boolean markRead(UUID id, UUID recipientUserId, Instant now);
 
     void markAllRead(UUID recipientUserId, Instant now);
+
+    /**
+     * Borra los avisos leídos antes de {@code readBefore} y todos los creados antes de {@code createdBefore}
+     * (con sus envíos), salvo los que aún tienen un envío pendiente. @return cuántos se han borrado
+     */
+    int purge(Instant readBefore, Instant createdBefore);
 }

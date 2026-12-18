@@ -76,6 +76,9 @@ app:
   jobs:
     enabled: true                     # tareas periódicas (envío de avisos y recordatorios)
   notifications:
+    retention:                        # borrado automático diario (03:30, hora de Madrid); la auditoría no se toca
+      read-days: ${NOTIFY_RETENTION_READ_DAYS:90}     # avisos leídos: se borran a los 90 días de leerse
+      max-days: ${NOTIFY_RETENTION_MAX_DAYS:365}      # cualquier aviso, leído o no: al año de crearse
     email:
       provider: ${NOTIFY_EMAIL_PROVIDER:none}      # none | smtp (cualquier proveedor; Mailpit en desarrollo) | brevo (API HTTPS)
       from: ${MAIL_FROM:Somos Cuidadores PV <avisos@somoscuidadores.local>}   # con brevo: remitente verificado en Brevo
