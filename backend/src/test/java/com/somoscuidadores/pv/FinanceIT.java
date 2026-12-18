@@ -110,6 +110,41 @@ class FinanceIT {
     }
 
     @Test
+    void kilometersPerDayShowWhatTheWorkerDroveAndWhatIsPaidAndBilled() {
+        // Otro mes, para no alterar las cifras de marzo que comprueban las demás pruebas
+        LocalDate day = LocalDate.parse("2027-04-06");
+        Home home = home("Familia Km Diarios");
+        String w = worker("Km Diarios");
+        String morning = assigned(home, day, "10:00", "12:00", w);
+        String afternoon = assigned(home, day, "15:00", "16:00", w);
+        clock.set(at(day.plusDays(1), "20:00"));
+        hours(morning, day, "10:00", "12:00", 10);
+        hours(afternoon, day, "15:00", "16:00", 4);
+        authorizeServiceKm(morning, 10); // revisados; los 4 de la tarde siguen por revisar
+
+        JsonNode days = api.get("/api/v1/billing/km-daily?from=" + day + "&to=" + day + "&workerId=" + w,
+            admin).node();
+        assertThat(days).hasSize(1);
+        JsonNode d = days.get(0);
+        assertThat(d.get("day").asString()).isEqualTo(day.toString());
+        assertThat(d.get("services").asInt()).isEqualTo(2);
+        assertThat(d.get("recordedKm").decimalValue()).isEqualByComparingTo("14");
+        // Solo cuentan los revisados: 10 km × 0,25 € a la trabajadora y 10 km × 0,50 € al cliente
+        assertThat(d.get("payableKm").decimalValue()).isEqualByComparingTo("10");
+        assertThat(d.get("workerAmount").decimalValue()).isEqualByComparingTo("2.50");
+        assertThat(d.get("billableKm").decimalValue()).isEqualByComparingTo("10");
+        assertThat(d.get("clientAmount").decimalValue()).isEqualByComparingTo("5.00");
+        // Lo declarado por revisar, con lo que supondría si se aprueba tal cual
+        assertThat(d.get("pendingRecords").asInt()).isEqualTo(1);
+        assertThat(d.get("pendingWorkerAmount").decimalValue()).isEqualByComparingTo("1.00");
+        assertThat(d.get("pendingClientAmount").decimalValue()).isEqualByComparingTo("2.00");
+        assertThat(d.get("missingRate").asBoolean()).isFalse();
+
+        assertThat(api.get("/api/v1/billing/km-daily?from=" + SATURDAY + "&to=" + TUESDAY, admin).status())
+            .isEqualTo(400);
+    }
+
+    @Test
     void weekdayAndWeekendServicesAreBilledPaidCollectedAndReported() {
         Home home = home("Familia Médico");
         String w = worker("Acompañante");
@@ -257,6 +292,183 @@ class FinanceIT {
         assertThat(api.get("/api/v1/reports/finance?from=2027-03-01&to=2027-03-31", coordinator).status())
             .isEqualTo(403);
         assertThat(api.get("/api/v1/settlements/receivables", coordinator).status()).isEqualTo(403);
+        // Solo la administración liquida: ni la coordinación ni un trabajador ven ni cambian importes
+        String path = "/api/v1/services/" + UUID.randomUUID() + "/worker-settlement";
+        assertThat(api.get(path, coordinator).status()).isEqualTo(403);
+        assertThat(api.put(path + "/final-amount", Map.of("amount", 1, "reason", "x"), coordinator).status())
+            .isEqualTo(403);
+    }
+
+    // ------------------------------------------------------------------ liquidación del trabajador por servicio
+
+    /** Tarifa propia: 10 €/h L-V, 15 €/h fin de semana y festivos, 0,30 €/km y 20 % nocturno (22-06 h). */
+    private String workerWithOwnRate(String name) {
+        String w = worker(name);
+        Res r = api.post("/api/v1/rates", Map.of("party", "TRABAJADOR", "partyId", w, "hourlyAmount", 10,
+            "weekendHourlyAmount", 15, "perKmAmount", 0.30, "nightPct", 20, "validFrom", "2027-01-01"), admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        return w;
+    }
+
+    private String done(Home home, String w, LocalDate day, String from, String to, Integer km, boolean authorize) {
+        clock.set(null); // se crea con la hora real (en el futuro) y se registra como hecho dos días después
+        String s = assigned(home, day, from, to, w);
+        clock.set(at(day.plusDays(2), "09:00"));
+        hours(s, day, from, to, km);
+        if (authorize && km != null) {
+            authorizeServiceKm(s, km);
+        }
+        return s;
+    }
+
+    private JsonNode ws(String serviceId) {
+        Res r = api.get("/api/v1/services/" + serviceId + "/worker-settlement", admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        return r.node();
+    }
+
+    private JsonNode wsPost(String serviceId, String action, Map<String, Object> body, int expected) {
+        Res r = api.post("/api/v1/services/" + serviceId + "/worker-settlement/" + action, body, admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(expected);
+        return r.node();
+    }
+
+    @Test
+    void workerSettlementOfAWeekdayServiceIsCalculatedModifiedConfirmedAndPaidKeepingTheOriginal() {
+        Home home = home("Familia Liquida");
+        String w = workerWithOwnRate("Liquida Laborable");
+        String s = done(home, w, LocalDate.parse("2027-04-13"), "10:00", "12:00", 10, true); // martes
+
+        // Sin liquidar: el cálculo automático ya se ve, pero está pendiente
+        JsonNode pending = ws(s);
+        assertThat(pending.get("state").asString()).isEqualTo("PENDIENTE");
+        assertThat(pending.get("calculatedAmount").decimalValue()).isEqualByComparingTo("23.00");
+
+        // Calcular: 2 h × 10 € + 10 km × 0,30 € = 23,00 €, con la tarifa copiada
+        JsonNode calc = wsPost(s, "calculate", Map.of(), 200);
+        assertThat(calc.get("state").asString()).isEqualTo("CALCULADA");
+        assertThat(calc.get("perService").asBoolean()).isTrue();
+        JsonNode line = calc.get("line");
+        assertThat(line.get("minutes").asInt()).isEqualTo(120);
+        assertThat(line.get("hourlyAmount").decimalValue()).isEqualByComparingTo("10");
+        assertThat(line.get("perKmAmount").decimalValue()).isEqualByComparingTo("0.30");
+        assertThat(line.get("km").decimalValue()).isEqualByComparingTo("10");
+        assertThat(line.get("timeAmount").decimalValue()).isEqualByComparingTo("20.00");
+        assertThat(line.get("kmAmount").decimalValue()).isEqualByComparingTo("3.00");
+        assertThat(calc.get("finalAmount").decimalValue()).isEqualByComparingTo("23.00");
+        // Nunca dos liquidaciones del mismo servicio
+        assertThat(wsPost(s, "calculate", Map.of(), 422).toString()).contains("ya tiene una liquidación");
+
+        // La administración decide pagar 30 €: se conserva el cálculo, la diferencia, el motivo y quién lo hizo
+        Res fix = api.put("/api/v1/services/" + s + "/worker-settlement/final-amount", Map.of("amount", 30,
+            "reason", "Se quedó más tiempo esperando al médico"), admin);
+        assertThat(fix.status()).as(fix.body()).isEqualTo(200);
+        JsonNode m = fix.node();
+        assertThat(m.get("calculatedAmount").decimalValue()).isEqualByComparingTo("23.00");
+        assertThat(m.get("finalAmount").decimalValue()).isEqualByComparingTo("30.00");
+        assertThat(m.get("difference").decimalValue()).isEqualByComparingTo("7.00");
+        assertThat(m.get("manual").asBoolean()).isTrue();
+        JsonNode change = m.get("changes").get(0);
+        assertThat(change.get("amount").decimalValue()).isEqualByComparingTo("7.00");
+        assertThat(change.get("reason").asString()).isEqualTo("Se quedó más tiempo esperando al médico");
+        assertThat(change.get("by").asString()).contains("jefa@pv.test");
+        assertThat(change.get("at").asString()).isNotBlank();
+        assertThat(api.put("/api/v1/services/" + s + "/worker-settlement/final-amount", Map.of("amount", 31),
+            admin).status()).isEqualTo(400); // sin motivo no
+        assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'LIQUIDACION_IMPORTE_FINAL' "
+            + "and entity_id = ?", Integer.class, m.get("settlementId").asString())).isEqualTo(1);
+
+        // Recalcular no pierde el importe fijado a mano
+        assertThat(wsPost(s, "recalculate", Map.of(), 200).get("finalAmount").decimalValue())
+            .isEqualByComparingTo("30.00");
+
+        // Confirmar no es pagar
+        long v = ws(s).get("version").asLong();
+        JsonNode confirmed = wsPost(s, "confirm", Map.of("version", v), 200);
+        assertThat(confirmed.get("state").asString()).isEqualTo("CONFIRMADA");
+        assertThat(confirmed.get("outstanding").decimalValue()).isEqualByComparingTo("30.00");
+        // Confirmada: el importe ya no se toca (sin cambios retroactivos)
+        assertThat(api.put("/api/v1/services/" + s + "/worker-settlement/final-amount", Map.of("amount", 40,
+            "reason", "Otro"), admin).status()).isEqualTo(422);
+        assertThat(api.get("/api/v1/settlements/worker-totals?from=2027-04-01&to=2027-04-30", admin).node()
+            .toString()).contains("Liquida Laborable");
+
+        JsonNode paid = wsPost(s, "pay", Map.of("version", confirmed.get("version").asLong(), "paidOn",
+            "2027-04-15", "method", "TRANSFERENCIA", "reference", "Nómina abril"), 200);
+        assertThat(paid.get("state").asString()).isEqualTo("PAGADA");
+        assertThat(paid.get("payments").get(0).get("reference").asString()).isEqualTo("Nómina abril");
+        assertThat(paid.get("payments").get(0).get("paidOn").asString()).isEqualTo("2027-04-15");
+        assertThat(paid.get("calculatedAmount").decimalValue()).isEqualByComparingTo("23.00");
+
+        // Un periodo posterior del mismo trabajador no vuelve a incluir este servicio
+        assertThat(api.post("/api/v1/settlements", Map.of("party", "TRABAJADOR", "partyId", w,
+            "from", "2027-04-13", "to", "2027-04-13"), admin).status()).isEqualTo(422);
+    }
+
+    @Test
+    void weekendHolidayAndOvernightServicesArePaidAtTheirRatesAndSupplements() {
+        Home home = home("Familia Franjas");
+        String w = workerWithOwnRate("Liquida Franjas");
+        LocalDate holiday = LocalDate.parse("2027-04-22"); // jueves festivo
+        Res h = api.post("/api/v1/holidays", Map.of("day", holiday.toString(), "name", "Festivo de prueba"), admin);
+        assertThat(h.status()).as(h.body()).isIn(201, 409);
+
+        // Sábado 10-12: 2 h × 15 €
+        String sat = done(home, w, LocalDate.parse("2027-04-17"), "10:00", "12:00", null, false);
+        JsonNode a = wsPost(sat, "calculate", Map.of(), 200).get("line");
+        assertThat(a.get("weekendMinutes").asInt()).isEqualTo(120);
+        assertThat(a.get("total").decimalValue()).isEqualByComparingTo("30.00");
+
+        // Festivo entre semana 10-12: precio de festivo
+        String hol = done(home, w, holiday, "10:00", "12:00", null, false);
+        JsonNode b = wsPost(hol, "calculate", Map.of(), 200).get("line");
+        assertThat(b.get("weekendMinutes").asInt()).isEqualTo(120);
+        assertThat(b.get("total").decimalValue()).isEqualByComparingTo("30.00");
+
+        // Viernes 22:00 → sábado 02:00 con 5 km: 2 h laborables nocturnas + 2 h de sábado nocturnas
+        // 2 × 10 + 2 × 15 = 50 €; nocturno 20 % de 50 = 10 €; 5 km × 0,30 = 1,50 €  → 61,50 €
+        String night = done(home, w, LocalDate.parse("2027-04-23"), "22:00", "02:00", 5, true);
+        JsonNode c = wsPost(night, "calculate", Map.of(), 200).get("line");
+        assertThat(c.get("minutes").asInt()).isEqualTo(240);
+        assertThat(c.get("weekendMinutes").asInt()).isEqualTo(120);
+        assertThat(c.get("nightMinutes").asInt()).isEqualTo(240);
+        assertThat(c.get("baseAmount").decimalValue()).isEqualByComparingTo("50.00");
+        assertThat(c.get("supplementAmount").decimalValue()).isEqualByComparingTo("10.00");
+        assertThat(c.get("kmAmount").decimalValue()).isEqualByComparingTo("1.50");
+        assertThat(c.get("total").decimalValue()).isEqualByComparingTo("61.50");
+
+        // Martes 20:00-23:00: solo la última hora es nocturna → 30 € + 20 % de 10 € = 32 €
+        String evening = done(home, w, LocalDate.parse("2027-04-27"), "20:00", "23:00", null, false);
+        JsonNode d = wsPost(evening, "calculate", Map.of(), 200).get("line");
+        assertThat(d.get("nightMinutes").asInt()).isEqualTo(60);
+        assertThat(d.get("total").decimalValue()).isEqualByComparingTo("32.00");
+    }
+
+    @Test
+    void manualAmountWithoutCalculationCanBeConfirmedEvenWithKmPendingReview() {
+        Home home = home("Familia Manual");
+        String w = workerWithOwnRate("Liquida Manual");
+        // 7 km declarados sin revisar: el cálculo automático tiene una incidencia
+        String s = done(home, w, LocalDate.parse("2027-04-14"), "09:00", "10:00", 7, false);
+        JsonNode calc = wsPost(s, "calculate", Map.of(), 200);
+        assertThat(calc.get("line").get("issues").toString()).contains("km por revisar");
+        assertThat(wsPost(s, "confirm", Map.of("version", calc.get("version").asLong()), 422).toString())
+            .contains("incidencias");
+        wsPost(s, "cancel", Map.of("version", calc.get("version").asLong(), "reason", "Se pagará a mano"), 200);
+        assertThat(ws(s).get("state").asString()).isEqualTo("PENDIENTE");
+
+        // Importe manual directamente sobre un servicio sin liquidación
+        Res r = api.put("/api/v1/services/" + s + "/worker-settlement/final-amount", Map.of("amount", 18.5,
+            "reason", "Acordado con la trabajadora"), admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(200);
+        JsonNode m = r.node();
+        assertThat(m.get("state").asString()).isEqualTo("CALCULADA");
+        assertThat(m.get("finalAmount").decimalValue()).isEqualByComparingTo("18.50");
+        assertThat(m.get("calculatedAmount").decimalValue()).isEqualByComparingTo("10.00");
+        assertThat(wsPost(s, "confirm", Map.of("version", m.get("version").asLong()), 200).get("state").asString())
+            .isEqualTo("CONFIRMADA");
+        assertThat(api.put("/api/v1/services/" + s + "/worker-settlement/final-amount", Map.of("amount", -1,
+            "reason", "x"), admin).status()).isEqualTo(400);
     }
 
     // ------------------------------------------------------------------ auxiliares

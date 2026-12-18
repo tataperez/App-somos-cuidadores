@@ -22,6 +22,9 @@ public interface ContactEmailRepository {
 
     void fail(UUID id, String error);
 
+    /** Borra los correos ya resueltos (enviados, fallidos o cancelados) creados antes de esa fecha. */
+    int purge(Instant createdBefore);
+
     record PendingEmail(UUID id, String to, String name, String subject, String body, UUID serviceId,
                         String dedupeKey) {
     }

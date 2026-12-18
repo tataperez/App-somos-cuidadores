@@ -212,9 +212,7 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
   const [typeId, setTypeId] = useState('')
   const [date, setDate] = useState(defaultDate)
   const [startTime, setStartTime] = useState('09:00')
-  const [endTime, setEndTime] = useState('11:00')
-  // Muchas veces no se sabe cuándo terminará: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio»
-  const [endOpen, setEndOpen] = useState(false)
+  // Nunca se sabe cuándo terminará: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio»
   const [estimate, setEstimate] = useState('120')
   const [instructions, setInstructions] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -227,7 +225,6 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
     if (!recipient) errs.recipient = 'Elige la persona atendida'
     if (!(typeId || types[0]?.id)) errs.type = 'Elige el tipo de servicio'
     if (!date) errs.date = 'Indica el día'
-    if (!endOpen && startTime && startTime === endTime) errs.endTime = 'La hora de fin no puede ser igual a la de inicio'
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
@@ -235,8 +232,7 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
     try {
       const s = await servicesApi.create({
         careRecipientId: recipient!.id, serviceTypeId: typeId || types[0].id, date, startTime,
-        ...(endOpen ? { estimatedMinutes: Number(estimate) } : { endTime }),
-        instructions: instructions || undefined,
+        estimatedMinutes: Number(estimate), instructions: instructions || undefined,
       })
       navigate(`/panel/servicios/${s.id}`, { state: { created: true } })
     } catch (err) {
@@ -261,31 +257,18 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
       <TextField label="Día" type="date" min={todayMadrid()} value={date} error={errors.date}
         onChange={(e) => setDate(e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Desde" type="time" value={startTime} hint={endOpen ? 'Hora de recogida' : undefined}
+        <TextField label="Hora de recogida" type="time" value={startTime}
           onChange={(e) => setStartTime(e.target.value)} />
-        {endOpen ? (
-          <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
-            {[60, 90, 120, 180, 240, 300, 360, 480, 600, 720].map((m) => (
-              <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
-            ))}
-          </SelectField>
-        ) : (
-          <TextField label="Hasta" type="time" value={endTime} error={errors.endTime}
-            hint={endTime && startTime && endTime < startTime ? 'Termina al día siguiente' : undefined}
-            onChange={(e) => setEndTime(e.target.value)} />
-        )}
+        <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
+          {[60, 90, 120, 180, 240, 300, 360, 480, 600, 720].map((m) => (
+            <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
+          ))}
+        </SelectField>
       </div>
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 sm:col-span-2">
-        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={endOpen}
-          onChange={(e) => setEndOpen(e.target.checked)} />
-        <span>
-          <span className="block font-medium">No se sabe a qué hora terminará</span>
-          <span className="block text-sm text-muted">
-            La hora de fin la marcará la trabajadora al pulsar «Finalizar servicio». La duración estimada solo sirve
-            para planificar su agenda; se paga y se cobra el tiempo real.
-          </span>
-        </span>
-      </label>
+      <p className="text-sm text-muted sm:col-span-2">
+        Fin abierto: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio». La duración estimada solo
+        sirve para planificar su agenda; se paga y se cobra el tiempo real.
+      </p>
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">

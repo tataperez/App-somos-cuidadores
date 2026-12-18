@@ -75,7 +75,7 @@ describe('fichaje del trabajador', () => {
       },
     })
     renderAt('/trabajador')
-    await userEvent.click(await screen.findByRole('button', { name: 'Fichar entrada' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Iniciar servicio' }))
     expect(await screen.findByText(`En curso desde las ${timeMadrid(inAt)}`)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Finalizar servicio' }))
@@ -163,7 +163,7 @@ describe('fichaje del trabajador', () => {
       'POST /api/v1/workers/me/services/s3/check-in': () => problem(422, 'fichaje-fuera-de-plazo', 'El servicio ya debería haber terminado.'),
     })
     renderAt('/trabajador')
-    const buttons = await screen.findAllByRole('button', { name: 'Fichar entrada' })
+    const buttons = await screen.findAllByRole('button', { name: 'Iniciar servicio' })
     expect(buttons).toHaveLength(1) // el de dentro de 3 horas aún no
     await userEvent.click(buttons[0])
     expect(await screen.findByText('El servicio ya debería haber terminado.')).toBeInTheDocument()
@@ -209,6 +209,9 @@ describe('desplazamiento con GPS', () => {
         arriveBody = body
         return json({ startedAt, arrivedAt: new Date().toISOString(), travelMinutes: 20, gpsKm: 6.8, gpsPoints: 40, gpsRejected: 1, gpsGaps: 0 })
       },
+      // «He llegado» también inicia el servicio (ya se puede: falta menos de 1 h para la recogida)
+      'POST /api/v1/workers/me/services/s1/check-in': () => json({ ...item, actualStart: new Date().toISOString(),
+        travelStartedAt: startedAt, arrivedAt: new Date().toISOString(), gpsKm: 6.8 }),
     })
     renderAt('/trabajador')
     expect(await screen.findByText(/Recogida .* · fin abierto/)).toBeInTheDocument()
@@ -221,11 +224,13 @@ describe('desplazamiento con GPS', () => {
     expect(startBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
     expect(screen.getByText(/Mantén esta pantalla abierta/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'He llegado' }))
-    expect(await screen.findByText(/Has llegado a las/)).toBeInTheDocument()
+    // Sin perder la opción de empezar el servicio aunque no se registre la llegada
+    expect(screen.getByRole('button', { name: 'Iniciar servicio sin registrar la llegada' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'He llegado: iniciar servicio' }))
+    expect(await screen.findByText(/En curso desde las/)).toBeInTheDocument()
     expect(arriveBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
-    expect(screen.getByText(/Llegada registrada a las .* Hemos avisado a la oficina/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Fichar entrada' })).toBeInTheDocument()
+    expect(screen.getByText(/Llegada registrada\. Servicio iniciado a las .* pulsa «Finalizar servicio»/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Finalizar servicio' })).toBeInTheDocument()
     expect(geo.clearWatch).toHaveBeenCalled()
     Reflect.deleteProperty(navigator, 'geolocation')
   })

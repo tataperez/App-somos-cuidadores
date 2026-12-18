@@ -6,6 +6,7 @@ import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type Serv
 import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
 import MileageList from '../mileage/MileageList'
 import ServiceBillingSection from '../billing/ServiceBillingSection'
+import WorkerSettlementSection from '../billing/WorkerSettlementSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
@@ -139,8 +140,13 @@ export default function ServiceDetailPage() {
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
             <dt className="text-ink/70">Cuándo</dt>
             <dd>
-              {dayLabelMadrid(s.start)}, {timeMadrid(s.start)}–{timeMadrid(s.end)}
-              {s.overnight && ' (termina al día siguiente)'} · {Math.round(s.durationMinutes / 6) / 10} h
+              {s.endOpen ? (
+                <>{dayLabelMadrid(s.start)}, recogida a las {timeMadrid(s.start)} · fin abierto
+                  (≈ {Math.round(s.durationMinutes / 6) / 10} h estimadas)</>
+              ) : (
+                <>{dayLabelMadrid(s.start)}, {timeMadrid(s.start)}–{timeMadrid(s.end)}
+                  {s.overnight && ' (termina al día siguiente)'} · {Math.round(s.durationMinutes / 6) / 10} h</>
+              )}
             </dd>
             <dt className="text-ink/70">Dirección</dt><dd>{s.address}</dd>
             <dt className="text-ink/70">Cliente</dt>
@@ -281,8 +287,12 @@ export default function ServiceDetailPage() {
       )}
 
       {s.status === 'REALIZADO' && can('LIQUIDACIONES_GESTIONAR') && (
-        <ServiceBillingSection serviceId={s.id}
-          refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+        <>
+          <WorkerSettlementSection serviceId={s.id}
+            refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+          <ServiceBillingSection serviceId={s.id}
+            refreshKey={`${s.version}-${mileage.map((m) => `${m.id}:${m.version}`).join(',')}`} />
+        </>
       )}
 
       <Section title="Historial">
@@ -311,15 +321,13 @@ function EditForm({ service, busy, onSave, onCancel }: {
   const [typeId, setTypeId] = useState(service.serviceTypeId)
   const [date, setDate] = useState(service.date)
   const [startTime, setStartTime] = useState(service.startTime.slice(0, 5))
-  const [endTime, setEndTime] = useState(service.endTime.slice(0, 5))
-  const [endOpen, setEndOpen] = useState(!!service.endOpen)
-  const [estimate, setEstimate] = useState(String(service.endOpen ? service.durationMinutes : 120))
+  // Todos los servicios son de fin abierto; uno antiguo con hora de fin pasa a estimar su duración prevista
+  const [estimate, setEstimate] = useState(String(Math.min(720, Math.max(15, service.durationMinutes ?? 120))))
   const [instructions, setInstructions] = useState(service.instructions ?? '')
   const submit = (e: FormEvent) => {
     e.preventDefault()
     onSave({ careRecipientId: service.recipient.id, serviceTypeId: typeId, date, startTime,
-      ...(endOpen ? { estimatedMinutes: Number(estimate) } : { endTime }),
-      instructions: instructions || undefined })
+      estimatedMinutes: Number(estimate), instructions: instructions || undefined })
   }
   return (
     <form onSubmit={submit} aria-label="Editar servicio" className="grid gap-4 sm:grid-cols-2">
@@ -329,26 +337,14 @@ function EditForm({ service, busy, onSave, onCancel }: {
       </SelectField>
       <TextField label="Día" type="date" min={todayMadrid()} value={date} onChange={(e) => setDate(e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Desde" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-        {endOpen ? (
-          <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
-            {[...new Set([60, 90, 120, 180, 240, 300, 360, 480, 600, 720, Number(estimate)])].sort((a, b) => a - b).map((m) => (
-              <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
-            ))}
-          </SelectField>
-        ) : (
-          <TextField label="Hasta" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)}
-            hint={endTime < startTime ? 'Termina al día siguiente' : undefined} />
-        )}
+        <TextField label="Hora de recogida" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+        <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
+          {[...new Set([60, 90, 120, 180, 240, 300, 360, 480, 600, 720, Number(estimate)])].sort((a, b) => a - b).map((m) => (
+            <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
+          ))}
+        </SelectField>
       </div>
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 sm:col-span-2">
-        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={endOpen}
-          onChange={(e) => setEndOpen(e.target.checked)} />
-        <span>
-          <span className="block font-medium">No se sabe a qué hora terminará</span>
-          <span className="block text-sm text-muted">La marca la trabajadora al finalizar; la estimación solo sirve para planificar.</span>
-        </span>
-      </label>
+      <p className="text-sm text-muted sm:col-span-2">Fin abierto: la hora de fin la marca la trabajadora al finalizar; la estimación solo sirve para planificar.</p>
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">

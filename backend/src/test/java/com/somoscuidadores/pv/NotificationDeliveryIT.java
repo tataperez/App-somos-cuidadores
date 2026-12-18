@@ -3,6 +3,7 @@ package com.somoscuidadores.pv;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.somoscuidadores.pv.notifications.application.port.input.DeliverNotificationsUseCase;
+import com.somoscuidadores.pv.notifications.application.port.input.PurgeNotificationsUseCase;
 import com.somoscuidadores.pv.notifications.application.port.output.EmailSender;
 import com.somoscuidadores.pv.scheduling.application.port.input.ServiceRemindersUseCase;
 import com.somoscuidadores.pv.shared.time.BusinessTime;
@@ -176,6 +177,9 @@ class NotificationDeliveryIT {
 
     @Autowired
     ServiceRemindersUseCase reminders;
+
+    @Autowired
+    PurgeNotificationsUseCase retention;
 
     ApiClient api;
     String admin;
@@ -376,6 +380,48 @@ class NotificationDeliveryIT {
             .as("en la app siguen llegando").isGreaterThanOrEqualTo(2);
 
         api.put("/api/v1/notifications/me/preferences", Map.of("emailEnabled", true, "pushEnabled", true, "email", ""), admin);
+    }
+
+    @Test
+    void oldNotificationsAreDeletedAutomaticallyButPendingSendsAreKept() {
+        String user = jdbc.queryForObject("select id::text from app_user where email = 'jefa@pv.test'", String.class);
+        String tag = "retencion-" + UUID.randomUUID();
+        // clave -> [días desde que se creó, días desde que se leyó (null = sin leer)]
+        Map<String, Integer[]> rows = Map.of(
+            "leido-hace-100", new Integer[] {120, 100},
+            "leido-hace-10", new Integer[] {200, 10},
+            "sin-leer-400", new Integer[] {400, null},
+            "sin-leer-200", new Integer[] {200, null},
+            "sin-leer-400-pendiente", new Integer[] {400, null});
+        rows.forEach((key, d) -> jdbc.update("""
+                insert into notification (id, recipient_user_id, kind, title, body, dedupe_key, created_at, read_at)
+                values (gen_random_uuid(), ?::uuid, 'SERVICIO_ASIGNADO', 'Prueba', 'Prueba', ?,
+                        now() - make_interval(days => ?::int), now() - make_interval(days => ?::int))
+                """, user, tag + key, d[0], d[1]));
+        // Un envío aún pendiente (vence más adelante): ese aviso no se borra aunque sea antiguo
+        jdbc.update("""
+                insert into notification_delivery (id, notification_id, channel, next_attempt_at)
+                select gen_random_uuid(), id, 'CORREO', now() + interval '30 days' from notification where dedupe_key = ?
+                """, tag + "sin-leer-400-pendiente");
+        for (String status : List.of("ENVIADO", "PENDIENTE")) {
+            jdbc.update("""
+                    insert into contact_email (id, to_email, to_name, subject, body, dedupe_key, status,
+                                               next_attempt_at, created_at)
+                    values (gen_random_uuid(), 'familia@pv.test', 'Familia', 'Prueba', 'Prueba', ?, ?,
+                            now() + interval '30 days', now() - interval '400 days')
+                    """, tag + status, status);
+        }
+
+        PurgeNotificationsUseCase.Result r = retention.purge();
+
+        assertThat(r.notifications()).isGreaterThanOrEqualTo(2);
+        assertThat(jdbc.queryForList("select substring(dedupe_key from ?) from notification where dedupe_key like ? "
+            + "order by 1", String.class, tag.length() + 1, tag + "%"))
+            .containsExactly("leido-hace-10", "sin-leer-200", "sin-leer-400-pendiente");
+        assertThat(jdbc.queryForList("select status from contact_email where dedupe_key like ?", String.class,
+            tag + "%")).containsExactly("PENDIENTE");
+        jdbc.update("delete from notification where dedupe_key like ?", tag + "%");
+        jdbc.update("delete from contact_email where dedupe_key like ?", tag + "%");
     }
 
     @Test

@@ -44,7 +44,8 @@ describe('detalle del servicio con desplazamiento', () => {
     expect(await screen.findByText(/Km por GPS/)).toBeInTheDocument()
     expect(screen.getByText(/3,1 km \(control; 32 puntos fiables, 2 descartados\)/)).toBeInTheDocument()
     expect(screen.getByText(/tramo\(s\) sin señal/)).toBeInTheDocument()
-    expect(screen.getByText(/fin abierto/)).toBeInTheDocument()
+    expect(screen.getAllByText(/fin abierto/).length).toBeGreaterThanOrEqual(2) // «Cuándo» y la ejecución
+    expect(screen.queryByText(/termina al día siguiente/)).not.toBeInTheDocument()
     expect(await screen.findByText('Desplazamiento iniciado')).toBeInTheDocument()
     expect(screen.getByText('Llegada al punto de recogida')).toBeInTheDocument()
     expect(screen.getByText(/llegada: 09:40/)).toBeInTheDocument()

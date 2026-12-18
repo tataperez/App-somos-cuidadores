@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/client'
-import { settlementsApi } from '../../api/records'
+import { settlementsApi, type WorkerTotals } from '../../api/records'
 import {
   SETTLEMENT_KIND_LABEL, SETTLEMENT_STATUS_LABEL, type Party, type SettlementStatus, type SettlementSummary,
 } from '../../api/types'
@@ -26,6 +26,7 @@ export default function SettlementsPage() {
   const [params, setParams] = useSearchParams()
   const party = (params.get('party') ?? '') as Party | ''
   const status = (params.get('status') ?? '') as SettlementStatus | ''
+  const partyId = params.get('worker') ?? ''
   const [items, setItems] = useState<SettlementSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -38,13 +39,13 @@ export default function SettlementsPage() {
 
   useEffect(() => {
     let cancelled = false
-    settlementsApi.search({ party, status })
+    settlementsApi.search({ party: partyId ? 'TRABAJADOR' : party, status, partyId: partyId || undefined })
       .then((r) => !cancelled && setItems(r))
       .catch((e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : 'No se pudieron cargar.'))
     return () => {
       cancelled = true
     }
-  }, [party, status])
+  }, [party, status, partyId])
 
   return (
     <div className="space-y-5">
@@ -56,7 +57,9 @@ export default function SettlementsPage() {
         Cálculo interno para revisar y pagar o cobrar: no es una nómina ni una factura legal.
       </p>
       {creating && <CreateForm onCancel={() => setCreating(false)} />}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <WorkerTotalsPanel />
+      <h2 className="text-lg font-semibold">Liquidaciones</h2>
+      <div className="grid gap-3 sm:grid-cols-3">
         <SelectField label="Tipo" value={party} onChange={(e) => set({ party: e.target.value })}>
           <option value="">Todos</option>
           <option value="TRABAJADOR">{SETTLEMENT_KIND_LABEL.TRABAJADOR}</option>
@@ -68,6 +71,8 @@ export default function SettlementsPage() {
             <option key={s} value={s}>{SETTLEMENT_STATUS_LABEL[s]}</option>
           ))}
         </SelectField>
+        <PartySelect party="TRABAJADOR" value={partyId} emptyLabel="Todos los trabajadores"
+          onChange={(id) => set({ worker: id, ...(id ? { party: 'TRABAJADOR' } : {}) })} />
       </div>
       {error && <Alert>{error}</Alert>}
       {!items && !error && <p>Cargando…</p>}
@@ -144,5 +149,76 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
       </div>
     </form>
+  )
+}
+
+/** Por trabajador en un periodo: lo liquidado (confirmado), lo pagado, lo pendiente de pagar y los borradores. */
+function WorkerTotalsPanel() {
+  const today = todayMadrid()
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`)
+  const [to, setTo] = useState(today)
+  const [rows, setRows] = useState<WorkerTotals[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setError(null)
+    if (!from || !to) return
+    settlementsApi.workerTotals(from, to)
+      .then((r) => !cancelled && setRows(r))
+      .catch((e: unknown) => !cancelled && setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los totales.'))
+    return () => {
+      cancelled = true
+    }
+  }, [from, to])
+
+  const sum = (f: (r: WorkerTotals) => number) => (rows ?? []).reduce((s, r) => s + f(r), 0)
+
+  return (
+    <section aria-label="Pagos a trabajadores" className="space-y-2 rounded-md border border-ink/10 bg-white p-4">
+      <h2 className="text-lg font-semibold">Pagos a trabajadores</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Desde" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+        <TextField label="Hasta" type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {rows && rows.length === 0 && <p className="text-sm text-ink/70">No hay liquidaciones de trabajadores en estas fechas.</p>}
+      {rows && rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-sm">
+            <thead className="text-left text-ink/70">
+              <tr>
+                <th className="py-2 pr-3 font-normal">Trabajador</th>
+                <th className="py-2 pr-3 text-right font-normal">Liquidado</th>
+                <th className="py-2 pr-3 text-right font-normal">Pagado</th>
+                <th className="py-2 pr-3 text-right font-normal">Pendiente de pagar</th>
+                <th className="py-2 pr-3 text-right font-normal">Por confirmar</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink/10">
+              {rows.map((r) => (
+                <tr key={r.workerId}>
+                  <td className="py-2 pr-3">{r.workerName}</td>
+                  <td className="py-2 pr-3 text-right">{eur(r.settled)}</td>
+                  <td className="py-2 pr-3 text-right">{eur(r.paid)}</td>
+                  <td className={`py-2 pr-3 text-right ${r.outstanding > 0 ? 'font-medium text-amber-900' : ''}`}>{eur(r.outstanding)}</td>
+                  <td className="py-2 pr-3 text-right">{r.drafts > 0 ? `${eur(r.draftTotal)} (${r.drafts})` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="font-medium">
+              <tr>
+                <td className="py-2 pr-3">Total</td>
+                <td className="py-2 pr-3 text-right">{eur(sum((r) => r.settled))}</td>
+                <td className="py-2 pr-3 text-right">{eur(sum((r) => r.paid))}</td>
+                <td className="py-2 pr-3 text-right">{eur(sum((r) => r.outstanding))}</td>
+                <td className="py-2 pr-3 text-right">{eur(sum((r) => r.draftTotal))}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-ink/60">«Liquidado» son las liquidaciones confirmadas; confirmar no es pagar. El historial de pagos está en cada liquidación.</p>
+    </section>
   )
 }

@@ -79,15 +79,16 @@ describe('servicios (oficina)', () => {
     await userEvent.click(await within(form).findByRole('button', { name: /Dolores Pérez/ }))
     await userEvent.clear(within(form).getByLabelText('Día'))
     await userEvent.type(within(form).getByLabelText('Día'), '2099-12-01')
-    await userEvent.clear(within(form).getByLabelText('Desde'))
-    await userEvent.type(within(form).getByLabelText('Desde'), '22:00')
-    await userEvent.clear(within(form).getByLabelText('Hasta'))
-    await userEvent.type(within(form).getByLabelText('Hasta'), '08:00')
-    expect(within(form).getByText('Termina al día siguiente')).toBeInTheDocument()
+    // Todos los servicios son de fin abierto: no se pide hora de fin, solo una duración estimada
+    expect(within(form).queryByLabelText('Hasta')).not.toBeInTheDocument()
+    expect(within(form).queryByText('No se sabe a qué hora terminará')).not.toBeInTheDocument()
+    await userEvent.clear(within(form).getByLabelText('Hora de recogida'))
+    await userEvent.type(within(form).getByLabelText('Hora de recogida'), '22:00')
+    await userEvent.selectOptions(within(form).getByLabelText('Duración estimada'), '600')
     await userEvent.click(within(form).getByRole('button', { name: 'Crear servicio' }))
 
     expect(await screen.findByText('Servicio creado. Asígnalo o propónselo a trabajadores.')).toBeInTheDocument()
-    expect(sent).toEqual({ careRecipientId: 'r1', serviceTypeId: 't1', date: '2099-12-01', startTime: '22:00', endTime: '08:00' })
+    expect(sent).toEqual({ careRecipientId: 'r1', serviceTypeId: 't1', date: '2099-12-01', startTime: '22:00', estimatedMinutes: 600 })
   })
 
   it('cancelar exige motivo y muestra el resultado', async () => {

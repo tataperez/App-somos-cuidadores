@@ -131,7 +131,12 @@ class JdbcMileageRepository implements MileageRepository {
                        count(*) filter (where billable_to_client and km_authorized is null and km_calculated is null)
                            as pending_billable,
                        count(*) filter (where payable_to_worker and km_authorized is null and km_calculated is null)
-                           as pending_payable
+                           as pending_payable,
+                       coalesce(sum(coalesce(km_authorized, km_calculated, km_declared)), 0) as recorded,
+                       coalesce(sum(km_declared) filter (where payable_to_worker and km_authorized is null
+                                                         and km_calculated is null), 0) as pending_payable_km,
+                       coalesce(sum(km_declared) filter (where billable_to_client and km_authorized is null
+                                                         and km_calculated is null), 0) as pending_billable_km
                 from mileage_record
                 where service_id in (:ids)
                 group by service_id
@@ -140,7 +145,8 @@ class JdbcMileageRepository implements MileageRepository {
             .query((rs, n) -> out.put(rs.getObject("service_id", UUID.class),
                 new com.somoscuidadores.pv.mileage.application.port.input.MileageTotalsQuery.ServiceKm(
                     rs.getBigDecimal("billable"), rs.getBigDecimal("payable"), rs.getInt("pending_billable"),
-                    rs.getInt("pending_payable"))))
+                    rs.getInt("pending_payable"), rs.getBigDecimal("recorded"),
+                    rs.getBigDecimal("pending_payable_km"), rs.getBigDecimal("pending_billable_km"))))
             .list();
         return out;
     }

@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.billing.infrastructure.rest;
 
+import com.somoscuidadores.pv.billing.application.port.input.DailyKmQuery;
 import com.somoscuidadores.pv.billing.application.port.input.FinanceReportUseCase;
 import com.somoscuidadores.pv.billing.application.port.input.FinanceReportUseCase.FinanceReport;
 import com.somoscuidadores.pv.billing.application.port.input.ServiceBillingQuery;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,10 +29,20 @@ class FinanceController {
 
     private final ServiceBillingQuery billing;
     private final FinanceReportUseCase reports;
+    private final DailyKmQuery dailyKm;
 
-    FinanceController(ServiceBillingQuery billing, FinanceReportUseCase reports) {
+    FinanceController(ServiceBillingQuery billing, FinanceReportUseCase reports, DailyKmQuery dailyKm) {
         this.billing = billing;
         this.reports = reports;
+        this.dailyKm = dailyKm;
+    }
+
+    @GetMapping("/billing/km-daily")
+    @Operation(summary = "Km de cada trabajador por día y su importe (pago a la trabajadora y cobro al cliente)")
+    List<DailyKmQuery.DayKm> kmDaily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                     @RequestParam(required = false) UUID workerId) {
+        return dailyKm.daily(from, to, workerId);
     }
 
     /**

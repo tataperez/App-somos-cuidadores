@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -168,6 +169,12 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
         List<SettlementLine> lines = calculate(s);
         settlements.insertLines(lines);
         Settlement next = s.withTotals(lines, settlements.adjustments(settlementId));
+        if (settlements.isManual(settlementId) && next.total().compareTo(s.total()) != 0) {
+            // El importe final fijado a mano se mantiene: la diferencia con el nuevo cálculo queda como ajuste
+            settlements.insertAdjustment(Adjustment.create(settlementId, s.total().subtract(next.total()),
+                "Recalculado: se mantiene el importe final fijado a mano", actor.userId(), clock.instant()));
+            next = s.withTotals(lines, settlements.adjustments(settlementId));
+        }
         settlements.update(next, s.version());
         record(actor, "LIQUIDACION_RECALCULADA", SETTLEMENT, settlementId.toString(), Changes.diff(
             Changes.fields("total", s.total().toPlainString()), Changes.fields("total", next.total().toPlainString()),
@@ -193,7 +200,8 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
     @Transactional
     public SettlementDetail approve(UUID settlementId, long expectedVersion, Actor actor) {
         Settlement s = lockVersion(settlementId, expectedVersion);
-        Settlement next = s.approve(settlements.lines(settlementId), actor.userId(), clock.instant());
+        Settlement next = s.approve(settlements.lines(settlementId), settlements.isManual(settlementId),
+            actor.userId(), clock.instant());
         settlements.update(next, s.version());
         record(actor, "LIQUIDACION_APROBADA", SETTLEMENT, settlementId.toString(), Changes.fields(
             "total", next.total().toPlainString()));
@@ -249,6 +257,15 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
 
     @Override
     @Transactional(readOnly = true)
+    public List<ManageSettlementsUseCase.WorkerTotals> workerTotals(LocalDate from, LocalDate to) {
+        if (from == null || to == null || to.isBefore(from)) {
+            throw new InvalidInputException("periodo-invalido", "Indica un periodo válido (desde ≤ hasta).");
+        }
+        return settlements.workerTotals(from, to);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public String exportCsv(UUID settlementId) {
         return SettlementCsv.write(get(settlementId));
     }
@@ -257,6 +274,12 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
 
     /** Líneas del periodo: servicios realizados de esa persona aún no incluidos en otra liquidación activa. */
     List<SettlementLine> calculate(Settlement s) {
+        Optional<UUID> single = settlements.serviceOf(s.id());
+        if (single.isPresent()) {
+            // Liquidación de un único servicio: nunca recoge otros servicios del mismo día
+            return completed.completedService(single.get())
+                .map(c -> pricer.price(s.id(), s.party(), List.of(c))).orElse(List.of());
+        }
         boolean client = s.party() == Party.CLIENTE;
         List<CompletedService> done = completed.completed(s.periodFrom(), s.periodTo(),
             client ? null : s.partyId(), client ? s.partyId() : null);

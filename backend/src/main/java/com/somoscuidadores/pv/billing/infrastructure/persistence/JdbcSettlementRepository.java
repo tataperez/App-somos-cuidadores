@@ -68,12 +68,13 @@ class JdbcSettlementRepository implements SettlementRepository {
                   and (cast(:status as varchar) is null or s.status = :status)
                   and (cast(:from as date) is null or s.period_to >= :from)
                   and (cast(:to as date) is null or s.period_from <= :to)
+                  and (cast(:partyId as uuid) is null or s.worker_id = :partyId or s.client_id = :partyId)
                 order by s.period_from desc, s.created_at desc
                 limit 500
                 """)
             .param("party", q.party() == null ? null : q.party().name())
             .param("status", q.status() == null ? null : q.status().name())
-            .param("from", q.from()).param("to", q.to())
+            .param("from", q.from()).param("to", q.to()).param("partyId", q.partyId())
             .query((rs, n) -> new SettlementSummary(settlement(rs, n), rs.getString("party_name"),
                 rs.getInt("lines"), rs.getInt("issues")))
             .list();
@@ -298,6 +299,69 @@ class JdbcSettlementRepository implements SettlementRepository {
                 """)
             .param("ids", List.copyOf(serviceIds))
             .query((rs, n) -> new ActiveLine(line(rs, n), SettlementStatus.valueOf(rs.getString("settlement_status"))))
+            .list();
+    }
+
+    // ------------------------------------------------------------------ liquidación por servicio
+
+    @Override
+    public void markForService(UUID settlementId, UUID serviceId) {
+        jdbc.sql("update settlement set service_id = :service where id = :id")
+            .param("service", serviceId).param("id", settlementId).update();
+    }
+
+    @Override
+    public Optional<UUID> serviceOf(UUID settlementId) {
+        return jdbc.sql("select service_id from settlement where id = :id and service_id is not null")
+            .param("id", settlementId).query(UUID.class).optional();
+    }
+
+    @Override
+    public boolean isManual(UUID settlementId) {
+        return Boolean.TRUE.equals(jdbc.sql("select manual_amount from settlement where id = :id")
+            .param("id", settlementId).query(Boolean.class).optional().orElse(false));
+    }
+
+    @Override
+    public void markManual(UUID settlementId) {
+        jdbc.sql("update settlement set manual_amount = true where id = :id").param("id", settlementId).update();
+    }
+
+    @Override
+    public java.util.Map<UUID, String> adjustmentAuthors(UUID settlementId) {
+        java.util.Map<UUID, String> out = new java.util.HashMap<>();
+        jdbc.sql("""
+                select a.id, u.full_name, u.email from settlement_adjustment a
+                left join app_user u on u.id = a.created_by
+                where a.settlement_id = :id
+                """)
+            .param("id", settlementId)
+            .query((rs, n) -> out.put(rs.getObject("id", UUID.class), rs.getString("full_name") == null ? null
+                : rs.getString("full_name") + " (" + rs.getString("email") + ")"))
+            .list();
+        return out;
+    }
+
+    @Override
+    public List<com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.WorkerTotals> workerTotals(LocalDate from, LocalDate to) {
+        return jdbc.sql("""
+                select w.id, w.full_name,
+                       count(*) filter (where s.status in ('APROBADA', 'PAGADA')) as settlements,
+                       coalesce(sum(s.total) filter (where s.status in ('APROBADA', 'PAGADA')), 0) as settled,
+                       coalesce(sum(s.paid_total) filter (where s.status in ('APROBADA', 'PAGADA')), 0) as paid,
+                       coalesce(sum(s.total - s.paid_total) filter (where s.status = 'APROBADA'), 0) as outstanding,
+                       count(*) filter (where s.status = 'BORRADOR') as drafts,
+                       coalesce(sum(s.total) filter (where s.status = 'BORRADOR'), 0) as draft_total
+                from settlement s join worker w on w.id = s.worker_id
+                where s.party = 'TRABAJADOR' and s.status <> 'ANULADA'
+                  and s.period_to >= :from and s.period_from <= :to
+                group by w.id, w.full_name
+                order by w.full_name
+                """)
+            .param("from", from).param("to", to)
+            .query((rs, n) -> new com.somoscuidadores.pv.billing.application.port.input.ManageSettlementsUseCase.WorkerTotals(rs.getObject("id", UUID.class), rs.getString("full_name"),
+                rs.getInt("settlements"), rs.getBigDecimal("settled"), rs.getBigDecimal("paid"),
+                rs.getBigDecimal("outstanding"), rs.getInt("drafts"), rs.getBigDecimal("draft_total")))
             .list();
     }
 

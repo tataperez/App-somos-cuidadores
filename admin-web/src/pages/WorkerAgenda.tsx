@@ -282,12 +282,16 @@ export default function WorkerAgenda() {
     }
   }
 
-  /** «He llegado»: hora del servidor, posición de llegada y fin del registro GPS. */
+  /**
+   * «He llegado»: hora del servidor, posición de llegada y fin del registro GPS. Si ya se puede empezar (desde 1 h
+   * antes de la recogida), en el mismo toque se inicia el servicio: así nunca queda sin iniciar y se puede finalizar.
+   */
   const arrive = async (s: AgendaItem) => {
     if (busy !== null) return
     setBusy(s.serviceId)
     setError(null)
     setMessage(null)
+    let arrived = false
     const pressedAt = new Date().toISOString()
     const pos = await currentPosition(8_000)
     const body = pos ? { lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy * 10) / 10 } : {}
@@ -299,20 +303,25 @@ export default function WorkerAgenda() {
       setServices((list) => (list ?? []).map((x) => (x.serviceId === s.serviceId
         ? { ...x, arrivedAt: t.arrivedAt, gpsKm: t.gpsKm } : x)))
       setMessage(`Llegada registrada a las ${timeMadrid(t.arrivedAt ?? pressedAt)}. Hemos avisado a la oficina.`)
+      arrived = true
     } catch (e) {
       if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action: 'arrive', occurredAt: pressedAt, body })) {
         stopTracking()
         setServices((list) => withPending((list ?? []).map((x) => ({ ...x, pendingSync: undefined })), pendingClocks(userId)))
         setMessage(`Sin conexión: hemos guardado tu llegada de las ${timeMadrid(pressedAt)}. Se enviará sola.`)
+        arrived = true
       } else {
         await travelError(e, s)
       }
     } finally {
       setBusy(null)
     }
+    if (arrived && stage(s, Date.now()) === 'entrada') {
+      await clock(s, 'in', {}, 'Llegada registrada. ')
+    }
   }
 
-  const clock = async (s: AgendaItem, action: ClockAction, body: { note?: string; serviceKm?: number } = {}) => {
+  const clock = async (s: AgendaItem, action: ClockAction, body: { note?: string; serviceKm?: number } = {}, intro = '') => {
     // Al empezar o terminar el servicio ya no hay desplazamiento que registrar
     if (tracking?.serviceId === s.serviceId) stopTracking()
     // Se pulsa una sola vez: mientras se envía, los botones quedan desactivados
@@ -334,17 +343,17 @@ export default function WorkerAgenda() {
       // En línea la hora la pone el servidor, no el móvil
       const updated = action === 'in' ? await agendaApi.checkIn(s.serviceId) : await agendaApi.checkOut(s.serviceId, body)
       setServices((list) => (list ?? []).map((x) => (x.serviceId === updated.serviceId ? updated : x)))
-      setMessage(action === 'in' ? `Entrada fichada a las ${timeMadrid(updated.actualStart ?? '')}.`
+      setMessage(action === 'in' ? `${intro}Servicio iniciado a las ${timeMadrid(updated.actualStart ?? '')}. Al terminar, pulsa «Finalizar servicio».`
         : `Servicio finalizado a las ${timeMadrid(updated.actualEnd ?? '')}. Hemos avisado a la oficina. ¡Gracias!`)
       setClosing(null)
     } catch (e) {
       if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action, occurredAt: pressedAt, body })) {
         setServices((list) => withPending((list ?? []).map((x) => ({ ...x, pendingSync: undefined })), pendingClocks(userId)))
-        setMessage(`Sin conexión: hemos guardado ${action === 'in' ? 'la entrada' : 'la finalización'} de las ${timeMadrid(pressedAt)} `
+        setMessage(`${intro}Sin conexión: hemos guardado ${action === 'in' ? 'el inicio del servicio' : 'la finalización'} de las ${timeMadrid(pressedAt)} `
           + 'en este móvil. Se enviará sola en cuanto vuelva la conexión.')
         setClosing(null)
       } else if (e instanceof ApiError && (e.code === 'salida-ya-fichada' || e.code === 'entrada-ya-fichada')) {
-        setMessage(action === 'out' ? 'Este servicio ya estaba finalizado.' : 'La entrada ya estaba fichada.')
+        setMessage(action === 'out' ? 'Este servicio ya estaba finalizado.' : 'Este servicio ya estaba iniciado.')
         setClosing(null)
         await load()
       } else {
@@ -469,7 +478,7 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
   }
   if (stage === 'pronto') return null
   if (stage === 'avisar') {
-    return <p className="text-sm text-amber-900">No fichaste este servicio. Avisa a la oficina para que registre las horas.</p>
+    return <p className="text-sm text-amber-900">No iniciaste este servicio en la app. Avisa a la oficina para que registre las horas.</p>
   }
   if (stage === 'previo' || stage === 'entrada') {
     const route = (
@@ -478,15 +487,19 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
         Cómo llegar (Google Maps)
       </a>
     )
-    // Antes de salir: iniciar el desplazamiento (o fichar la entrada si ya está allí)
+    // Antes de salir: iniciar el desplazamiento, o iniciar el servicio directamente si ya está allí
+    // (o si se desplaza con otra app)
     if (!item.travelStartedAt) {
       return (
         <div className="space-y-2 pt-2">
-          <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onStartTravel}>Iniciar desplazamiento</Button>
-          <div className="flex flex-wrap gap-2">
-            {route}
-            {stage === 'entrada' && <Button variant="secondary" disabled={busy} onClick={onCheckIn}>Fichar entrada</Button>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onStartTravel}>Iniciar desplazamiento</Button>
+            {stage === 'entrada' && (
+              <Button variant="secondary" className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
+            )}
           </div>
+          {stage === 'previo' && <p className="text-sm text-muted">Podrás iniciar el servicio desde una hora antes de la recogida.</p>}
+          {route}
           {pendingNote}
         </div>
       )
@@ -507,8 +520,15 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
               Mantén esta pantalla abierta: si la bloqueas o cambias de app, el GPS se pausa y esos km pueden quedar cortos.
             </p>
           </div>
-          <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onArrive}>He llegado</Button>
-          {route}
+          <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onArrive}>
+            {stage === 'entrada' ? 'He llegado: iniciar servicio' : 'He llegado'}
+          </Button>
+          <div className="flex flex-wrap gap-2">
+            {route}
+            {stage === 'entrada' && (
+              <Button variant="secondary" disabled={busy} onClick={onCheckIn}>Iniciar servicio sin registrar la llegada</Button>
+            )}
+          </div>
           {pendingNote}
         </div>
       )
@@ -521,8 +541,8 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
           {duration(item.travelStartedAt, item.arrivedAt) && ` · desplazamiento de ${duration(item.travelStartedAt, item.arrivedAt)}`}
         </p>
         {stage === 'entrada'
-          ? <Button className="min-h-12 w-full sm:w-auto" disabled={busy} onClick={onCheckIn}>Fichar entrada</Button>
-          : <p className="text-sm text-muted">Podrás fichar la entrada desde una hora antes de la recogida.</p>}
+          ? <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
+          : <p className="text-sm text-muted">Podrás iniciar el servicio desde una hora antes de la recogida.</p>}
         {pendingNote}
       </div>
     )

@@ -72,7 +72,7 @@ test('la trabajadora ficha dos servicios y la oficina introduce a mano los km de
   // --- La trabajadora ficha desde su agenda
   await login(page, email, WORKER_PASSWORD, /^Hola, /)
   const firstItem = page.getByRole('listitem').filter({ hasText: `Dolores Km ${tag}` })
-  await firstItem.getByRole('button', { name: 'Fichar entrada' }).click()
+  await firstItem.getByRole('button', { name: 'Iniciar servicio' }).click()
   await expect(firstItem.getByText(/En curso desde las/)).toBeVisible()
   await shot('1-en-curso')
   await firstItem.getByRole('button', { name: 'Finalizar servicio' }).click()
@@ -80,7 +80,7 @@ test('la trabajadora ficha dos servicios y la oficina introduce a mano los km de
   await expect(firstItem.getByText(/^Finalizado/)).toBeVisible()
 
   const secondItem = page.getByRole('listitem').filter({ hasText: `Luis Km ${tag}` })
-  await secondItem.getByRole('button', { name: 'Fichar entrada' }).click()
+  await secondItem.getByRole('button', { name: 'Iniciar servicio' }).click()
   await secondItem.getByRole('button', { name: 'Finalizar servicio' }).click()
   await secondItem.getByLabel('Km con la persona (opcional)').fill('8,5')
   await secondItem.getByLabel('Nota (opcional)').fill('Acompañamiento a la farmacia')

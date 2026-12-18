@@ -37,6 +37,18 @@ class JdbcNotificationRepository implements NotificationRepository {
     }
 
     @Override
+    public int purge(Instant readBefore, Instant createdBefore) {
+        return jdbc.sql("""
+                delete from notification n
+                where (n.created_at < :created or (n.read_at is not null and n.read_at < :read))
+                  and not exists (select 1 from notification_delivery d
+                                  where d.notification_id = n.id and d.status = 'PENDIENTE')
+                """)
+            .param("created", odt(createdBefore)).param("read", odt(readBefore))
+            .update();
+    }
+
+    @Override
     public List<Notification> latest(UUID recipientUserId, int limit) {
         return jdbc.sql("""
                 select id, recipient_user_id, kind, title, body, link, service_id, dedupe_key, created_at, read_at
