@@ -5,6 +5,8 @@ import { mileageApi } from '../../api/records'
 import { MILEAGE_STATUS_LABEL, type MileageRecord, type MileageStatus } from '../../api/types'
 import { addDays, todayMadrid } from '../../components/common'
 import { Alert, SelectField, TextField } from '../../components/ui'
+import { useAuth } from '../../auth/AuthProvider'
+import DailyKm from './DailyKm'
 import MileageList, { km } from './MileageList'
 
 /**
@@ -19,6 +21,9 @@ export default function MileagePage() {
   const to = params.get('to') ?? today
   const [records, setRecords] = useState<MileageRecord[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { can } = useAuth()
+  // Al autorizar unos km cambia lo que se paga ese día: se vuelve a pedir el resumen
+  const [changes, setChanges] = useState(0)
 
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -56,14 +61,19 @@ export default function MileagePage() {
         <TextField label="Desde" type="date" value={from} onChange={(e) => e.target.value && set({ from: e.target.value })} />
         <TextField label="Hasta" type="date" value={to} onChange={(e) => e.target.value && set({ to: e.target.value })} />
       </div>
+      {can('LIQUIDACIONES_GESTIONAR') && <DailyKm from={from} to={to} refresh={changes} />}
       {error && <Alert>{error}</Alert>}
       {!records && !error && <p>Cargando…</p>}
       {records && (
         <>
+          <h2 className="text-lg font-semibold">Registros</h2>
           <p className="text-sm text-ink/70">{records.length} registros · {km(Math.round(total * 100) / 100)} que cuentan</p>
           <div className="rounded-md border border-ink/10 bg-white px-4">
             <MileageList records={records} showService
-              onChanged={(u) => setRecords((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)))} />
+              onChanged={(u) => {
+                setRecords((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)))
+                setChanges((n) => n + 1)
+              }} />
           </div>
         </>
       )}

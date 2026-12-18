@@ -307,7 +307,26 @@ export interface PaymentInput {
   reference?: string
 }
 
+/** Km de una trabajadora en un día (servicios realizados) y su importe con la tarifa por km vigente. */
+export interface DayKm {
+  day: string
+  workerId: string
+  workerName: string
+  services: number
+  /** Km recorridos, revisados o no. */
+  recordedKm: number
+  payableKm: number
+  workerAmount: number
+  billableKm: number
+  clientAmount: number
+  pendingRecords: number
+  pendingWorkerAmount: number
+  pendingClientAmount: number
+  missingRate: boolean
+}
+
 export const financeApi = {
+  kmDaily: (from: string, to: string) => apiFetch<DayKm[]>(`/api/v1/billing/km-daily${query({ from, to })}`),
   service: (serviceId: string) => apiFetch<ServiceBilling>(`/api/v1/billing/services/${serviceId}`),
   report: (from: string, to: string) => apiFetch<FinanceReport>(`/api/v1/reports/finance${query({ from, to })}`),
   reportCsv: (from: string, to: string) => apiDownload(`/api/v1/reports/finance.csv${query({ from, to })}`, 'text/csv'),

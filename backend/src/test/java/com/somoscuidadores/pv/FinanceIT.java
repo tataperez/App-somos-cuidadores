@@ -110,6 +110,41 @@ class FinanceIT {
     }
 
     @Test
+    void kilometersPerDayShowWhatTheWorkerDroveAndWhatIsPaidAndBilled() {
+        // Otro mes, para no alterar las cifras de marzo que comprueban las demás pruebas
+        LocalDate day = LocalDate.parse("2027-04-06");
+        Home home = home("Familia Km Diarios");
+        String w = worker("Km Diarios");
+        String morning = assigned(home, day, "10:00", "12:00", w);
+        String afternoon = assigned(home, day, "15:00", "16:00", w);
+        clock.set(at(day.plusDays(1), "20:00"));
+        hours(morning, day, "10:00", "12:00", 10);
+        hours(afternoon, day, "15:00", "16:00", 4);
+        authorizeServiceKm(morning, 10); // revisados; los 4 de la tarde siguen por revisar
+
+        JsonNode days = api.get("/api/v1/billing/km-daily?from=" + day + "&to=" + day + "&workerId=" + w,
+            admin).node();
+        assertThat(days).hasSize(1);
+        JsonNode d = days.get(0);
+        assertThat(d.get("day").asString()).isEqualTo(day.toString());
+        assertThat(d.get("services").asInt()).isEqualTo(2);
+        assertThat(d.get("recordedKm").decimalValue()).isEqualByComparingTo("14");
+        // Solo cuentan los revisados: 10 km × 0,25 € a la trabajadora y 10 km × 0,50 € al cliente
+        assertThat(d.get("payableKm").decimalValue()).isEqualByComparingTo("10");
+        assertThat(d.get("workerAmount").decimalValue()).isEqualByComparingTo("2.50");
+        assertThat(d.get("billableKm").decimalValue()).isEqualByComparingTo("10");
+        assertThat(d.get("clientAmount").decimalValue()).isEqualByComparingTo("5.00");
+        // Lo declarado por revisar, con lo que supondría si se aprueba tal cual
+        assertThat(d.get("pendingRecords").asInt()).isEqualTo(1);
+        assertThat(d.get("pendingWorkerAmount").decimalValue()).isEqualByComparingTo("1.00");
+        assertThat(d.get("pendingClientAmount").decimalValue()).isEqualByComparingTo("2.00");
+        assertThat(d.get("missingRate").asBoolean()).isFalse();
+
+        assertThat(api.get("/api/v1/billing/km-daily?from=" + SATURDAY + "&to=" + TUESDAY, admin).status())
+            .isEqualTo(400);
+    }
+
+    @Test
     void weekdayAndWeekendServicesAreBilledPaidCollectedAndReported() {
         Home home = home("Familia Médico");
         String w = worker("Acompañante");
