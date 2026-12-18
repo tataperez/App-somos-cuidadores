@@ -7,7 +7,8 @@ import { ApiError } from '../api/client'
  * Solo guarda identificadores, horas, km y la nota: ningún dato de la persona atendida.
  */
 
-export type ClockAction = 'in' | 'out'
+/** in = fichar entrada, out = finalizar, travel = iniciar desplazamiento, arrive = he llegado. */
+export type ClockAction = 'in' | 'out' | 'travel' | 'arrive'
 
 export interface PendingClock {
   id: string
@@ -15,7 +16,7 @@ export interface PendingClock {
   action: ClockAction
   /** Hora en que se pulsó (ISO, reloj del móvil). */
   occurredAt: string
-  body?: { note?: string; serviceKm?: number }
+  body?: { note?: string; serviceKm?: number; lat?: number; lng?: number; accuracy?: number }
 }
 
 const PREFIX = 'pv-fichajes-pendientes:'
@@ -55,7 +56,11 @@ export function isOffline(e: unknown): boolean {
 }
 
 /** El servidor ya tenía ese fichaje (p. ej. se envió dos veces): se da por hecho. */
-const ALREADY_DONE = new Set(['entrada-ya-fichada', 'salida-ya-fichada'])
+const ALREADY_DONE = new Set(['entrada-ya-fichada', 'salida-ya-fichada', 'desplazamiento-ya-iniciado',
+  'llegada-ya-registrada'])
+
+/** Orden natural de los pasos de un servicio, para enviarlos en orden aunque se pulsaran casi a la vez. */
+const RANK: Record<ClockAction, number> = { travel: 0, arrive: 1, in: 2, out: 3 }
 
 export interface FlushResult<T> {
   sent: T[]
@@ -72,7 +77,7 @@ export interface FlushResult<T> {
 export async function flushClocks<T>(userId: string, send: (p: PendingClock) => Promise<T>): Promise<FlushResult<T>> {
   const result: FlushResult<T> = { sent: [], rejected: [], remaining: 0 }
   const queue = pendingClocks(userId).sort((a, b) =>
-    a.occurredAt === b.occurredAt ? (a.action === 'in' ? -1 : 1) : a.occurredAt.localeCompare(b.occurredAt))
+    a.occurredAt === b.occurredAt ? RANK[a.action] - RANK[b.action] : a.occurredAt.localeCompare(b.occurredAt))
   let i = 0
   for (; i < queue.length; i++) {
     const item = queue[i]

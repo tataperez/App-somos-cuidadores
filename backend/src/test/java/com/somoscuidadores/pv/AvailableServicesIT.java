@@ -119,12 +119,12 @@ class AvailableServicesIT {
             + "and worker_id = ?::uuid", String.class, s, beto.id);
         Res late = api.post("/api/v1/workers/me/offers/" + betoOffer + "/accept", Map.of(), beto.token);
         assertThat(late.status()).isEqualTo(409);
-        assertThat(late.body()).contains("El servicio ya fue asignado");
+        assertThat(late.body()).contains("acaba de ser asignado a otro trabajador");
         assertThat(offerIds(beto)).doesNotContain(s);
 
         // Escenario 5: Beto recibe la actualización de que ya no está disponible
         assertThat(notice(beto.token, "SERVICIO_NO_DISPONIBLE", s).get("body").asString())
-            .contains("ya fue asignado a otra persona");
+            .contains("este servicio acaba de ser asignado a otro trabajador");
 
         // Escenario 6: la oficina ve quién lo aceptó, cuándo y el estado
         JsonNode detail = api.get("/api/v1/services/" + s, admin).node();
@@ -176,7 +176,7 @@ class AvailableServicesIT {
         assertThat(responses.stream().filter(r -> r.status() == 200)).hasSize(1);
         assertThat(responses.stream().filter(r -> r.status() == 409))
             .hasSize(team.size() - 1)
-            .allSatisfy(r -> assertThat(r.body()).contains("El servicio ya fue asignado"));
+            .allSatisfy(r -> assertThat(r.body()).contains("acaba de ser asignado a otro trabajador"));
         assertThat(jdbc.queryForObject("select count(*) from service_assignment where service_id = ?::uuid "
             + "and status = 'ACTIVA'", Integer.class, s)).isEqualTo(1);
     }

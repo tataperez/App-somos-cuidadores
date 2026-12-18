@@ -6,6 +6,7 @@ import com.somoscuidadores.pv.scheduling.domain.model.CareService;
 import com.somoscuidadores.pv.scheduling.domain.model.ScheduleConflicts.Conflict;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
 import com.somoscuidadores.pv.scheduling.domain.model.ServicePhase;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceSchedule;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceStatus;
 import com.somoscuidadores.pv.shared.domain.model.Actor;
 import com.somoscuidadores.pv.shared.domain.model.PageResult;
@@ -66,14 +67,31 @@ public interface ManageServicesUseCase {
                         String text, ServicePhase phase) {
     }
 
+    /**
+     * Sin {@code endTime} el servicio es de fin abierto: la hora de fin la marca el trabajador al finalizar.
+     * {@code estimatedMinutes}: duración aproximada solo para planificar (por defecto 2 h); no se cobra por ella.
+     */
     record ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
-                        LocalTime endTime, String instructions) {
+                        LocalTime endTime, String instructions, Integer estimatedMinutes) {
+
+        public ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
+                            LocalTime endTime, String instructions) {
+            this(careRecipientId, serviceTypeId, date, startTime, endTime, instructions, null);
+        }
+
+        public ServiceSchedule schedule() {
+            return endTime == null
+                ? ServiceSchedule.openEnded(date, startTime,
+                    estimatedMinutes == null ? null : java.time.Duration.ofMinutes(estimatedMinutes))
+                : ServiceSchedule.of(date, startTime, endTime);
+        }
     }
 
     record ServiceSummary(UUID id, Instant start, Instant end, ServiceStatus status, String typeName,
                           UUID careRecipientId, String recipientName, String clientName, String address,
                           UUID workerId, String workerName, int openProposals, Instant actualStart,
-                          Instant actualEnd, Long actualMinutes, boolean endedOffline, boolean overdue) {
+                          Instant actualEnd, Long actualMinutes, boolean endedOffline, boolean overdue,
+                          boolean endOpen) {
     }
 
     record RecipientView(UUID id, String fullName, UUID clientId, String clientName, String phone,
@@ -85,6 +103,7 @@ public interface ManageServicesUseCase {
 
     /** {@code execution}: horas reales, nula si nadie ha fichado ni registrado horas. */
     record ServiceDetail(CareService service, String typeName, RecipientView recipient,
-                         List<AssignmentView> assignments, ServiceExecution execution) {
+                         List<AssignmentView> assignments, ServiceExecution execution,
+                         com.somoscuidadores.pv.scheduling.domain.model.ServiceTravel travel) {
     }
 }

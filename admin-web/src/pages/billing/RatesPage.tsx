@@ -52,7 +52,7 @@ function Rates({ party }: { party: Party }) {
       <p className="text-ink/70">
         {party === 'TRABAJADOR'
           ? 'Lo que se paga a los trabajadores: horas reales redondeadas al cuarto de hora y km que se pagan.'
-          : 'Lo que se cobra a los clientes: horas programadas y km que se cobran.'}
+          : 'Lo que se cobra a los clientes: horas reales redondeadas al cuarto de hora y km que se cobran.'}
         {' '}Se aplica la tarifa vigente más concreta: {who} y tipo de servicio, {who}, tipo de servicio o general.
       </p>
       {message && <Alert tone="success">{message}</Alert>}

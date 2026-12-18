@@ -232,7 +232,9 @@ class NotificationDeliveryIT {
         // Correo: al correo de la cuenta, con el texto del aviso y el enlace a la app
         List<String[]> mails = email.to(ana.email);
         assertThat(mails).hasSize(1);
-        assertThat(mails.get(0)[1]).isEqualTo("Servicio disponible");
+        assertThat(mails.get(0)[1]).isEqualTo("Nuevo servicio disponible - Somos Cuidadores");
+        assertThat(mails.get(0)[2]).contains("Hora de recogida: 10:00 a 12:00").contains("Dirección de recogida: Calle Sol 7")
+            .contains("Fecha: ");
         assertThat(mails.get(0)[2]).startsWith("Hola, " + ana.name + ":")
             .contains("Dolores Avisos").contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
             .doesNotContain("null");
@@ -244,7 +246,7 @@ class NotificationDeliveryIT {
         assertThat(p.headers().get("Content-encoding")).containsExactly("aes128gcm");
         assertThat(p.headers().get("Ttl")).containsExactly("86400");
         JsonNode payload = json.readTree(new String(browser.decrypt(p.body()), StandardCharsets.UTF_8));
-        assertThat(payload.get("title").asString()).isEqualTo("Servicio disponible");
+        assertThat(payload.get("title").asString()).isEqualTo("Nuevo servicio disponible - Somos Cuidadores");
         assertThat(payload.get("link").asString()).isEqualTo("/trabajador");
         assertThat(payload.get("body").asString()).contains("Dolores Avisos");
         String auth = p.headers().get("Authorization").get(0);

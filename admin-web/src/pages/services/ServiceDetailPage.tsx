@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
-import { mileageApi, servicesApi, type ExecutionInput } from '../../api/records'
-import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type ServiceDetail } from '../../api/types'
+import { mileageApi, servicesApi, type ExecutionInput, type ServiceInput } from '../../api/records'
+import { ASSIGNMENT_STATUS_LABEL, type AuditEntry, type MileageRecord, type ServiceDetail, type ServiceTravel } from '../../api/types'
 import { dayKeyMadrid, dayLabelMadrid, Section, timeMadrid, todayMadrid } from '../../components/common'
 import MileageList from '../mileage/MileageList'
 import ServiceBillingSection from '../billing/ServiceBillingSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
+import { directionsLink, pointLink } from '../../lib/geo'
 import { ServiceStatusBadge, useServiceTypes } from './ServicesPage'
 
 type Panel = 'edit' | 'assign' | 'offer' | 'cancel' | 'hours' | null
@@ -28,12 +29,15 @@ const ACTION_LABEL: Record<string, string> = {
   SALIDA_FICHADA: 'Salida fichada',
   HORAS_REALES_REGISTRADAS: 'Horas reales registradas',
   HORAS_REALES_CORREGIDAS: 'Horas reales corregidas',
+  DESPLAZAMIENTO_INICIADO: 'Desplazamiento iniciado',
+  LLEGADA_REGISTRADA: 'Llegada al punto de recogida',
 }
 
 /** Orden natural de los campos (jsonb no conserva el orden en que se guardaron). */
-const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'trabajadoresAvisados', 'descartadosPorAgenda', 'tipo', 'inicio', 'fin', 'entrada', 'salida',
-  'minutosReales', 'kmDurante', 'instrucciones', 'modo', 'nota', 'motivo']
-const TIME_FIELDS = ['inicio', 'fin', 'entrada', 'salida']
+const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'trabajadoresAvisados', 'descartadosPorAgenda', 'tipo', 'inicio', 'fin',
+  'finAbierto', 'entrada', 'salida', 'llegada', 'minutosReales', 'minutosDesplazamiento', 'kmGps', 'tramosSinGps', 'ubicacion', 'kmDurante',
+  'instrucciones', 'modo', 'nota', 'motivo']
+const TIME_FIELDS = ['inicio', 'fin', 'entrada', 'salida', 'llegada', 'sinConexionRecibidaA']
 
 function describe(changes: Record<string, unknown>): string {
   const rank = (k: string) => (FIELD_ORDER.indexOf(k) === -1 ? FIELD_ORDER.length : FIELD_ORDER.indexOf(k))
@@ -214,6 +218,8 @@ export default function ServiceDetailPage() {
         )}
       </Section>
 
+      {s.travel && <TravelSection travel={s.travel} address={s.address} />}
+
       {showHours && (
         <Section title="Horas reales" actions={panel !== 'hours' && (s.status === 'ASIGNADO' || s.status === 'REALIZADO') && (
           <Button variant="secondary" onClick={() => setPanel('hours')}>
@@ -226,7 +232,9 @@ export default function ServiceDetailPage() {
           ) : s.execution ? (
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
               <dt className="text-ink/70">Programado</dt>
-              <dd>Recogida a las {timeMadrid(s.start)} · fin previsto {timeMadrid(s.end)} · {hours(s.durationMinutes)}</dd>
+              <dd>{s.endOpen
+                ? `Recogida a las ${timeMadrid(s.start)} · fin abierto (≈ ${hours(s.durationMinutes)} estimadas para planificar)`
+                : `Recogida a las ${timeMadrid(s.start)} · fin previsto ${timeMadrid(s.end)} · ${hours(s.durationMinutes)}`}</dd>
               <dt className="text-ink/70">Real</dt>
               <dd>
                 {timeMadrid(s.execution.actualStart)}–{s.execution.actualEnd ? timeMadrid(s.execution.actualEnd) : 'en curso'}
@@ -296,7 +304,7 @@ export default function ServiceDetailPage() {
 function EditForm({ service, busy, onSave, onCancel }: {
   service: ServiceDetail
   busy: boolean
-  onSave: (input: { careRecipientId: string; serviceTypeId: string; date: string; startTime: string; endTime: string; instructions?: string }) => void
+  onSave: (input: ServiceInput) => void
   onCancel: () => void
 }) {
   const types = useServiceTypes()
@@ -304,10 +312,13 @@ function EditForm({ service, busy, onSave, onCancel }: {
   const [date, setDate] = useState(service.date)
   const [startTime, setStartTime] = useState(service.startTime.slice(0, 5))
   const [endTime, setEndTime] = useState(service.endTime.slice(0, 5))
+  const [endOpen, setEndOpen] = useState(!!service.endOpen)
+  const [estimate, setEstimate] = useState(String(service.endOpen ? service.durationMinutes : 120))
   const [instructions, setInstructions] = useState(service.instructions ?? '')
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSave({ careRecipientId: service.recipient.id, serviceTypeId: typeId, date, startTime, endTime,
+    onSave({ careRecipientId: service.recipient.id, serviceTypeId: typeId, date, startTime,
+      ...(endOpen ? { estimatedMinutes: Number(estimate) } : { endTime }),
       instructions: instructions || undefined })
   }
   return (
@@ -319,9 +330,25 @@ function EditForm({ service, busy, onSave, onCancel }: {
       <TextField label="Día" type="date" min={todayMadrid()} value={date} onChange={(e) => setDate(e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Desde" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-        <TextField label="Hasta" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)}
-          hint={endTime < startTime ? 'Termina al día siguiente' : undefined} />
+        {endOpen ? (
+          <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
+            {[...new Set([60, 90, 120, 180, 240, 300, 360, 480, 600, 720, Number(estimate)])].sort((a, b) => a - b).map((m) => (
+              <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
+            ))}
+          </SelectField>
+        ) : (
+          <TextField label="Hasta" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)}
+            hint={endTime < startTime ? 'Termina al día siguiente' : undefined} />
+        )}
       </div>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 sm:col-span-2">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={endOpen}
+          onChange={(e) => setEndOpen(e.target.checked)} />
+        <span>
+          <span className="block font-medium">No se sabe a qué hora terminará</span>
+          <span className="block text-sm text-muted">La marca la trabajadora al finalizar; la estimación solo sirve para planificar.</span>
+        </span>
+      </label>
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
@@ -422,5 +449,51 @@ function CancelForm({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (
         <Button type="button" variant="secondary" onClick={onCancel}>Volver</Button>
       </div>
     </form>
+  )
+}
+
+/** Desplazamiento registrado por la trabajadora. Los km GPS son un control: se paga la distancia de la ruta. */
+function TravelSection({ travel: t, address }: { travel: ServiceTravel; address: string }) {
+  const km = t.gpsKm.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
+  return (
+    <Section title="Desplazamiento">
+      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+        <dt className="text-ink/70">Inicio</dt>
+        <dd>
+          {timeMadrid(t.startedAt)}
+          {t.startLat !== undefined && t.startLng !== undefined && (
+            <> · <a className="text-brand underline" href={pointLink(t.startLat, t.startLng)} target="_blank" rel="noreferrer">ver punto de salida</a></>
+          )}
+          {t.startedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.startedSyncedAt)}</span>}
+        </dd>
+        <dt className="text-ink/70">Llegada</dt>
+        <dd>
+          {t.arrivedAt ? timeMadrid(t.arrivedAt) : 'en camino'}
+          {t.arrivedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.arrivedSyncedAt)}</span>}
+          {t.travelMinutes !== undefined && ` · ${hours(t.travelMinutes)} de desplazamiento`}
+        </dd>
+        <dt className="text-ink/70">Km por GPS</dt>
+        <dd>
+          {t.gpsPoints > 1 ? `${km} km (control; ${t.gpsPoints} puntos fiables${t.gpsRejected ? `, ${t.gpsRejected} descartados` : ''})` : 'Sin datos GPS (sin permiso o sin señal)'}
+          {t.gpsGaps > 0 && (
+            <span className="block text-sm font-medium text-warn">
+              Hubo {t.gpsGaps} tramo(s) sin señal de más de 3 min (pantalla bloqueada o sin cobertura): los km GPS pueden quedarse cortos.
+            </span>
+          )}
+          <span className="block text-sm text-muted">Se paga la distancia de la ruta; el GPS sirve para comprobarla.</span>
+        </dd>
+        {t.startLat !== undefined && t.startLng !== undefined && (
+          <>
+            <dt className="text-ink/70">Ruta</dt>
+            <dd>
+              <a className="text-brand underline" target="_blank" rel="noreferrer"
+                href={directionsLink(address, { lat: t.startLat, lng: t.startLng, accuracy: 0 })}>
+                Ver la ruta de la salida a la recogida en Google Maps
+              </a>
+            </dd>
+          </>
+        )}
+      </dl>
+    </Section>
   )
 }

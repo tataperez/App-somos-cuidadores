@@ -10,6 +10,7 @@ import com.somoscuidadores.pv.scheduling.domain.model.Assignment;
 import com.somoscuidadores.pv.scheduling.domain.model.AssignmentStatus;
 import com.somoscuidadores.pv.scheduling.domain.model.CareService;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceExecution;
+import com.somoscuidadores.pv.scheduling.domain.model.ServiceTravel;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
 import com.somoscuidadores.pv.shared.time.BusinessTime;
 import com.somoscuidadores.pv.workers.application.port.input.WorkerDirectoryUseCase;
@@ -53,10 +54,27 @@ class ServiceNotices {
 
     /** A cada trabajador al que se le ofrece el servicio. */
     void available(CareService s, Map<Assignment, WorkerInfo> proposals) {
-        String what = describe(s);
+        String body = offerDetails(s) + "\n\nSi puedes hacerlo, acéptalo en tu agenda: se asigna a la primera persona que "
+            + "lo acepte.";
         proposals.forEach((p, w) -> notifications.send(user(w), new Message(NotificationKind.SERVICIO_DISPONIBLE,
-            "Servicio disponible", what + ". Si puedes hacerlo, acéptalo en tu agenda: se asigna a la primera persona "
-                + "que lo acepte.", WORKER_LINK, s.id(), "DISPONIBLE:" + p.id())));
+            AVAILABLE_TITLE, body, WORKER_LINK, s.id(), "DISPONIBLE:" + p.id())));
+    }
+
+    static final String AVAILABLE_TITLE = "Nuevo servicio disponible - Somos Cuidadores";
+    private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("EEEE dd/MM/yyyy", ES);
+
+    /** Lo necesario para valorar el servicio y el desplazamiento (sin datos de salud). */
+    String offerDetails(CareService s) {
+        String type = services.findType(s.serviceTypeId()).map(ServiceType::name).orElse("Servicio");
+        String person = recipients.find(s.careRecipientId())
+            .map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
+        var start = s.schedule().start().atZone(BusinessTime.ZONE);
+        String until = s.schedule().endOpen() ? " (fin abierto: lo marcas tú al finalizar)"
+            : " a " + s.schedule().end().atZone(BusinessTime.ZONE).format(HOUR);
+        return "Fecha: " + start.format(LONG_DATE) + "\n"
+            + "Hora de recogida: " + start.format(HOUR) + until + "\n"
+            + "Dirección de recogida: " + s.address() + "\n"
+            + "Servicio: " + type + " · " + person;
     }
 
     /** Un trabajador aceptó: confirmación para él, aviso a la oficina y «ya no disponible» para el resto. */
@@ -70,7 +88,7 @@ class ServiceNotices {
             worker.fullName() + " ha aceptado un servicio",
             what + ". Aceptado el " + at.atZone(BusinessTime.ZONE).format(WHEN) + ".",
             "/panel/servicios/" + s.id(), s.id(), "ACEPTADO:" + accepted.id()));
-        noLongerAvailable(s, withdrawn, "ya fue asignado a otra persona");
+        noLongerAvailable(s, withdrawn, "este servicio acaba de ser asignado a otro trabajador");
     }
 
     /** La oficina asignó directamente: confirmación para el trabajador y «ya no disponible» para las propuestas. */
@@ -78,7 +96,7 @@ class ServiceNotices {
         notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE);
         notifications.send(user(worker), new Message(NotificationKind.SERVICIO_CONFIRMADO,
             "Te han asignado un servicio", describe(s) + ".", WORKER_LINK, s.id(), "CONFIRMADO:" + assignment.id()));
-        noLongerAvailable(s, withdrawn, "ya fue asignado a otra persona");
+        noLongerAvailable(s, withdrawn, "este servicio acaba de ser asignado a otro trabajador");
     }
 
     /** Propuestas retiradas por la oficina. */
@@ -124,7 +142,7 @@ class ServiceNotices {
      * El trabajador finalizó el servicio: aviso a la oficina (app y push) y, si el cliente lo pidió, correo al cliente.
      * La clave es el servicio, así una repetición nunca duplica el aviso.
      */
-    void completed(CareService s, WorkerInfo worker, ServiceExecution e) {
+    void completed(CareService s, WorkerInfo worker, ServiceExecution e, ServiceTravel travel) {
         var recipient = recipients.find(s.careRecipientId());
         String person = recipient.map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
         String client = recipient.map(CareRecipientDirectoryUseCase.RecipientInfo::clientName).orElse("");
@@ -139,7 +157,7 @@ class ServiceNotices {
             "El trabajador " + worker.fullName() + " ha completado el servicio de " + person
                 + (client.isBlank() || client.equals(person) ? "" : " (cliente: " + client + ")")
                 + " el día " + date + " a las " + hour + ". Duración real: " + duration + ". Servicio " + ref + "."
-                + offline,
+                + travelSummary(travel) + offline,
             "/panel/servicios/" + s.id(), s.id(), "FINALIZADO:" + s.id()));
         recipient.flatMap(r -> recipients.completionEmailContact(r.clientId())).ifPresent(c ->
             notifications.emailContact(new ContactMessage(c.email(), c.fullName(), "Servicio finalizado",
@@ -147,6 +165,28 @@ class ServiceNotices {
                     + " (hora de Madrid). Inicio: " + e.actualStart().atZone(BusinessTime.ZONE).format(HOUR)
                     + ". Duración: " + duration + ".\nReferencia del servicio: " + ref + ".",
                 s.id(), "FINALIZADO:" + s.id())));
+    }
+
+    /** El trabajador llegó al punto de recogida: aviso a la oficina (app y push). */
+    void arrived(CareService s, WorkerInfo worker, ServiceTravel t) {
+        String person = recipients.find(s.careRecipientId())
+            .map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
+        notifications.sendToOffice(new Message(NotificationKind.SERVICIO_LLEGADA, "Llegada al servicio",
+            worker.fullName() + " ha llegado al servicio de " + person + " a las "
+                + t.arrivedAt().atZone(BusinessTime.ZONE).format(HOUR) + "." + travelSummary(t) + " Servicio "
+                + reference(s.id()) + ".",
+            "/panel/servicios/" + s.id(), s.id(), "LLEGADA:" + s.id()));
+    }
+
+    /** " Desplazamiento: 25 min, 6,8 km por GPS (control)." o vacío si no hubo desplazamiento registrado. */
+    static String travelSummary(ServiceTravel t) {
+        if (t == null) {
+            return "";
+        }
+        String km = t.gpsPoints() > 1 ? String.format(Locale.forLanguageTag("es-ES"), "%.1f km por GPS (control%s)",
+            t.gpsKm().doubleValue(), t.gpsGaps() > 0 ? ", con tramos sin señal" : "") : "sin datos GPS";
+        return " Desplazamiento: " + (t.travelMinutes() == null ? "sin llegada registrada" : duration(t.travelMinutes()))
+            + ", " + km + ".";
     }
 
     /** "1 h 30 min", "45 min". */
@@ -190,7 +230,9 @@ class ServiceNotices {
             .map(CareRecipientDirectoryUseCase.RecipientInfo::fullName).orElse("");
         var start = s.schedule().start().atZone(BusinessTime.ZONE);
         var end = s.schedule().end().atZone(BusinessTime.ZONE);
-        return type + " · " + person + " · " + start.format(DAY) + ", " + start.format(HOUR) + "–" + end.format(HOUR);
+        String hours = s.schedule().endOpen() ? "recogida a las " + start.format(HOUR) + " (fin abierto)"
+            : start.format(HOUR) + "–" + end.format(HOUR);
+        return type + " · " + person + " · " + start.format(DAY) + ", " + hours;
     }
 
     private static List<UUID> user(WorkerInfo w) {

@@ -8,6 +8,7 @@ import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUs
 import com.somoscuidadores.pv.scheduling.application.port.input.ServiceExecutionUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
 import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository;
+import com.somoscuidadores.pv.scheduling.application.port.output.TravelRepository;
 import com.somoscuidadores.pv.scheduling.application.port.output.ServiceRepository.PreviousService;
 import com.somoscuidadores.pv.scheduling.domain.exception.ExecutionRuleException;
 import com.somoscuidadores.pv.scheduling.domain.exception.ServiceNotFoundException;
@@ -49,17 +50,20 @@ public class ExecutionService implements ServiceExecutionUseCase {
     private final RecordMileageUseCase mileage;
     private final RecordAuditEventUseCase audit;
     private final ServiceNotices notices;
+    private final TravelRepository travels;
     private final Clock clock;
 
     public ExecutionService(ServiceRepository services, ManageServicesUseCase manageServices,
                             WorkerDirectoryUseCase workers, RecordMileageUseCase mileage,
-                            RecordAuditEventUseCase audit, ServiceNotices notices, Clock clock) {
+                            RecordAuditEventUseCase audit, ServiceNotices notices, TravelRepository travels,
+                            Clock clock) {
         this.services = services;
         this.manageServices = manageServices;
         this.workers = workers;
         this.mileage = mileage;
         this.audit = audit;
         this.notices = notices;
+        this.travels = travels;
         this.clock = clock;
     }
 
@@ -99,7 +103,7 @@ public class ExecutionService implements ServiceExecutionUseCase {
             "sinConexionRecibidaA", str(next.endSyncedAt())));
         afterCompletion(s, a, serviceKm);
         // Misma transacción: si algo falla no queda ni la finalización ni los avisos; la clave evita duplicados
-        notices.completed(s, me, next);
+        notices.completed(s, me, next, travels.find(serviceId).orElse(null));
         return agendaItem(me, s);
     }
 

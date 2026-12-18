@@ -182,9 +182,9 @@ class JdbcClientRepository implements ClientRepository {
     }
 
     private static RecipientInfo recipientInfo(ResultSet rs, int n) throws SQLException {
-        String cityLine = String.join(" ", java.util.stream.Stream.of(rs.getString("postal_code"), rs.getString("city"))
-            .filter(java.util.Objects::nonNull).toList());
-        String address = cityLine.isEmpty() ? rs.getString("address") : rs.getString("address") + ", " + cityLine;
+        // «Calle, CP Localidad, Provincia» (la provincia sale del código postal: mejores rutas en el País Vasco)
+        String address = com.somoscuidadores.pv.shared.domain.model.SpanishProvince.fullAddress(rs.getString("address"),
+            rs.getString("postal_code"), rs.getString("city"));
         return new RecipientInfo(rs.getObject("id", UUID.class), rs.getString("full_name"),
             rs.getObject("client_id", UUID.class), rs.getString("client_name"), address, rs.getString("phone"),
             rs.getString("care_notes"), rs.getBoolean("schedulable"));

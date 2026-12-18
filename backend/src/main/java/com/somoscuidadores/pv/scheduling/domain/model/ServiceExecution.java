@@ -44,7 +44,7 @@ public record ServiceExecution(UUID serviceId, UUID assignmentId, UUID workerId,
      * Momento del fichaje: el del servidor ({@code now}) o, si viene de la cola sin conexión, el que guardó el móvil,
      * siempre que no esté en el futuro ni sea demasiado antiguo.
      */
-    static Instant eventTime(Instant occurredAt, Instant now) {
+    public static Instant eventTime(Instant occurredAt, Instant now) {
         if (occurredAt == null) {
             return now;
         }
@@ -70,7 +70,9 @@ public record ServiceExecution(UUID serviceId, UUID assignmentId, UUID workerId,
             throw new ExecutionRuleException("fichaje-demasiado-pronto",
                 "Aún no puedes fichar la entrada: se abre una hora antes del inicio del servicio.");
         }
-        if (!at.isBefore(service.schedule().end())) {
+        Instant closes = service.schedule().endOpen()
+            ? service.schedule().start().plus(ServiceSchedule.MAX_ESTIMATE) : service.schedule().end();
+        if (!at.isBefore(closes)) {
             throw new ExecutionRuleException("fichaje-fuera-de-plazo",
                 "El servicio ya debería haber terminado. Avisa a la oficina para que registre las horas.");
         }

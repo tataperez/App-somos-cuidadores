@@ -239,6 +239,26 @@ export interface ServiceSummary {
   endedOffline?: boolean
   /** Asignado y pasada su hora prevista de fin sin finalizar: no se cierra solo. */
   overdue?: boolean
+  /** Fin abierto: `end` es solo una estimación para planificar. */
+  endOpen?: boolean
+}
+
+/** Desplazamiento al servicio. Los km GPS son un control: se paga la distancia de la ruta. */
+export interface ServiceTravel {
+  startedAt: string
+  startedSyncedAt?: string
+  arrivedAt?: string
+  arrivedSyncedAt?: string
+  travelMinutes?: number
+  gpsKm: number
+  gpsPoints: number
+  gpsRejected: number
+  /** Tramos sin señal de más de 3 min: los km GPS pueden quedarse cortos. */
+  gpsGaps: number
+  startLat?: number
+  startLng?: number
+  arrivalLat?: number
+  arrivalLng?: number
 }
 
 /** Seguimiento de la ejecución (filtro de la oficina). */
@@ -274,6 +294,8 @@ export interface ServiceDetail {
   end: string
   overnight: boolean
   durationMinutes: number
+  /** Sin hora de fin conocida: `end` es solo una estimación para planificar. */
+  endOpen?: boolean
   address: string
   instructions: string | null
   status: ServiceStatus
@@ -283,6 +305,7 @@ export interface ServiceDetail {
   assignments: ServiceAssignment[]
   /** Horas reales; ausente si nadie ha fichado ni registrado horas. */
   execution?: ServiceExecution
+  travel?: ServiceTravel
 }
 
 export type ExecutionSource = 'TRABAJADOR' | 'OFICINA'
@@ -323,6 +346,13 @@ export interface AgendaItem {
   status: ServiceStatus
   actualStart?: string
   actualEnd?: string
+  /** Fin abierto: `end` es solo una estimación; la hora de fin la marca la trabajadora. */
+  endOpen?: boolean
+  /** Desplazamiento: «Iniciar desplazamiento» y «He llegado» (hora del servidor). */
+  travelStartedAt?: string
+  arrivedAt?: string
+  /** Km por GPS del desplazamiento: control, no lo que se paga. */
+  gpsKm?: number
 }
 
 export interface AuditEntry {

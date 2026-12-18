@@ -116,7 +116,10 @@ const MADRID = 'Europe/Madrid'
 
 /** Hora "HH:mm" de un instante ISO, en Europe/Madrid. */
 export function timeMadrid(iso: string): string {
-  return new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: MADRID }).format(new Date(iso))
+  const d = new Date(iso)
+  // Un valor que no es una fecha no debe tumbar la página: se muestra tal cual
+  if (Number.isNaN(d.getTime())) return iso
+  return new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: MADRID }).format(d)
 }
 
 /** "lunes, 1 de diciembre" de un instante ISO, en Europe/Madrid. */

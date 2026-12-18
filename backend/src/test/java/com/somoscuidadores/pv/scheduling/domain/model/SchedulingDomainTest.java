@@ -141,4 +141,20 @@ class SchedulingDomainTest {
         assertThat(ServiceType.create("Acompañamiento médico").code()).isEqualTo("ACOMPANAMIENTO_MEDICO");
         assertThatThrownBy(() -> ServiceType.create("¡!")).isInstanceOf(InvalidInputException.class);
     }
+
+    @org.junit.jupiter.api.Test
+    void anOpenEndedScheduleOnlyNeedsThePickupTimeAndReservesAnEstimateForPlanning() {
+        ServiceSchedule open = ServiceSchedule.openEnded(LocalDate.parse("2026-12-21"), LocalTime.of(10, 0), null);
+        assertThat(open.endOpen()).isTrue();
+        assertThat(open.duration()).isEqualTo(java.time.Duration.ofHours(2)); // estimación por defecto
+        ServiceSchedule longOne = ServiceSchedule.openEnded(LocalDate.parse("2026-12-21"), LocalTime.of(22, 0),
+            java.time.Duration.ofHours(10));
+        assertThat(longOne.overnight()).isTrue();
+        assertThat(ServiceSchedule.fromInstants(longOne.start(), longOne.end(), true).endOpen()).isTrue();
+        assertThat(ServiceSchedule.of(LocalDate.parse("2026-12-21"), LocalTime.of(10, 0), LocalTime.NOON).endOpen()).isFalse();
+        assertThatThrownBy(() -> ServiceSchedule.openEnded(LocalDate.parse("2026-12-21"), LocalTime.NOON,
+            java.time.Duration.ofMinutes(5))).hasMessageContaining("15 minutos");
+        assertThatThrownBy(() -> ServiceSchedule.openEnded(null, LocalTime.NOON, null))
+            .hasMessageContaining("hora de recogida");
+    }
 }

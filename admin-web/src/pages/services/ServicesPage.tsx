@@ -162,7 +162,7 @@ export default function ServicesPage() {
                   className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="min-w-0">
                     <span className="block font-medium">
-                      {timeMadrid(s.start)}–{timeMadrid(s.end)} · {s.recipientName}
+                      {s.endOpen ? `${timeMadrid(s.start)} · fin abierto` : `${timeMadrid(s.start)}–${timeMadrid(s.end)}`} · {s.recipientName}
                     </span>
                     <span className="block text-sm text-ink/70">{s.typeName} · {s.address}</span>
                     <RealTimes s={s} />
@@ -173,7 +173,7 @@ export default function ServicesPage() {
                     {s.overdue && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">
                         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn-line" />
-                        {s.actualStart ? 'Sin finalizar' : 'Sin iniciar'} · fuera de hora
+                        {s.actualStart ? 'Sin finalizar' : 'Sin iniciar'} · {s.endOpen ? 'supera lo estimado' : 'fuera de hora'}
                       </span>
                     )}
                     {s.status === 'ASIGNADO' && s.actualStart && !s.overdue && (
@@ -213,6 +213,9 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
   const [date, setDate] = useState(defaultDate)
   const [startTime, setStartTime] = useState('09:00')
   const [endTime, setEndTime] = useState('11:00')
+  // Muchas veces no se sabe cuándo terminará: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio»
+  const [endOpen, setEndOpen] = useState(false)
+  const [estimate, setEstimate] = useState('120')
   const [instructions, setInstructions] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -224,14 +227,15 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
     if (!recipient) errs.recipient = 'Elige la persona atendida'
     if (!(typeId || types[0]?.id)) errs.type = 'Elige el tipo de servicio'
     if (!date) errs.date = 'Indica el día'
-    if (startTime && startTime === endTime) errs.endTime = 'La hora de fin no puede ser igual a la de inicio'
+    if (!endOpen && startTime && startTime === endTime) errs.endTime = 'La hora de fin no puede ser igual a la de inicio'
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
     setError(null)
     try {
       const s = await servicesApi.create({
-        careRecipientId: recipient!.id, serviceTypeId: typeId || types[0].id, date, startTime, endTime,
+        careRecipientId: recipient!.id, serviceTypeId: typeId || types[0].id, date, startTime,
+        ...(endOpen ? { estimatedMinutes: Number(estimate) } : { endTime }),
         instructions: instructions || undefined,
       })
       navigate(`/panel/servicios/${s.id}`, { state: { created: true } })
@@ -257,11 +261,31 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
       <TextField label="Día" type="date" min={todayMadrid()} value={date} error={errors.date}
         onChange={(e) => setDate(e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Desde" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-        <TextField label="Hasta" type="time" value={endTime} error={errors.endTime}
-          hint={endTime && startTime && endTime < startTime ? 'Termina al día siguiente' : undefined}
-          onChange={(e) => setEndTime(e.target.value)} />
+        <TextField label="Desde" type="time" value={startTime} hint={endOpen ? 'Hora de recogida' : undefined}
+          onChange={(e) => setStartTime(e.target.value)} />
+        {endOpen ? (
+          <SelectField label="Duración estimada" value={estimate} onChange={(e) => setEstimate(e.target.value)}>
+            {[60, 90, 120, 180, 240, 300, 360, 480, 600, 720].map((m) => (
+              <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</option>
+            ))}
+          </SelectField>
+        ) : (
+          <TextField label="Hasta" type="time" value={endTime} error={errors.endTime}
+            hint={endTime && startTime && endTime < startTime ? 'Termina al día siguiente' : undefined}
+            onChange={(e) => setEndTime(e.target.value)} />
+        )}
       </div>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 sm:col-span-2">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={endOpen}
+          onChange={(e) => setEndOpen(e.target.checked)} />
+        <span>
+          <span className="block font-medium">No se sabe a qué hora terminará</span>
+          <span className="block text-sm text-muted">
+            La hora de fin la marcará la trabajadora al pulsar «Finalizar servicio». La duración estimada solo sirve
+            para planificar su agenda; se paga y se cobra el tiempo real.
+          </span>
+        </span>
+      </label>
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">

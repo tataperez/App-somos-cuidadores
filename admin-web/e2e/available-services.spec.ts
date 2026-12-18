@@ -96,20 +96,20 @@ test('publicar, aceptar en exclusiva, avisar a los demás y consultar', async ({
   await page.getByRole('link', { name: /Avisos/ }).click()
   const albaNotices = page.getByRole('list', { name: 'Avisos' })
   await expect(albaNotices).toContainText('Servicio confirmado')
-  await expect(albaNotices).toContainText('Servicio disponible')
+  await expect(albaNotices).toContainText('Nuevo servicio disponible')
   await shot(page, '2-alba-confirmado')
   await signOut(page)
 
   // -------------------------------------------- Escenario 3: Bruno intenta aceptar después y se le informa
   await brunoItem.getByRole('button', { name: 'Aceptar' }).click()
-  await expect(brunoPage.getByText('El servicio ya fue asignado a otra persona o ya no está disponible.')).toBeVisible()
+  await expect(brunoPage.getByText('Este servicio acaba de ser asignado a otro trabajador (o la oficina lo ha retirado).')).toBeVisible()
   await expect(brunoItem).toHaveCount(0)
   await shot(brunoPage, '3-bruno-rechazado')
 
   // -------------------------------------------- Escenario 5: Bruno tiene el aviso de que ya no está disponible
   await brunoPage.getByRole('link', { name: /Avisos/ }).click()
   await expect(brunoPage.getByRole('list', { name: 'Avisos' })).toContainText('Servicio ya no disponible')
-  await expect(brunoPage.getByRole('list', { name: 'Avisos' })).toContainText('ya fue asignado a otra persona')
+  await expect(brunoPage.getByRole('list', { name: 'Avisos' })).toContainText('este servicio acaba de ser asignado a otro trabajador')
   await shot(brunoPage, '5-bruno-avisos')
   await brunoCtx.close()
 

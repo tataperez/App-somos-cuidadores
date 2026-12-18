@@ -28,13 +28,22 @@ class SmtpEmailSender implements EmailSender {
 
     @Override
     public void send(String to, String subject, String text) {
+        send(to, subject, text, null);
+    }
+
+    @Override
+    public void send(String to, String subject, String text, String html) {
         try {
             MimeMessage message = mail.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            MimeMessageHelper helper = new MimeMessageHelper(message, html != null, "UTF-8");
             helper.setFrom(from);
             helper.setTo(to);
             helper.setSubject(subject);
-            helper.setText(text, false);
+            if (html == null) {
+                helper.setText(text, false);
+            } else {
+                helper.setText(text, html);
+            }
             mail.send(message);
         } catch (MessagingException e) {
             throw new IllegalStateException("Correo no válido: " + e.getMessage(), e);

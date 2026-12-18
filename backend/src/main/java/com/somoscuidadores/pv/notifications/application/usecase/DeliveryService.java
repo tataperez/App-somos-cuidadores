@@ -151,7 +151,8 @@ public class DeliveryService implements DeliverNotificationsUseCase {
         }
         // Un texto privado (p. ej. la contraseña) va solo al correo de la cuenta, nunca al alternativo
         String to = p.email() != null && d.privateNote() == null ? p.email() : contact.email();
-        sender.send(to, n.title(), emailText(n, contact.fullName(), d.privateNote()));
+        sender.send(to, n.title(), emailText(n, contact.fullName(), d.privateNote()),
+            emailHtml(n, contact.fullName(), d.privateNote()));
         deliveries.markSent(d.id(), clock.instant());
     }
 
@@ -171,6 +172,50 @@ public class DeliveryService implements DeliverNotificationsUseCase {
         }
         return text.append("—\nSomos Cuidadores PV. Recibes este correo porque tienes activados los avisos por ")
             .append("correo; puedes desactivarlos en «Mi cuenta».\n").toString();
+    }
+
+    /** Versión HTML del correo: mismo contenido, con un botón para abrir la app (o aceptar el servicio). */
+    String emailHtml(Notification n, String name, String privateNote) {
+        StringBuilder h = new StringBuilder()
+            .append("<!DOCTYPE html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#f6f4f0;")
+            .append("font-family:Arial,Helvetica,sans-serif;color:#1f1d1b\">")
+            .append("<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px;")
+            .append("border-top:4px solid #c81e1e\">")
+            .append("<p style=\"margin:0 0 4px;font-size:13px;letter-spacing:2px;color:#c81e1e;font-weight:bold\">")
+            .append("SOMOS CUIDADORES</p>")
+            .append("<h1 style=\"margin:0 0 16px;font-size:20px\">").append(esc(n.title())).append("</h1>")
+            .append("<p style=\"margin:0 0 12px\">Hola, ").append(esc(name)).append(":</p>")
+            .append(paragraphs(n.body()));
+        if (privateNote != null) {
+            h.append("<div style=\"margin:16px 0;padding:12px 16px;background:#fdecec;border-radius:12px\">")
+                .append(paragraphs(privateNote)).append("</div>");
+        }
+        if (n.link() != null) {
+            String label = switch (n.kind()) {
+                case SERVICIO_DISPONIBLE -> "Ver y aceptar el servicio";
+                case BIENVENIDA -> "Elegir mi contraseña";
+                default -> "Abrir en la aplicación";
+            };
+            h.append("<p style=\"margin:24px 0\"><a href=\"").append(esc(publicUrl + n.link()))
+                .append("\" style=\"display:inline-block;background:#c81e1e;color:#ffffff;text-decoration:none;")
+                .append("font-weight:bold;padding:14px 22px;border-radius:12px\">").append(label).append("</a></p>");
+        }
+        return h.append("<p style=\"margin:24px 0 0;font-size:12px;color:#6b6560\">Somos Cuidadores PV. Recibes este ")
+            .append("correo porque tienes activados los avisos por correo; puedes desactivarlos en «Mi cuenta».</p>")
+            .append("</div></body></html>").toString();
+    }
+
+    private static String paragraphs(String text) {
+        StringBuilder out = new StringBuilder();
+        for (String block : text.split("\n\n")) {
+            out.append("<p style=\"margin:0 0 12px;line-height:1.5\">")
+                .append(esc(block).replace("\n", "<br>")).append("</p>");
+        }
+        return out.toString();
+    }
+
+    private static String esc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     private void push(Claimed d, Notification n, NotificationPreferences p) {
