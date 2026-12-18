@@ -83,13 +83,10 @@ test('la trabajadora se desplaza con GPS, llega, ficha y finaliza; la oficina lo
   await page.waitForTimeout(1_500)
   await expect(item.getByText(/km recorridos por GPS/)).toBeVisible()
 
-  await item.getByRole('button', { name: 'He llegado' }).click()
-  await expect(item.getByText(/Has llegado a las/)).toBeVisible()
-  await expect(page.getByText(/Llegada registrada a las .* Hemos avisado a la oficina/)).toBeVisible()
-
-  // Empieza y finaliza el servicio
-  await item.getByRole('button', { name: 'Fichar entrada' }).click()
+  // «He llegado» registra la llegada e inicia el servicio en el mismo toque
+  await item.getByRole('button', { name: 'He llegado: iniciar servicio' }).click()
   await expect(item.getByText(/En curso desde las/)).toBeVisible()
+  await expect(page.getByText(/Llegada registrada\. Servicio iniciado a las/)).toBeVisible()
   await item.getByRole('button', { name: 'Finalizar servicio' }).click()
   await item.getByRole('button', { name: 'Sí, finalizar' }).click()
   await expect(item.getByText(/^Finalizado/)).toBeVisible()
