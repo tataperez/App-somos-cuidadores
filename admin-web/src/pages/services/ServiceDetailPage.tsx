@@ -10,7 +10,6 @@ import WorkerSettlementSection from '../billing/WorkerSettlementSection'
 import { useAuth } from '../../auth/AuthProvider'
 import { WorkerPicker } from '../../components/pickers'
 import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
-import { directionsLink, pointLink } from '../../lib/geo'
 import { ServiceStatusBadge, useServiceTypes } from './ServicesPage'
 
 type Panel = 'edit' | 'assign' | 'offer' | 'cancel' | 'hours' | null
@@ -36,15 +35,18 @@ const ACTION_LABEL: Record<string, string> = {
 
 /** Orden natural de los campos (jsonb no conserva el orden en que se guardaron). */
 const FIELD_ORDER = ['personaAtendida', 'trabajador', 'trabajadores', 'trabajadoresAvisados', 'descartadosPorAgenda', 'tipo', 'inicio', 'fin',
-  'finAbierto', 'entrada', 'salida', 'llegada', 'minutosReales', 'minutosDesplazamiento', 'kmGps', 'tramosSinGps', 'ubicacion', 'kmDurante',
+  'finAbierto', 'entrada', 'salida', 'llegada', 'minutosReales', 'minutosDesplazamiento', 'kmDurante',
   'instrucciones', 'modo', 'nota', 'motivo']
 const TIME_FIELDS = ['inicio', 'fin', 'entrada', 'salida', 'llegada', 'sinConexionRecibidaA']
+
+/** Datos del GPS ya retirado que aún figuran en el historial de servicios antiguos. */
+const HIDDEN_FIELDS = ['kmGps', 'tramosSinGps', 'ubicacion']
 
 function describe(changes: Record<string, unknown>): string {
   const rank = (k: string) => (FIELD_ORDER.indexOf(k) === -1 ? FIELD_ORDER.length : FIELD_ORDER.indexOf(k))
   return Object.entries(changes)
     .sort(([a], [b]) => rank(a) - rank(b))
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .filter(([k, v]) => v !== null && v !== undefined && v !== '' && !HIDDEN_FIELDS.includes(k))
     .map(([k, v]) => {
       if (Array.isArray(v)) return `${k}: ${v.join(', ')}`
       if (typeof v === 'object') {
@@ -224,7 +226,7 @@ export default function ServiceDetailPage() {
         )}
       </Section>
 
-      {s.travel && <TravelSection travel={s.travel} address={s.address} />}
+      {s.travel && <TravelSection travel={s.travel} />}
 
       {showHours && (
         <Section title="Horas reales" actions={panel !== 'hours' && (s.status === 'ASIGNADO' || s.status === 'REALIZADO') && (
@@ -448,18 +450,14 @@ function CancelForm({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (
   )
 }
 
-/** Desplazamiento registrado por la trabajadora. Los km GPS son un control: se paga la distancia de la ruta. */
-function TravelSection({ travel: t, address }: { travel: ServiceTravel; address: string }) {
-  const km = t.gpsKm.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })
+/** Horas del desplazamiento registrado por la trabajadora. */
+function TravelSection({ travel: t }: { travel: ServiceTravel }) {
   return (
     <Section title="Desplazamiento">
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
         <dt className="text-ink/70">Inicio</dt>
         <dd>
           {timeMadrid(t.startedAt)}
-          {t.startLat !== undefined && t.startLng !== undefined && (
-            <> · <a className="text-brand underline" href={pointLink(t.startLat, t.startLng)} target="_blank" rel="noreferrer">ver punto de salida</a></>
-          )}
           {t.startedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.startedSyncedAt)}</span>}
         </dd>
         <dt className="text-ink/70">Llegada</dt>
@@ -468,27 +466,6 @@ function TravelSection({ travel: t, address }: { travel: ServiceTravel; address:
           {t.arrivedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.arrivedSyncedAt)}</span>}
           {t.travelMinutes !== undefined && ` · ${hours(t.travelMinutes)} de desplazamiento`}
         </dd>
-        <dt className="text-ink/70">Km por GPS</dt>
-        <dd>
-          {t.gpsPoints > 1 ? `${km} km (control; ${t.gpsPoints} puntos fiables${t.gpsRejected ? `, ${t.gpsRejected} descartados` : ''})` : 'Sin datos GPS (sin permiso o sin señal)'}
-          {t.gpsGaps > 0 && (
-            <span className="block text-sm font-medium text-warn">
-              Hubo {t.gpsGaps} tramo(s) sin señal de más de 3 min (pantalla bloqueada o sin cobertura): los km GPS pueden quedarse cortos.
-            </span>
-          )}
-          <span className="block text-sm text-muted">Se paga la distancia de la ruta; el GPS sirve para comprobarla.</span>
-        </dd>
-        {t.startLat !== undefined && t.startLng !== undefined && (
-          <>
-            <dt className="text-ink/70">Ruta</dt>
-            <dd>
-              <a className="text-brand underline" target="_blank" rel="noreferrer"
-                href={directionsLink(address, { lat: t.startLat, lng: t.startLng, accuracy: 0 })}>
-                Ver la ruta de la salida a la recogida en Google Maps
-              </a>
-            </dd>
-          </>
-        )}
       </dl>
     </Section>
   )

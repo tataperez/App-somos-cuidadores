@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -99,9 +99,40 @@ describe('servicios disponibles', () => {
     renderAt('/panel/avisos')
     const list = await screen.findByRole('list', { name: 'Avisos' })
     expect(within(list).getByText('Sin leer:', { exact: false })).toBeInTheDocument()
-    await userEvent.click(within(list).getByRole('button', { name: /Ana Cuidadora ha aceptado un servicio/ }))
+    await userEvent.click(within(list).getByRole('button', { name: /^Sin leer: Ana Cuidadora ha aceptado un servicio/ }))
     expect(await screen.findByRole('heading', { name: /Acompañamiento · Dolores Pérez/ })).toBeInTheDocument()
     expect(reads).toEqual(['n1'])
+  })
+
+  it('elimina un aviso y, tras confirmar, todos los leídos', async () => {
+    const notice = (id: string, title: string, readAt?: string) => ({ id, kind: 'SERVICIO_ACEPTADO', title, body: 'Detalle.',
+      createdAt: '2099-11-30T09:05:00Z', ...(readAt ? { readAt } : {}) })
+    let items = [notice('n1', 'Uno'), notice('n2', 'Dos', '2099-11-30T10:00:00Z'), notice('n3', 'Tres')]
+    mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(office())),
+      'GET /api/v1/notifications/me/unread-count': () => json({ unread: items.filter((n) => !n.readAt).length }),
+      'GET /api/v1/notifications/me': () => json(items),
+      'DELETE /api/v1/notifications/me/n1': () => {
+        items = items.filter((n) => n.id !== 'n1')
+        return new Response(null, { status: 204 })
+      },
+      'DELETE /api/v1/notifications/me/read': () => {
+        items = items.filter((n) => !n.readAt)
+        return new Response(null, { status: 204 })
+      },
+    })
+    renderAt('/panel/avisos')
+    expect(await screen.findByRole('link', { name: 'Avisos: 2 sin leer' })).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar aviso: Uno' }))
+    await waitFor(() => expect(screen.queryByText('Uno')).not.toBeInTheDocument())
+    expect(await screen.findByRole('link', { name: 'Avisos: 1 sin leer' })).toBeInTheDocument() // la campana, al momento
+
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar leídos' }))
+    expect(screen.getByText('Dos')).toBeInTheDocument() // aún sin confirmar
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
+    await waitFor(() => expect(screen.queryByText('Dos')).not.toBeInTheDocument())
+    expect(screen.getByText('Tres')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Eliminar leídos' })).not.toBeInTheDocument()
   })
 
   it('el trabajador ve «Servicios disponibles» y, al aceptar, la confirmación', async () => {

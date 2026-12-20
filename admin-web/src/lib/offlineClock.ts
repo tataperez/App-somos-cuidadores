@@ -16,7 +16,7 @@ export interface PendingClock {
   action: ClockAction
   /** Hora en que se pulsó (ISO, reloj del móvil). */
   occurredAt: string
-  body?: { note?: string; serviceKm?: number; lat?: number; lng?: number; accuracy?: number }
+  body?: { note?: string; serviceKm?: number }
 }
 
 const PREFIX = 'pv-fichajes-pendientes:'

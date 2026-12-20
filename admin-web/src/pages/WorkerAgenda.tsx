@@ -6,9 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { dayLabelMadrid, groupByDay, Section, timeMadrid } from '../components/common'
 import { Alert, Button, TextField } from '../components/ui'
 import { enqueueClock, flushClocks, isOffline, pendingClocks, type ClockAction, type PendingClock } from '../lib/offlineClock'
-import {
-  currentPosition, directionsLink, keepScreenOn, pendingPoints, savePendingPoints, trackPosition, type Tracker,
-} from '../lib/geo'
+import { directionsLink } from '../lib/geo'
 
 const HOUR = 60 * 60 * 1000
 
@@ -91,69 +89,19 @@ export default function WorkerAgenda() {
     }
   }, [userId])
 
-  // ------------------------------------------------------------------ desplazamiento con GPS
-  const [noticeAccepted, setNoticeAccepted] = useState<boolean | null>(null)
-  const [noticeFor, setNoticeFor] = useState<AgendaItem | null>(null)
-  const [tracking, setTracking] = useState<{ serviceId: string; meters: number; gpsError?: string } | null>(null)
-  const tracker = useRef<Tracker | null>(null)
-  const releaseScreen = useRef<(() => void) | null>(null)
-  const meters = useRef(0)
-
-  /** Envía los puntos GPS guardados de un desplazamiento; sin conexión se quedan para el siguiente intento. */
-  const sendPoints = useCallback(async (serviceId: string) => {
-    const pts = pendingPoints(serviceId)
-    if (pts.length === 0) return
+  // Posiciones que dejó guardadas en el móvil una versión anterior (GPS ya retirado)
+  useEffect(() => {
     try {
-      await agendaApi.travelPoints(serviceId, pts)
-      savePendingPoints(serviceId, pendingPoints(serviceId).slice(pts.length))
+      Object.keys(window.localStorage).filter((k) => k.startsWith('pv-gps-pendiente:'))
+        .forEach((k) => window.localStorage.removeItem(k))
     } catch {
-      // sin conexión o aún sin el inicio en el servidor: se reintenta
+      // sin acceso al almacenamiento: no hay nada que limpiar
     }
-  }, [])
-
-  const stopTracking = useCallback(() => {
-    tracker.current?.stop()
-    tracker.current = null
-    releaseScreen.current?.()
-    releaseScreen.current = null
-    setTracking(null)
-  }, [])
-
-  const beginTracking = useCallback(async (serviceId: string, startKm = 0) => {
-    if (tracker.current) return
-    meters.current = startKm * 1000
-    setTracking({ serviceId, meters: meters.current })
-    tracker.current = trackPosition((pt, added) => {
-      savePendingPoints(serviceId, [...pendingPoints(serviceId), pt])
-      meters.current += added
-      setTracking((t) => ({ serviceId, meters: meters.current, gpsError: t?.gpsError }))
-    }, (msg) => setTracking((t) => (t ? { ...t, gpsError: msg } : t)))
-    releaseScreen.current = await keepScreenOn()
   }, [])
 
   useEffect(() => {
     agendaApi.myRate().then(setRate).catch(() => setRate(undefined))
   }, [])
-
-  useEffect(() => {
-    agendaApi.locationNotice().then((n) => setNoticeAccepted(!!n.acceptedAt)).catch(() => setNoticeAccepted(null))
-  }, [])
-
-  // Mientras se registra, los puntos se envían cada 30 s (pocos datos y poca batería)
-  const trackingId = tracking?.serviceId
-  useEffect(() => {
-    if (!trackingId) return
-    const id = window.setInterval(() => void sendPoints(trackingId), 30_000)
-    return () => window.clearInterval(id)
-  }, [trackingId, sendPoints])
-
-  useEffect(() => () => stopTracking(), [stopTracking])
-
-  // Si se recarga la app a mitad de un desplazamiento, se retoma el registro
-  useEffect(() => {
-    const open = services?.find((s) => s.travelStartedAt && !s.arrivedAt && !s.actualStart)
-    if (open && !tracker.current) void beginTracking(open.serviceId, open.gpsKm ?? 0)
-  }, [services, beginTracking])
 
   /** Envía los fichajes guardados sin conexión (al abrir, al volver la conexión y cada minuto). */
   const sync = useCallback(async () => {
@@ -162,10 +110,8 @@ export default function WorkerAgenda() {
     try {
       const r = await flushClocks(userId, async (p) => {
         switch (p.action) {
-          case 'travel': return agendaApi.travelStart(p.serviceId, { ...p.body, occurredAt: p.occurredAt })
-          case 'arrive':
-            await sendPoints(p.serviceId) // los puntos del trayecto, antes de cerrar la llegada
-            return agendaApi.travelArrive(p.serviceId, { ...p.body, occurredAt: p.occurredAt })
+          case 'travel': return agendaApi.travelStart(p.serviceId, { occurredAt: p.occurredAt })
+          case 'arrive': return agendaApi.travelArrive(p.serviceId, { occurredAt: p.occurredAt })
           case 'in': return agendaApi.checkIn(p.serviceId, p.occurredAt)
           default: return agendaApi.checkOut(p.serviceId, { ...p.body, occurredAt: p.occurredAt })
         }
@@ -226,64 +172,40 @@ export default function WorkerAgenda() {
     }
   }
 
-  const travelError = async (e: unknown, s: AgendaItem) => {
-    if (e instanceof ApiError && e.code === 'aviso-ubicacion-pendiente') {
-      setNoticeAccepted(false)
-      setNoticeFor(s)
-    } else if (e instanceof ApiError && (e.code === 'desplazamiento-ya-iniciado' || e.code === 'llegada-ya-registrada')) {
+  const travelError = async (e: unknown) => {
+    if (e instanceof ApiError && (e.code === 'desplazamiento-ya-iniciado' || e.code === 'llegada-ya-registrada')) {
       await load()
     } else {
       setError(e instanceof ApiError ? e.message : 'No se pudo registrar. Inténtalo de nuevo.')
     }
   }
 
-  /** «Iniciar desplazamiento»: hora del servidor, posición inicial si hay permiso y registro GPS hasta la llegada. */
-  const startTravel = async (s: AgendaItem, accepted: boolean | null = noticeAccepted) => {
+  /** «Iniciar desplazamiento»: registra la hora de salida (la pone el servidor). */
+  const startTravel = async (s: AgendaItem) => {
     if (busy !== null) return
-    if (accepted === false) {
-      setNoticeFor(s)
-      return
-    }
     setBusy(s.serviceId)
     setError(null)
     setMessage(null)
     const pressedAt = new Date().toISOString()
-    const pos = await currentPosition()
-    const body = pos ? { lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy * 10) / 10 } : {}
-    const noGps = pos ? '' : ' Sin ubicación (permiso o señal): se registran las horas, pero no los km por GPS.'
     try {
-      const t = await agendaApi.travelStart(s.serviceId, body)
+      const t = await agendaApi.travelStart(s.serviceId, {})
       setServices((list) => (list ?? []).map((x) => (x.serviceId === s.serviceId
-        ? { ...x, travelStartedAt: t.startedAt, gpsKm: t.gpsKm } : x)))
-      setMessage(`Desplazamiento iniciado a las ${timeMadrid(t.startedAt)}.${noGps}`)
-      void beginTracking(s.serviceId)
+        ? { ...x, travelStartedAt: t.startedAt } : x)))
+      setMessage(`Desplazamiento iniciado a las ${timeMadrid(t.startedAt)}.`)
     } catch (e) {
-      if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action: 'travel', occurredAt: pressedAt, body })) {
+      if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action: 'travel', occurredAt: pressedAt })) {
         setServices((list) => withPending((list ?? []).map((x) => ({ ...x, pendingSync: undefined })), pendingClocks(userId)))
         setMessage(`Sin conexión: hemos guardado el inicio del desplazamiento de las ${timeMadrid(pressedAt)}. Se enviará solo.`)
-        void beginTracking(s.serviceId)
       } else {
-        await travelError(e, s)
+        await travelError(e)
       }
     } finally {
       setBusy(null)
     }
   }
 
-  const acceptNotice = async () => {
-    const s = noticeFor
-    try {
-      await agendaApi.acceptLocationNotice()
-      setNoticeAccepted(true)
-      setNoticeFor(null)
-      if (s) await startTravel(s, true)
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'No se pudo guardar. Inténtalo de nuevo.')
-    }
-  }
-
   /**
-   * «He llegado»: hora del servidor, posición de llegada y fin del registro GPS. Si ya se puede empezar (desde 1 h
+   * «He llegado»: registra la hora de llegada. Si ya se puede empezar (desde 1 h
    * antes de la recogida), en el mismo toque se inicia el servicio: así nunca queda sin iniciar y se puede finalizar.
    */
   const arrive = async (s: AgendaItem) => {
@@ -293,25 +215,19 @@ export default function WorkerAgenda() {
     setMessage(null)
     let arrived = false
     const pressedAt = new Date().toISOString()
-    const pos = await currentPosition(8_000)
-    const body = pos ? { lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy * 10) / 10 } : {}
-    await sendPoints(s.serviceId)
     try {
-      const t = await agendaApi.travelArrive(s.serviceId, body)
-      stopTracking()
-      savePendingPoints(s.serviceId, [])
+      const t = await agendaApi.travelArrive(s.serviceId, {})
       setServices((list) => (list ?? []).map((x) => (x.serviceId === s.serviceId
-        ? { ...x, arrivedAt: t.arrivedAt, gpsKm: t.gpsKm } : x)))
+        ? { ...x, arrivedAt: t.arrivedAt } : x)))
       setMessage(`Llegada registrada a las ${timeMadrid(t.arrivedAt ?? pressedAt)}. Hemos avisado a la oficina.`)
       arrived = true
     } catch (e) {
-      if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action: 'arrive', occurredAt: pressedAt, body })) {
-        stopTracking()
+      if (isOffline(e) && userId && enqueueClock(userId, { serviceId: s.serviceId, action: 'arrive', occurredAt: pressedAt })) {
         setServices((list) => withPending((list ?? []).map((x) => ({ ...x, pendingSync: undefined })), pendingClocks(userId)))
         setMessage(`Sin conexión: hemos guardado tu llegada de las ${timeMadrid(pressedAt)}. Se enviará sola.`)
         arrived = true
       } else {
-        await travelError(e, s)
+        await travelError(e)
       }
     } finally {
       setBusy(null)
@@ -322,8 +238,6 @@ export default function WorkerAgenda() {
   }
 
   const clock = async (s: AgendaItem, action: ClockAction, body: { note?: string; serviceKm?: number } = {}, intro = '') => {
-    // Al empezar o terminar el servicio ya no hay desplazamiento que registrar
-    if (tracking?.serviceId === s.serviceId) stopTracking()
     // Se pulsa una sola vez: mientras se envía, los botones quedan desactivados
     if (busy !== null) return
     setBusy(s.serviceId)
@@ -368,7 +282,6 @@ export default function WorkerAgenda() {
     <>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
-      {noticeFor && <LocationNotice onAccept={() => void acceptNotice()} onCancel={() => setNoticeFor(null)} />}
       {offers.length > 0 && (
         <Section title={`Servicios disponibles (${offers.length})`}>
           <p className="mb-2 text-sm text-ink/70">Se asigna a la primera persona que acepta.</p>
@@ -418,7 +331,6 @@ export default function WorkerAgenda() {
                   {s.instructions && <p className="text-sm"><span className="font-medium">Instrucciones:</span> {s.instructions}</p>}
                   {s.careNotes && <p className="rounded bg-paper p-2 text-sm"><span className="font-medium">Notas de cuidado:</span> {s.careNotes}</p>}
                   <ClockControls item={s} stage={stage(s, now)} busy={busy !== null} closing={closing === s.serviceId}
-                    tracking={tracking?.serviceId === s.serviceId ? tracking : null}
                     onStartTravel={() => void startTravel(s)}
                     onArrive={() => void arrive(s)}
                     onCheckIn={() => void clock(s, 'in')}
@@ -435,13 +347,12 @@ export default function WorkerAgenda() {
   )
 }
 
-function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, onArrive, onCheckIn, onStartClosing,
+function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, onCheckIn, onStartClosing,
   onCancelClosing, onCheckOut }: {
   item: Item
   stage: Stage
   busy: boolean
   closing: boolean
-  tracking: { meters: number; gpsError?: string } | null
   onStartTravel: () => void
   onArrive: () => void
   onCheckIn: () => void
@@ -460,7 +371,6 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
     <p className="text-sm text-muted">
       Desplazamiento: {timeMadrid(item.travelStartedAt)}–{timeMadrid(item.arrivedAt)}
       {duration(item.travelStartedAt, item.arrivedAt) && ` · ${duration(item.travelStartedAt, item.arrivedAt)}`}
-      {item.gpsKm !== undefined && item.gpsKm > 0 && ` · ${item.gpsKm.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km por GPS`}
     </p>
   )
   if (stage === 'realizado') {
@@ -504,21 +414,13 @@ function ClockControls({ item, stage, busy, closing, tracking, onStartTravel, on
         </div>
       )
     }
-    // En camino: registro GPS en directo y «He llegado»
+    // En camino: falta «He llegado»
     if (!item.arrivedAt) {
-      const km = (tracking?.meters ?? (item.gpsKm ?? 0) * 1000) / 1000
       return (
         <div className="space-y-3 pt-2">
           <div className="rounded-xl border-2 border-brand/30 bg-brand-soft/40 p-3" role="status">
             <p className="font-semibold text-brand">En camino desde las {timeMadrid(item.travelStartedAt)}</p>
-            <p className="text-sm">
-              {km.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km recorridos por GPS
-              {tracking ? '' : ' (registro en pausa)'}
-            </p>
-            {tracking?.gpsError && <p className="mt-1 text-sm text-warn">{tracking.gpsError}</p>}
-            <p className="mt-1 text-xs text-muted">
-              Mantén esta pantalla abierta: si la bloqueas o cambias de app, el GPS se pausa y esos km pueden quedar cortos.
-            </p>
+            <p className="mt-1 text-sm">Al llegar, pulsa «He llegado».</p>
           </div>
           <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onArrive}>
             {stage === 'entrada' ? 'He llegado: iniciar servicio' : 'He llegado'}
@@ -602,37 +504,5 @@ function FinishForm({ busy, onSubmit, onCancel }: {
         <Button type="button" variant="secondary" className="min-h-12 rounded-xl!" onClick={onCancel}>Volver</Button>
       </div>
     </form>
-  )
-}
-
-/**
- * Aviso de geolocalización (art. 90 LOPDGDD): se informa antes del primer uso y queda constancia de la aceptación.
- * Texto provisional: debe validarlo el asesor o delegado de protección de datos de la empresa.
- */
-function LocationNotice({ onAccept, onCancel }: { onAccept: () => void; onCancel: () => void }) {
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="aviso-ubicacion" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
-      <div className="max-h-[90dvh] w-full max-w-lg animate-page-in overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-        <h2 id="aviso-ubicacion" className="text-xl font-bold tracking-tight">Uso de tu ubicación</h2>
-        <div className="mt-3 space-y-2 text-sm text-ink">
-          <p>
-            Somos Cuidadores PV registra tu ubicación GPS <strong>solo mientras te desplazas a un servicio</strong>: desde que
-            pulsas «Iniciar desplazamiento» hasta que pulsas «He llegado». Fuera de esos momentos la app no usa tu ubicación.
-          </p>
-          <p>
-            <strong>Para qué:</strong> registrar la hora de salida y de llegada y los kilómetros del trayecto, para controlar
-            los tiempos y pagarte el desplazamiento. La oficina verá el punto de salida, el de llegada, el recorrido y los km.
-          </p>
-          <p>
-            Si no das permiso de ubicación, igualmente se registran las horas, pero no los km por GPS. Puedes ejercer tus
-            derechos de acceso, rectificación, supresión, limitación y oposición dirigiéndote a la oficina.
-          </p>
-        </div>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <Button className="min-h-12 flex-1 rounded-xl!" onClick={onAccept}>He leído el aviso y lo acepto</Button>
-          <Button variant="secondary" className="min-h-12 rounded-xl!" onClick={onCancel}>Ahora no</Button>
-        </div>
-      </div>
-    </div>
   )
 }

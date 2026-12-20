@@ -5,6 +5,11 @@ import { setAppBadge } from '../lib/pwa'
 import { BellIcon } from './icons'
 
 const POLL_MS = 30_000
+const CHANGED = 'pv-avisos-cambiados'
+
+/** Al leer o eliminar avisos, la campana se actualiza sin esperar al siguiente sondeo. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const notificationsChanged = () => window.dispatchEvent(new Event(CHANGED))
 
 /** Campana con el número de avisos sin leer. Se actualiza cada 30 s y al volver a la pestaña. */
 export default function NotificationBell({ to }: { to: string }) {
@@ -24,10 +29,12 @@ export default function NotificationBell({ to }: { to: string }) {
     const t = window.setInterval(refresh, POLL_MS)
     const onVisible = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener(CHANGED, refresh)
     return () => {
       cancelled = true
       window.clearInterval(t)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener(CHANGED, refresh)
     }
   }, [location.pathname])
 

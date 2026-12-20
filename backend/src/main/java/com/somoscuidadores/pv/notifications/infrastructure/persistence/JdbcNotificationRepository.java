@@ -52,7 +52,7 @@ class JdbcNotificationRepository implements NotificationRepository {
     public List<Notification> latest(UUID recipientUserId, int limit) {
         return jdbc.sql("""
                 select id, recipient_user_id, kind, title, body, link, service_id, dedupe_key, created_at, read_at
-                from notification where recipient_user_id = :to
+                from notification where recipient_user_id = :to and deleted_at is null
                 order by created_at desc, id limit :limit
                 """)
             .param("to", recipientUserId).param("limit", limit)
@@ -61,14 +61,15 @@ class JdbcNotificationRepository implements NotificationRepository {
 
     @Override
     public long unreadCount(UUID recipientUserId) {
-        return jdbc.sql("select count(*) from notification where recipient_user_id = :to and read_at is null")
+        return jdbc.sql("select count(*) from notification where recipient_user_id = :to and read_at is null "
+                + "and deleted_at is null")
             .param("to", recipientUserId).query(Long.class).single();
     }
 
     @Override
     public boolean markRead(UUID id, UUID recipientUserId, Instant now) {
         int n = jdbc.sql("update notification set read_at = coalesce(read_at, :now) "
-                + "where id = :id and recipient_user_id = :to")
+                + "where id = :id and recipient_user_id = :to and deleted_at is null")
             .param("id", id).param("to", recipientUserId).param("now", odt(now)).update();
         return n == 1;
     }
@@ -76,6 +77,24 @@ class JdbcNotificationRepository implements NotificationRepository {
     @Override
     public void markAllRead(UUID recipientUserId, Instant now) {
         jdbc.sql("update notification set read_at = :now where recipient_user_id = :to and read_at is null")
+            .param("to", recipientUserId).param("now", odt(now)).update();
+    }
+
+    @Override
+    public boolean delete(UUID id, UUID recipientUserId, Instant now) {
+        return jdbc.sql("""
+                update notification set deleted_at = :now, read_at = coalesce(read_at, :now)
+                where id = :id and recipient_user_id = :to and deleted_at is null
+                """)
+            .param("id", id).param("to", recipientUserId).param("now", odt(now)).update() == 1;
+    }
+
+    @Override
+    public void deleteRead(UUID recipientUserId, Instant now) {
+        jdbc.sql("""
+                update notification set deleted_at = :now
+                where recipient_user_id = :to and read_at is not null and deleted_at is null
+                """)
             .param("to", recipientUserId).param("now", odt(now)).update();
     }
 

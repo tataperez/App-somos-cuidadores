@@ -307,24 +307,19 @@ class ServiceCompletionIT {
     }
 
     @Test
-    void theWorkerTravelsWithGpsArrivesAndTheOfficeSeesTimesAndControlKm() {
+    void theWorkerTravelsAndArrivesAndOnlyTheTimesAreStored() {
         String recipient = recipient("Familia Desplazamiento", null, false);
         Worker w = worker("Desplazamiento");
-        Worker stranger = worker("AjenaGps");
+        Worker stranger = worker("AjenaViaje");
         Res created = api.post("/api/v1/services", Map.of("careRecipientId", recipient, "serviceTypeId", typeId,
             "date", day.toString(), "startTime", "10:00"), admin);
         String s = created.text("id");
         api.post("/api/v1/services/" + s + "/assign", Map.of("workerId", w.id), admin);
         String travel = "/api/v1/workers/me/services/" + s + "/travel/";
 
-        // Sin aceptar el aviso de geolocalización no se usa la ubicación
         at("09:20");
+        // Una app antigua aún podría enviar la posición: se ignora y no se guarda
         Map<String, Object> bilbao = Map.of("lat", 43.2630, "lng", -2.9350, "accuracy", 8);
-        assertThat(api.post(travel + "start", bilbao, w.token).body()).contains("aviso-ubicacion-pendiente");
-        assertThat(api.get("/api/v1/workers/me/location-notice", w.token).node().has("acceptedAt")).isFalse();
-        assertThat(api.post("/api/v1/workers/me/location-notice", null, w.token).node().get("version").asString())
-            .isEqualTo("2026-12");
-        assertThat(api.post("/api/v1/workers/me/location-notice", null, stranger.token).status()).isEqualTo(200);
 
         // Solo la trabajadora asignada; otra recibe 404 (no se revela que existe)
         assertThat(api.post(travel + "start", bilbao, stranger.token).status()).isEqualTo(404);
@@ -332,33 +327,15 @@ class ServiceCompletionIT {
         assertThat(started.get("startedAt").asString()).isEqualTo(instant("09:20"));
         assertThat(api.post(travel + "start", bilbao, w.token).body()).contains("desplazamiento-ya-iniciado");
 
-        // Puntos cada 30 s hacia el este (100 m cada vez), uno impreciso y un salto imposible
-        double step = 100 / (111_320 * Math.cos(Math.toRadians(43.2630)));
-        java.util.List<Map<String, Object>> points = new java.util.ArrayList<>();
-        for (int i = 1; i <= 30; i++) {
-            points.add(Map.of("at", java.time.Instant.parse(instant("09:20")).plusSeconds(30L * i).toString(),
-                "lat", 43.2630, "lng", -2.9350 + i * step, "accuracy", 10));
-        }
-        points.add(Map.of("at", java.time.Instant.parse(instant("09:20")).plusSeconds(905).toString(),
-            "lat", 43.2630, "lng", -2.9350 + 31 * step, "accuracy", 400));
-        points.add(Map.of("at", java.time.Instant.parse(instant("09:20")).plusSeconds(910).toString(),
-            "lat", 43.40, "lng", -2.50, "accuracy", 5));
-        at("09:36");
-        JsonNode afterPoints = api.post(travel + "points", Map.of("points", points), w.token).node();
-        assertThat(afterPoints.get("gpsKm").decimalValue().doubleValue()).isBetween(2.95, 3.05);
-        assertThat(afterPoints.get("gpsRejected").asInt()).isEqualTo(2);
-
-        // He llegado a las 09:40: último punto a las 09:35, más de 3 min sin señal → se marca el tramo
         // He llegado: hora del servidor, aviso a la oficina con el desplazamiento
         at("09:40");
-        JsonNode arrived = api.post(travel + "arrive", Map.of("lat", 43.2630, "lng", -2.9350 + 31 * step, "accuracy", 6),
-            w.token).node();
+        JsonNode arrived = api.post(travel + "arrive", bilbao, w.token).node();
         assertThat(arrived.get("arrivedAt").asString()).isEqualTo(instant("09:40"));
         assertThat(arrived.get("travelMinutes").asLong()).isEqualTo(20);
         assertThat(api.post(travel + "arrive", Map.of(), w.token).body()).contains("llegada-ya-registrada");
         assertThat(notices(admin, "SERVICIO_LLEGADA", s).get(0).get("body").asString())
             .contains("ha llegado al servicio de Persona Familia Desplazamiento a las 09:40")
-            .contains("Desplazamiento: 20 min, 3,1 km por GPS (control, con tramos sin señal)");
+            .contains("Desplazamiento: 20 min.");
 
         // Fichar entrada y finalizar: el resumen a la oficina incluye el desplazamiento
         at("09:55");
@@ -366,14 +343,15 @@ class ServiceCompletionIT {
         at("11:05");
         checkOut(s, w, Map.of(), 200);
         assertThat(notices(admin, "SERVICIO_FINALIZADO", s).get(0).get("body").asString())
-            .contains("Desplazamiento: 20 min, 3,1 km por GPS (control, con tramos sin señal)");
+            .contains("Desplazamiento: 20 min.");
         JsonNode detail = api.get("/api/v1/services/" + s, admin).node();
-        assertThat(detail.get("travel").get("gpsPoints").asInt()).isEqualTo(32);
         assertThat(detail.get("travel").get("startedAt").asString()).isEqualTo(instant("09:20"));
         JsonNode agenda = api.get("/api/v1/workers/me/services?from=" + day + "&to=" + day, w.token).node().get(0);
         assertThat(agenda.get("arrivedAt").asString()).isEqualTo(instant("09:40"));
         assertThat(jdbc.queryForObject("select count(*) from travel_point where service_id = ?::uuid", Integer.class, s))
-            .isEqualTo(32); // salida + 30 del trayecto + llegada
+            .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from service_travel where service_id = ?::uuid "
+            + "and start_lat is null and arrival_lat is null", Integer.class, s)).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ auxiliares

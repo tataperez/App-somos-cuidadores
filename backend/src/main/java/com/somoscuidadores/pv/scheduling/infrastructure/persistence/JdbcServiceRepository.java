@@ -268,7 +268,7 @@ class JdbcServiceRepository implements ServiceRepository {
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end, s.end_open,
                        t.name as type_name, r.full_name as recipient_name, s.address, r.phone, s.instructions,
                        r.care_notes, s.status, e.actual_start, e.actual_end, tr.started_at as travel_started_at,
-                       tr.arrived_at as travel_arrived_at, tr.gps_km
+                       tr.arrived_at as travel_arrived_at
                 from service_assignment a
                 join service s on s.id = a.service_id
                 join service_type t on t.id = s.service_type_id
@@ -290,8 +290,7 @@ class JdbcServiceRepository implements ServiceRepository {
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end, s.end_open,
                        t.name as type_name, r.full_name as recipient_name, s.address, null as phone, s.instructions,
                        s.status, null::timestamptz as actual_start, null::timestamptz as actual_end,
-                       null::timestamptz as travel_started_at, null::timestamptz as travel_arrived_at,
-                       null::numeric as gps_km
+                       null::timestamptz as travel_started_at, null::timestamptz as travel_arrived_at
                 from service_assignment a
                 join service s on s.id = a.service_id
                 join service_type t on t.id = s.service_type_id
@@ -467,7 +466,7 @@ class JdbcServiceRepository implements ServiceRepository {
             rs.getString("recipient_name"), rs.getString("address"), rs.getString("phone"),
             rs.getString("instructions"), careNotes, ServiceStatus.valueOf(rs.getString("status")),
             instant(rs, "actual_start"), instant(rs, "actual_end"), rs.getBoolean("end_open"),
-            instant(rs, "travel_started_at"), instant(rs, "travel_arrived_at"), rs.getBigDecimal("gps_km"));
+            instant(rs, "travel_started_at"), instant(rs, "travel_arrived_at"));
     }
 
     private static CareService service(ResultSet rs, int n) throws SQLException {

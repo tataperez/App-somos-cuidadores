@@ -425,6 +425,58 @@ class NotificationDeliveryIT {
     }
 
     @Test
+    void eachPersonDeletesOnlyTheirOwnNotificationsAndTheyDoNotComeBack() {
+        String me = "/api/v1/notifications/me";
+        Worker ana = worker("Ana");
+        Worker eva = worker("Eva");
+        int before = api.get(me, ana.token).node().size();
+        String first = service("09:00", "10:00");
+        assign(first, ana.id);
+        assign(service("12:00", "13:00"), ana.id);
+        JsonNode mine = api.get(me, ana.token).node();
+        assertThat(mine.size()).isEqualTo(before + 2);
+        long unread = api.get(me + "/unread-count", ana.token).node().get("unread").asLong();
+        String id = null;
+        for (JsonNode n : mine) {
+            if (n.has("serviceId") && first.equals(n.get("serviceId").asString())) {
+                id = n.get("id").asString();
+            }
+        }
+
+        // Otra persona no puede borrarlo (404, sin revelar que existe) ni alguien sin sesión
+        assertThat(api.delete(me + "/" + id, eva.token).status()).isEqualTo(404);
+        assertThat(api.delete(me + "/" + id, (String) null).status()).isEqualTo(401);
+
+        // Deja de verse y de contar, aunque no estuviera leído; repetirlo no hace nada más
+        assertThat(api.delete(me + "/" + id, ana.token).status()).isEqualTo(204);
+        assertThat(api.get(me, ana.token).node().size()).isEqualTo(before + 1);
+        assertThat(api.get(me, ana.token).body()).doesNotContain(id);
+        assertThat(api.get(me + "/unread-count", ana.token).node().get("unread").asLong()).isEqualTo(unread - 1);
+        assertThat(api.delete(me + "/" + id, ana.token).status()).isEqualTo(404);
+        // El correo que estaba pendiente se envía igualmente
+        int mails = email.to(ana.email).size();
+        deliveries.deliverDue();
+        assertThat(email.to(ana.email)).hasSize(mails + 2);
+
+        // «Eliminar leídos»: solo los leídos y solo los suyos
+        int evaBefore = api.get(me, eva.token).node().size();
+        api.post(me + "/read-all", null, eva.token);
+        String other = null;
+        for (JsonNode n : api.get(me, ana.token).node()) {
+            if (n.has("readAt")) {
+                continue;
+            }
+            other = n.get("id").asString();
+        }
+        assertThat(api.delete(me + "/read", ana.token).status()).isEqualTo(204);
+        assertThat(api.get(me, ana.token).body()).contains(other);
+        api.post(me + "/read-all", null, ana.token);
+        assertThat(api.delete(me + "/read", ana.token).status()).isEqualTo(204);
+        assertThat(api.get(me, ana.token).node().size()).isZero();
+        assertThat(api.get(me, eva.token).node().size()).isEqualTo(evaBefore);
+    }
+
+    @Test
     void reminderTheDayBeforeFromSixPmOnlyOnce() {
         Worker ana = worker("Ana");
         String tomorrow = service("09:00", "11:00");

@@ -19,6 +19,11 @@ public interface NotificationRepository {
 
     void markAllRead(UUID recipientUserId, Instant now);
 
+    /** Lo oculta a su destinatario (y lo da por leído). @return false si no existe o no es de esa persona */
+    boolean delete(UUID id, UUID recipientUserId, Instant now);
+
+    void deleteRead(UUID recipientUserId, Instant now);
+
     /**
      * Borra los avisos leídos antes de {@code readBefore} y todos los creados antes de {@code createdBefore}
      * (con sus envíos), salvo los que aún tienen un envío pendiente. @return cuántos se han borrado
