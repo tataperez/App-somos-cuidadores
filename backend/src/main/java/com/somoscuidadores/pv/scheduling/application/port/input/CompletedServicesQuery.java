@@ -18,6 +18,7 @@ public interface CompletedServicesQuery {
     java.util.Optional<CompletedService> completedService(UUID serviceId);
 
     record CompletedService(UUID serviceId, UUID assignmentId, UUID workerId, UUID clientId, UUID serviceTypeId,
+                            com.somoscuidadores.pv.shared.domain.model.ServiceCategory category,
                             String typeName, String recipientName, String workerName, String clientName,
                             Instant scheduledStart,
                             Instant scheduledEnd, Instant actualStart, Instant actualEnd) {

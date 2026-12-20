@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.infrastructure.rest;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServiceTypesUseCase;
 import com.somoscuidadores.pv.scheduling.domain.model.ServiceType;
 import com.somoscuidadores.pv.shared.infrastructure.rest.RequestActor;
@@ -32,7 +33,7 @@ class ServiceTypeController {
         this.types = types;
     }
 
-    record TypeRequest(String name, Boolean active) {
+    record TypeRequest(String name, Boolean active, ServiceCategory category) {
     }
 
     @GetMapping
@@ -43,12 +44,12 @@ class ServiceTypeController {
     @PostMapping
     ResponseEntity<ServiceType> create(@RequestBody TypeRequest body, @AuthenticationPrincipal Jwt jwt,
                                        HttpServletRequest request) {
-        return ResponseEntity.status(201).body(types.create(body.name(), RequestActor.of(jwt, request)));
+        return ResponseEntity.status(201).body(types.create(body.name(), body.category(), RequestActor.of(jwt, request)));
     }
 
     @PatchMapping("/{id}")
     ServiceType update(@PathVariable UUID id, @RequestBody TypeRequest body, @AuthenticationPrincipal Jwt jwt,
                        HttpServletRequest request) {
-        return types.update(id, body.name(), body.active(), RequestActor.of(jwt, request));
+        return types.update(id, body.name(), body.active(), body.category(), RequestActor.of(jwt, request));
     }
 }

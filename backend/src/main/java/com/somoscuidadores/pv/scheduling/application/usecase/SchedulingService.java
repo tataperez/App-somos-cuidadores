@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.application.usecase;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase;
 import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase.AuditEntry;
 import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCase;
@@ -421,27 +422,28 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
 
     @Override
     @Transactional
-    public ServiceType create(String name, Actor actor) {
-        ServiceType t = ServiceType.create(name);
+    public ServiceType create(String name, ServiceCategory category, Actor actor) {
+        ServiceType t = ServiceType.create(name, category);
         if (services.typeCodeExists(t.code())) {
             throw new ServiceTypeCodeExistsException();
         }
         services.insertType(t);
         audit.record(new AuditEvent(actor.userId(), actor.email(), "TIPO_SERVICIO_CREADO", "TIPO_SERVICIO",
-            t.id().toString(), Changes.fields("nombre", t.name()), actor.ipAddress()));
+            t.id().toString(), Changes.fields("nombre", t.name(), "grupo", t.category().label()), actor.ipAddress()));
         return t;
     }
 
     @Override
     @Transactional
-    public ServiceType update(UUID id, String name, Boolean active, Actor actor) {
+    public ServiceType update(UUID id, String name, Boolean active, ServiceCategory category, Actor actor) {
         ServiceType t = services.findType(id).orElseThrow(ServiceTypeNotFoundException::new);
         ServiceType next = name == null ? t : t.withName(name);
         next = active == null ? next : next.withActive(active);
+        next = category == null ? next : next.withCategory(category);
         services.updateType(next);
         audit.record(new AuditEvent(actor.userId(), actor.email(), "TIPO_SERVICIO_MODIFICADO", "TIPO_SERVICIO",
-            id.toString(), Changes.diff(Changes.fields("nombre", t.name(), "activo", t.active()),
-                Changes.fields("nombre", next.name(), "activo", next.active()), Set.of()), actor.ipAddress()));
+            id.toString(), Changes.diff(Changes.fields("nombre", t.name(), "activo", t.active(), "grupo", t.category().label()),
+                Changes.fields("nombre", next.name(), "activo", next.active(), "grupo", next.category().label()), Set.of()), actor.ipAddress()));
         return next;
     }
 

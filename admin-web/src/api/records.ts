@@ -2,7 +2,7 @@ import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
   ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, SettlementLine, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
-  RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
+  RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceCategory, ServiceType, SettlementDetail, SettlementStatus,
   SettlementSummary,
 } from './types'
 
@@ -214,8 +214,9 @@ export const mileageApi = {
 export const serviceTypesApi = {
   list: (includeInactive = false) =>
     apiFetch<ServiceType[]>(`/api/v1/service-types${includeInactive ? '?includeInactive=true' : ''}`),
-  create: (name: string) => apiFetch<ServiceType>('/api/v1/service-types', { method: 'POST', body: { name } }),
-  update: (id: string, changes: { name?: string; active?: boolean }) =>
+  create: (name: string, category: ServiceCategory) =>
+    apiFetch<ServiceType>('/api/v1/service-types', { method: 'POST', body: { name, category } }),
+  update: (id: string, changes: { name?: string; active?: boolean; category?: ServiceCategory }) =>
     apiFetch<ServiceType>(`/api/v1/service-types/${id}`, { method: 'PATCH', body: changes }),
 }
 
@@ -246,6 +247,7 @@ export interface RateInput {
   party: Party
   partyId?: string
   serviceTypeId?: string
+  serviceCategory?: ServiceCategory
   hourlyAmount: number
   weekendHourlyAmount?: number | null
   perKmAmount: number
@@ -253,6 +255,8 @@ export interface RateInput {
   holidayPct: number
   validFrom: string
   validTo?: string
+  /** Precios nuevos desde esta fecha (tarifas ya usadas): la anterior se cierra el día antes */
+  effectiveFrom?: string
 }
 
 export const ratesApi = {

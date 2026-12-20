@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.infrastructure.persistence;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceQuery;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceSummary;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
@@ -378,6 +379,7 @@ class JdbcServiceRepository implements ServiceRepository {
             completed(Instant from, Instant to, UUID workerId, UUID clientId, UUID serviceId) {
         return jdbc.sql("""
                 select s.id, a.id as assignment_id, a.worker_id, s.client_id, s.service_type_id, t.name as type_name,
+                       t.category,
                        r.full_name as recipient_name, w.full_name as worker_name, c.full_name as client_name,
                        s.scheduled_start, s.scheduled_end, e.actual_start, e.actual_end
                 from service s
@@ -398,8 +400,8 @@ class JdbcServiceRepository implements ServiceRepository {
             .query((rs, n) -> new com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery
                 .CompletedService(rs.getObject("id", UUID.class), rs.getObject("assignment_id", UUID.class),
                 rs.getObject("worker_id", UUID.class), rs.getObject("client_id", UUID.class),
-                rs.getObject("service_type_id", UUID.class), rs.getString("type_name"),
-                rs.getString("recipient_name"), rs.getString("worker_name"), rs.getString("client_name"),
+                rs.getObject("service_type_id", UUID.class), ServiceCategory.valueOf(rs.getString("category")),
+                rs.getString("type_name"), rs.getString("recipient_name"), rs.getString("worker_name"), rs.getString("client_name"),
                 instant(rs, "scheduled_start"),
                 instant(rs, "scheduled_end"), instant(rs, "actual_start"), instant(rs, "actual_end")))
             .list();
@@ -409,18 +411,18 @@ class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public List<ServiceType> types(boolean includeInactive) {
-        return jdbc.sql("select id, code, name, active from service_type"
+        return jdbc.sql("select id, code, name, active, category from service_type"
                 + (includeInactive ? "" : " where active") + " order by lower(name)")
             .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
-                rs.getString("name"), rs.getBoolean("active")))
+                rs.getString("name"), rs.getBoolean("active"), ServiceCategory.valueOf(rs.getString("category"))))
             .list();
     }
 
     @Override
     public Optional<ServiceType> findType(UUID id) {
-        return jdbc.sql("select id, code, name, active from service_type where id = :id").param("id", id)
+        return jdbc.sql("select id, code, name, active, category from service_type where id = :id").param("id", id)
             .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
-                rs.getString("name"), rs.getBoolean("active")))
+                rs.getString("name"), rs.getBoolean("active"), ServiceCategory.valueOf(rs.getString("category"))))
             .optional();
     }
 
@@ -432,15 +434,17 @@ class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public void insertType(ServiceType t) {
-        jdbc.sql("insert into service_type (id, code, name, active) values (:id, :code, :name, :active)")
+        jdbc.sql("insert into service_type (id, code, name, active, category) values (:id, :code, :name, :active, :cat)")
             .param("id", t.id()).param("code", t.code()).param("name", t.name()).param("active", t.active())
+            .param("cat", t.category().name())
             .update();
     }
 
     @Override
     public void updateType(ServiceType t) {
-        jdbc.sql("update service_type set name = :name, active = :active where id = :id")
+        jdbc.sql("update service_type set name = :name, active = :active, category = :cat where id = :id")
             .param("id", t.id()).param("name", t.name()).param("active", t.active())
+            .param("cat", t.category().name())
             .update();
     }
 

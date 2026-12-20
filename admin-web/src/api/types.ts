@@ -211,11 +211,24 @@ export const DAY_LABEL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Vierne
 export type ServiceStatus = 'PENDIENTE' | 'OFERTADO' | 'ASIGNADO' | 'REALIZADO' | 'CANCELADO'
 export type AssignmentStatus = 'PROPUESTA' | 'ACTIVA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA'
 
+/** Grupo del tipo de servicio: decide sus tarifas estándar, los recordatorios y el periodo hospitalario. */
+export type ServiceCategory = 'CASA' | 'TRASLADO' | 'HOSPITALARIA' | 'OTRO'
+
+export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
+  CASA: 'Servicios de casas',
+  TRASLADO: 'Traslados',
+  HOSPITALARIA: 'Asistencia hospitalaria',
+  OTRO: 'Otros servicios',
+}
+
+export const SERVICE_CATEGORIES = Object.keys(SERVICE_CATEGORY_LABEL) as ServiceCategory[]
+
 export interface ServiceType {
   id: string
   code: string
   name: string
   active: boolean
+  category: ServiceCategory
 }
 
 export interface ServiceSummary {
@@ -475,6 +488,11 @@ export interface Rate {
   partyName?: string
   serviceTypeId?: string
   typeName?: string
+  /** Grupo (casas, traslados...): tarifa estándar de todos los tipos del grupo */
+  serviceCategory?: ServiceCategory
+  categoryName?: string
+  /** Último día con un servicio realizado con esta tarifa: sus precios ya no se cambian hacia atrás */
+  usedUntil?: string
   hourlyAmount: number
   /** Precio por hora de sábados, domingos y festivos (si no hay, el general más el % de festivo) */
   weekendHourlyAmount?: number | null

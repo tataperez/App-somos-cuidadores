@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.billing.infrastructure.persistence;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase.Holiday;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase.RateView;
 import com.somoscuidadores.pv.billing.application.port.output.RateRepository;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Repository;
 class JdbcRateRepository implements RateRepository {
 
     private static final String COLUMNS = "r.id, r.party, coalesce(r.client_id, r.worker_id) as party_id, "
-        + "r.service_type_id, r.hourly_amount, r.weekend_hourly_amount, r.per_km_amount, r.night_pct, r.holiday_pct, r.valid_from, "
+        + "r.service_type_id, r.service_category, r.hourly_amount, r.weekend_hourly_amount, r.per_km_amount, r.night_pct, r.holiday_pct, r.valid_from, "
         + "r.valid_to, r.version";
 
     private static final String VIEW = "select " + COLUMNS + """
@@ -51,7 +52,7 @@ class JdbcRateRepository implements RateRepository {
         return jdbc.sql(VIEW + """
                 where r.party = :p
                 order by (r.client_id is null and r.worker_id is null) desc, party_name nulls first,
-                         type_name nulls first, r.valid_from desc
+                         r.service_category nulls first, type_name nulls first, r.valid_from desc
                 """)
             .param("p", party.name()).query(JdbcRateRepository::view).list();
     }
@@ -71,15 +72,17 @@ class JdbcRateRepository implements RateRepository {
     public void insert(Rate r, UUID by) {
         try {
             jdbc.sql("""
-                    insert into rate (id, party, client_id, worker_id, service_type_id, hourly_amount, weekend_hourly_amount,
+                    insert into rate (id, party, client_id, worker_id, service_type_id, service_category, hourly_amount, weekend_hourly_amount,
                                       per_km_amount, night_pct, holiday_pct, valid_from, valid_to, created_by, version)
-                    values (:id, :party, :client, :worker, :type, :hourly, :weekend, :km, :night, :holiday, :from, :to,
+                    values (:id, :party, :client, :worker, :type, :cat, :hourly, :weekend, :km, :night, :holiday, :from, :to,
                             :by, 0)
                     """)
                 .param("id", r.id()).param("party", r.party().name())
                 .param("client", r.party() == Party.CLIENTE ? r.partyId() : null)
                 .param("worker", r.party() == Party.TRABAJADOR ? r.partyId() : null)
-                .param("type", r.serviceTypeId()).param("hourly", r.hourlyAmount()).param("km", r.perKmAmount())
+                .param("type", r.serviceTypeId())
+                .param("cat", r.serviceCategory() == null ? null : r.serviceCategory().name())
+                .param("hourly", r.hourlyAmount()).param("km", r.perKmAmount())
                 .param("weekend", r.weekendHourlyAmount())
                 .param("night", r.nightPct()).param("holiday", r.holidayPct()).param("from", r.validFrom())
                 .param("to", r.validTo()).param("by", by)
@@ -148,13 +151,17 @@ class JdbcRateRepository implements RateRepository {
     private static Rate rate(ResultSet rs, int n) throws SQLException {
         return new Rate(rs.getObject("id", UUID.class), Party.valueOf(rs.getString("party")),
             rs.getObject("party_id", UUID.class), rs.getObject("service_type_id", UUID.class),
-            rs.getBigDecimal("hourly_amount"), rs.getBigDecimal("weekend_hourly_amount"),
+            category(rs.getString("service_category")), rs.getBigDecimal("hourly_amount"), rs.getBigDecimal("weekend_hourly_amount"),
             rs.getBigDecimal("per_km_amount"), rs.getBigDecimal("night_pct"),
             rs.getBigDecimal("holiday_pct"), rs.getObject("valid_from", LocalDate.class),
             rs.getObject("valid_to", LocalDate.class), rs.getLong("version"));
     }
 
+    private static ServiceCategory category(String v) {
+        return v == null ? null : ServiceCategory.valueOf(v);
+    }
+
     private static RateView view(ResultSet rs, int n) throws SQLException {
-        return new RateView(rate(rs, n), rs.getString("party_name"), rs.getString("type_name"));
+        return new RateView(rate(rs, n), rs.getString("party_name"), rs.getString("type_name"), null);
     }
 }
