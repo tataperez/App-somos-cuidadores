@@ -178,15 +178,12 @@ class ServiceNotices {
             "/panel/servicios/" + s.id(), s.id(), "LLEGADA:" + s.id()));
     }
 
-    /** " Desplazamiento: 25 min, 6,8 km por GPS (control)." o vacío si no hubo desplazamiento registrado. */
+    /** " Desplazamiento: 25 min." o vacío si no hubo desplazamiento registrado. */
     static String travelSummary(ServiceTravel t) {
         if (t == null) {
             return "";
         }
-        String km = t.gpsPoints() > 1 ? String.format(Locale.forLanguageTag("es-ES"), "%.1f km por GPS (control%s)",
-            t.gpsKm().doubleValue(), t.gpsGaps() > 0 ? ", con tramos sin señal" : "") : "sin datos GPS";
-        return " Desplazamiento: " + (t.travelMinutes() == null ? "sin llegada registrada" : duration(t.travelMinutes()))
-            + ", " + km + ".";
+        return " Desplazamiento: " + (t.travelMinutes() == null ? "sin llegada registrada" : duration(t.travelMinutes())) + ".";
     }
 
     /** "1 h 30 min", "45 min". */

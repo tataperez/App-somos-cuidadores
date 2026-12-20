@@ -15,4 +15,10 @@ public interface MyNotificationsUseCase {
     void markRead(UUID notificationId, Actor actor);
 
     void markAllRead(Actor actor);
+
+    /** Elimina un aviso propio: deja de verse y de contar como pendiente. */
+    void delete(UUID notificationId, Actor actor);
+
+    /** Elimina todos los avisos propios ya leídos. */
+    void deleteRead(Actor actor);
 }

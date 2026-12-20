@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,6 +63,20 @@ class MyNotificationsController {
     @PostMapping("/read-all")
     ResponseEntity<Void> readAll(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         notifications.markAllRead(RequestActor.of(jwt, request));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Elimino uno de mis avisos")
+    ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        notifications.delete(id, RequestActor.of(jwt, request));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/read")
+    @Operation(summary = "Elimino todos mis avisos ya leídos")
+    ResponseEntity<Void> deleteRead(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        notifications.deleteRead(RequestActor.of(jwt, request));
         return ResponseEntity.noContent().build();
     }
 }

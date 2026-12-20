@@ -156,4 +156,18 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     public void markAllRead(Actor actor) {
         notifications.markAllRead(actor.userId(), clock.instant());
     }
+
+    @Override
+    @Transactional
+    public void delete(UUID notificationId, Actor actor) {
+        if (!notifications.delete(Objects.requireNonNull(notificationId), actor.userId(), clock.instant())) {
+            throw new NotFoundException("aviso-no-encontrado", "El aviso no existe.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteRead(Actor actor) {
+        notifications.deleteRead(actor.userId(), clock.instant());
+    }
 }

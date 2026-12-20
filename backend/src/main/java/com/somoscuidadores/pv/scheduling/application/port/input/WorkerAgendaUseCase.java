@@ -25,6 +25,6 @@ public interface WorkerAgendaUseCase {
     record AgendaItem(UUID serviceId, UUID assignmentId, Instant start, Instant end, String typeName,
                       String recipientName, String address, String phone, String instructions, String careNotes,
                       ServiceStatus status, Instant actualStart, Instant actualEnd, boolean endOpen,
-                      Instant travelStartedAt, Instant arrivedAt, java.math.BigDecimal gpsKm) {
+                      Instant travelStartedAt, Instant arrivedAt) {
     }
 }

@@ -170,24 +170,18 @@ describe('fichaje del trabajador', () => {
   })
 })
 
-describe('desplazamiento con GPS', () => {
+describe('desplazamiento al servicio', () => {
   const me: Worker = {
     id: 'w1', fullName: 'Toni Trabajador', taxId: '12345678Z', email: null, phone: null, address: null, city: null,
     status: 'ACTIVO', hasAccess: true, createdAt: '2026-11-01T10:00:00Z', version: 0, qualifications: [], availability: [], absences: [],
   }
 
-  it('pide aceptar el aviso de ubicación, inicia el desplazamiento con la posición y registra la llegada', async () => {
-    // GPS simulado: una posición en Bilbao
-    const geo = {
-      getCurrentPosition: (ok: PositionCallback) => ok({ coords: { latitude: 43.263, longitude: -2.935, accuracy: 8 }, timestamp: Date.now() } as GeolocationPosition),
-      watchPosition: () => 1,
-      clearWatch: vi.fn(),
-    }
+  it('inicia el desplazamiento y registra la llegada sin pedir la ubicación', async () => {
+    const geo = { getCurrentPosition: vi.fn(), watchPosition: vi.fn(), clearWatch: vi.fn() }
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geo })
     const start = new Date(Date.now() + 45 * MIN).toISOString()
     const item: AgendaItem = { serviceId: 's1', assignmentId: 'a1', start, end: new Date(Date.now() + 165 * MIN).toISOString(),
       typeName: 'Acompañamiento', recipientName: 'Dolores Pérez', address: 'Gran Vía 1, 48001 Bilbao', status: 'ASIGNADO', endOpen: true }
-    let accepted = false
     let startBody: unknown
     let arriveBody: unknown
     const startedAt = new Date().toISOString()
@@ -196,42 +190,35 @@ describe('desplazamiento con GPS', () => {
       'GET /api/v1/workers/me': () => json(me),
       'GET /api/v1/workers/me/services': () => json([item]),
       'GET /api/v1/workers/me/offers': () => json([]),
-      'GET /api/v1/workers/me/location-notice': () => json({ version: '2026-12', ...(accepted ? { acceptedAt: startedAt } : {}) }),
-      'POST /api/v1/workers/me/location-notice': () => {
-        accepted = true
-        return json({ version: '2026-12', acceptedAt: startedAt })
-      },
       'POST /api/v1/workers/me/services/s1/travel/start': (body) => {
         startBody = body
-        return json({ startedAt, gpsKm: 0, gpsPoints: 1, gpsRejected: 0, gpsGaps: 0 })
+        return json({ startedAt })
       },
       'POST /api/v1/workers/me/services/s1/travel/arrive': (body) => {
         arriveBody = body
-        return json({ startedAt, arrivedAt: new Date().toISOString(), travelMinutes: 20, gpsKm: 6.8, gpsPoints: 40, gpsRejected: 1, gpsGaps: 0 })
+        return json({ startedAt, arrivedAt: new Date().toISOString(), travelMinutes: 20 })
       },
       // «He llegado» también inicia el servicio (ya se puede: falta menos de 1 h para la recogida)
       'POST /api/v1/workers/me/services/s1/check-in': () => json({ ...item, actualStart: new Date().toISOString(),
-        travelStartedAt: startedAt, arrivedAt: new Date().toISOString(), gpsKm: 6.8 }),
+        travelStartedAt: startedAt, arrivedAt: new Date().toISOString() }),
     })
     renderAt('/trabajador')
     expect(await screen.findByText(/Recogida .* · fin abierto/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cómo llegar (Google Maps)' })).toHaveAttribute('href', expect.stringContaining('google.com/maps/dir'))
     await userEvent.click(screen.getByRole('button', { name: 'Iniciar desplazamiento' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Uso de tu ubicación' })
-    expect(dialog).toHaveTextContent('solo mientras te desplazas a un servicio')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'He leído el aviso y lo acepto' }))
     expect(await screen.findByText(/En camino desde las/)).toBeInTheDocument()
-    expect(startBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
-    expect(screen.getByText(/Mantén esta pantalla abierta/)).toBeInTheDocument()
+    expect(startBody).toEqual({})
+    expect(screen.queryByText(/GPS/)).not.toBeInTheDocument()
 
     // Sin perder la opción de empezar el servicio aunque no se registre la llegada
     expect(screen.getByRole('button', { name: 'Iniciar servicio sin registrar la llegada' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'He llegado: iniciar servicio' }))
     expect(await screen.findByText(/En curso desde las/)).toBeInTheDocument()
-    expect(arriveBody).toEqual({ lat: 43.263, lng: -2.935, accuracy: 8 })
+    expect(arriveBody).toEqual({})
     expect(screen.getByText(/Llegada registrada\. Servicio iniciado a las .* pulsa «Finalizar servicio»/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Finalizar servicio' })).toBeInTheDocument()
-    expect(geo.clearWatch).toHaveBeenCalled()
+    expect(geo.getCurrentPosition).not.toHaveBeenCalled()
+    expect(geo.watchPosition).not.toHaveBeenCalled()
     Reflect.deleteProperty(navigator, 'geolocation')
   })
 })

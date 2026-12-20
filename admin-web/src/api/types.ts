@@ -243,22 +243,13 @@ export interface ServiceSummary {
   endOpen?: boolean
 }
 
-/** Desplazamiento al servicio. Los km GPS son un control: se paga la distancia de la ruta. */
+/** Desplazamiento al servicio: horas de salida y de llegada. */
 export interface ServiceTravel {
   startedAt: string
   startedSyncedAt?: string
   arrivedAt?: string
   arrivedSyncedAt?: string
   travelMinutes?: number
-  gpsKm: number
-  gpsPoints: number
-  gpsRejected: number
-  /** Tramos sin señal de más de 3 min: los km GPS pueden quedarse cortos. */
-  gpsGaps: number
-  startLat?: number
-  startLng?: number
-  arrivalLat?: number
-  arrivalLng?: number
 }
 
 /** Seguimiento de la ejecución (filtro de la oficina). */
@@ -351,8 +342,6 @@ export interface AgendaItem {
   /** Desplazamiento: «Iniciar desplazamiento» y «He llegado» (hora del servidor). */
   travelStartedAt?: string
   arrivedAt?: string
-  /** Km por GPS del desplazamiento: control, no lo que se paga. */
-  gpsKm?: number
 }
 
 export interface AuditEntry {

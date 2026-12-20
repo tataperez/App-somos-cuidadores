@@ -145,19 +145,9 @@ export interface MyRate {
   ownRate: boolean
 }
 
-/** Paso del desplazamiento: posición opcional (sin permiso o sin señal) y hora del móvil solo si fue sin conexión. */
+/** Paso del desplazamiento: hora del móvil solo si fue sin conexión. */
 export interface TravelStep {
-  lat?: number
-  lng?: number
-  accuracy?: number
   occurredAt?: string
-}
-
-export interface GpsPoint {
-  at: string
-  lat: number
-  lng: number
-  accuracy: number
 }
 
 export interface ServiceSearch {
@@ -238,6 +228,8 @@ export const notificationsApi = {
   unread: () => apiFetch<{ unread: number }>('/api/v1/notifications/me/unread-count'),
   read: (id: string) => apiFetch<void>(`/api/v1/notifications/me/${id}/read`, { method: 'POST' }),
   readAll: () => apiFetch<void>('/api/v1/notifications/me/read-all', { method: 'POST' }),
+  remove: (id: string) => apiFetch<void>(`/api/v1/notifications/me/${id}`, { method: 'DELETE' }),
+  removeRead: () => apiFetch<void>('/api/v1/notifications/me/read', { method: 'DELETE' }),
   settings: () => apiFetch<NotificationSettings>('/api/v1/notifications/me/preferences'),
   saveSettings: (s: { emailEnabled: boolean; pushEnabled: boolean; email: string }) =>
     apiFetch<NotificationSettings>('/api/v1/notifications/me/preferences', { method: 'PUT', body: s }),
@@ -408,13 +400,8 @@ export const agendaApi = {
       { method: 'POST', body: occurredAt ? { occurredAt } : undefined }),
   /** Mi tarifa vigente, para valorar los servicios ofrecidos (sin tarifa: undefined). */
   myRate: () => apiFetch<MyRate | undefined>('/api/v1/workers/me/rate'),
-  locationNotice: () => apiFetch<{ version: string; acceptedAt?: string }>('/api/v1/workers/me/location-notice'),
-  acceptLocationNotice: () =>
-    apiFetch<{ version: string; acceptedAt: string }>('/api/v1/workers/me/location-notice', { method: 'POST' }),
   travelStart: (serviceId: string, body: TravelStep) =>
     apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/start`, { method: 'POST', body }),
-  travelPoints: (serviceId: string, points: GpsPoint[]) =>
-    apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/points`, { method: 'POST', body: { points } }),
   travelArrive: (serviceId: string, body: TravelStep) =>
     apiFetch<ServiceTravel>(`/api/v1/workers/me/services/${serviceId}/travel/arrive`, { method: 'POST', body }),
   /** Finaliza el servicio. {@code occurredAt}: solo si se finalizó sin conexión (hora del móvil). */
