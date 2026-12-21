@@ -19,7 +19,8 @@ import java.util.UUID;
  * </pre>
  */
 public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID serviceTypeId, ServiceSchedule schedule,
-                          String address, String instructions, ServiceStatus status, String cancelReason,
+                          String address, String instructions, String destination, ServiceStatus status,
+                          String cancelReason,
                           Instant cancelledAt, UUID createdBy, Instant createdAt, long version) {
 
     public CareService {
@@ -33,21 +34,34 @@ public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID ser
 
     public static CareService create(UUID recipientId, UUID clientId, UUID typeId, ServiceSchedule schedule,
                                      String address, String instructions, UUID createdBy, Instant now) {
+        return create(recipientId, clientId, typeId, schedule, address, instructions, null, createdBy, now);
+    }
+
+    /** @param destination destino de un traslado (la dirección es la de recogida); nulo si no es un traslado */
+    public static CareService create(UUID recipientId, UUID clientId, UUID typeId, ServiceSchedule schedule,
+                                     String address, String instructions, String destination, UUID createdBy,
+                                     Instant now) {
         requireFuture(schedule, now);
         return new CareService(UUID.randomUUID(), recipientId, clientId, typeId, schedule,
             Fields.required(address, "La dirección del servicio", 420),
-            Fields.optional(instructions, "Las instrucciones", 2000),
+            Fields.optional(instructions, "Las instrucciones", 2000), Fields.optional(destination, "El destino", 420),
             ServiceStatus.PENDIENTE, null, null, createdBy, now, 0);
     }
 
     public CareService reschedule(UUID typeId, ServiceSchedule newSchedule, String newInstructions, Instant now) {
+        return reschedule(typeId, newSchedule, newInstructions, destination, now);
+    }
+
+    public CareService reschedule(UUID typeId, ServiceSchedule newSchedule, String newInstructions,
+                                  String newDestination, Instant now) {
         requireNot(ServiceStatus.CANCELADO);
         requireNot(ServiceStatus.REALIZADO);
         if (!newSchedule.start().equals(schedule.start()) || !newSchedule.end().equals(schedule.end())) {
             requireFuture(newSchedule, now);
         }
         return new CareService(id, careRecipientId, clientId, typeId, newSchedule, address,
-            Fields.optional(newInstructions, "Las instrucciones", 2000), status, cancelReason, cancelledAt,
+            Fields.optional(newInstructions, "Las instrucciones", 2000),
+            Fields.optional(newDestination, "El destino", 420), status, cancelReason, cancelledAt,
             createdBy, createdAt, version);
     }
 
@@ -82,7 +96,7 @@ public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID ser
         requireNot(ServiceStatus.REALIZADO);
         String r = Fields.required(reason, "El motivo de la cancelación", 500);
         return new CareService(id, careRecipientId, clientId, serviceTypeId, schedule, address, instructions,
-            ServiceStatus.CANCELADO, r, now, createdBy, createdAt, version);
+            destination, ServiceStatus.CANCELADO, r, now, createdBy, createdAt, version);
     }
 
     public boolean hasStarted(Instant now) {
@@ -90,8 +104,8 @@ public record CareService(UUID id, UUID careRecipientId, UUID clientId, UUID ser
     }
 
     private CareService withStatus(ServiceStatus s) {
-        return new CareService(id, careRecipientId, clientId, serviceTypeId, schedule, address, instructions, s,
-            cancelReason, cancelledAt, createdBy, createdAt, version);
+        return new CareService(id, careRecipientId, clientId, serviceTypeId, schedule, address, instructions,
+            destination, s, cancelReason, cancelledAt, createdBy, createdAt, version);
     }
 
     private static void requireFuture(ServiceSchedule s, Instant now) {

@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.notifications.application.port.output;
 
+import com.somoscuidadores.pv.notifications.domain.model.NotificationKind;
 import com.somoscuidadores.pv.notifications.domain.model.Notification;
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +24,11 @@ public interface NotificationRepository {
     boolean delete(UUID id, UUID recipientUserId, Instant now);
 
     void deleteRead(UUID recipientUserId, Instant now);
+
+    /** Oculta a todos sus destinatarios los avisos de ese servicio y tipos. */
+    void retract(UUID serviceId, java.util.Collection<NotificationKind> kinds, Instant now);
+
+    void retractByKey(String dedupeKey, Instant now);
 
     /**
      * Borra los avisos leídos antes de {@code readBefore} y todos los creados antes de {@code createdBefore}

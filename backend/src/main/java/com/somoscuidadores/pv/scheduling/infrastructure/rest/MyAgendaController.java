@@ -99,4 +99,15 @@ class MyAgendaController {
         agenda.rejectOffer(assignmentId, body == null ? null : body.note(), RequestActor.of(jwt, request));
         return ResponseEntity.noContent().build();
     }
+
+    record GiveUpRequest(String reason) {
+    }
+
+    @PostMapping("/services/{serviceId}/give-up")
+    @Operation(summary = "Ya no puedo hacer un servicio asignado (antes de iniciarlo): vuelve a la oficina con el motivo")
+    ResponseEntity<Void> giveUp(@PathVariable UUID serviceId, @RequestBody(required = false) GiveUpRequest body,
+                                @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        agenda.giveUp(serviceId, body == null ? null : body.reason(), RequestActor.of(jwt, request));
+        return ResponseEntity.noContent().build();
+    }
 }

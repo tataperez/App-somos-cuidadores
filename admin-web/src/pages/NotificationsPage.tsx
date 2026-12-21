@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { notificationsApi } from '../api/records'
-import type { AppNotification } from '../api/types'
+import { NOTIFICATION_KIND_LABEL, type AppNotification } from '../api/types'
 import { notificationsChanged } from '../components/NotificationBell'
 import { Alert, Button } from '../components/ui'
 
@@ -89,6 +89,9 @@ export default function NotificationsPage() {
                     {!n.readAt && <span className="sr-only">Sin leer: </span>}{n.title}
                   </span>
                   <span className="text-sm text-ink/60">{WHEN.format(new Date(n.createdAt))}</span>
+                </span>
+                <span className="mt-0.5 inline-block rounded-full bg-ink/5 px-2 py-0.5 text-xs font-medium text-ink/70">
+                  {NOTIFICATION_KIND_LABEL[n.kind] ?? 'Aviso'}
                 </span>
                 <span className="block whitespace-pre-line text-sm text-ink/80">{n.body}</span>
               </button>

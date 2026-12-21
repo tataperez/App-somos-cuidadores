@@ -3,8 +3,9 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { signIn } from './nav'
 
 /**
- * Fase 9: el aviso de «servicio disponible» llega por correo (Mailpit en desarrollo) y por push al navegador
- * de la trabajadora (servicio push real del navegador: hace falta conexión a Internet).
+ * El aviso de «servicio disponible» llega a la bandeja de la app y por push al navegador de la trabajadora (servicio
+ * push real del navegador: hace falta conexión a Internet). Los avisos de trabajo ya no se envían por correo: solo la
+ * bienvenida (Mailpit en desarrollo).
  */
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? ''
@@ -54,7 +55,7 @@ async function seed(request: APIRequestContext, tag: string) {
   return { headers, email, recipient, serviceId: s.id as string }
 }
 
-test('el aviso de un servicio disponible llega por correo y por push', async ({ page, context, request }, info) => {
+test('el aviso de un servicio disponible llega a la app y por push, no por correo', async ({ page, context, request }, info) => {
   test.setTimeout(180_000)
   const tag = `${info.project.name}-${Date.now()}`
   const data = await seed(request, tag)
@@ -66,8 +67,8 @@ test('el aviso de un servicio disponible llega por correo y por push', async ({ 
   await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible()
   await page.goto('/trabajador/cuenta')
   const section = page.getByRole('region', { name: 'Avisos' })
-  await expect(section.getByRole('checkbox', { name: 'Recibir avisos por correo' })).toBeChecked()
-  await expect(section.getByText(`Si lo dejas vacío, se enviarán a ${data.email}.`)).toBeVisible()
+  await expect(section.getByText(/No se\s+envían por correo/)).toBeVisible()
+  await expect(section.getByRole('checkbox', { name: 'Sonar al llegar un aviso nuevo' })).toBeChecked()
   await section.getByRole('button', { name: 'Activar en este dispositivo' }).click()
   const pushOk = section.getByText('Avisos push activados en este dispositivo.')
   const pushError = section.getByText('No se pudieron activar los avisos push en este dispositivo.')
@@ -81,29 +82,24 @@ test('el aviso de un servicio disponible llega por correo y por push', async ({ 
   const published = await request.post(`/api/v1/services/${data.serviceId}/publish`, { headers: data.headers })
   expect(published.status()).toBe(200)
 
-  // Correo en Mailpit (la cola se entrega cada 15 s)
-  let message: { ID: string; Subject: string } | undefined
-  await expect.poll(async () => {
-    const r = await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${data.email}"` } })
-    const found = (await r.json()).messages as { ID: string; Subject: string }[]
-    message = found.find((m) => m.Subject === 'Nuevo servicio disponible - Somos Cuidadores')
-    return message !== undefined
-  }, { timeout: 90_000, intervals: [3_000] }).toBe(true)
-  const mail = await (await request.get(`${MAILPIT}/api/v1/message/${message!.ID}`)).json()
-  expect(mail.From.Address).toBe('avisos@somoscuidadores.local')
-  expect(mail.Text).toContain(`Hola, Alba Avisos ${tag}:`)
-  expect(mail.Text).toContain(data.recipient)
-  expect(mail.Text).toContain('Ábrelo en la aplicación: http://localhost:5173/trabajador')
-  await page.goto(`${MAILPIT}/view/${message!.ID}`)
-  // Versión HTML con botón para aceptar el servicio
-  expect(mail.HTML).toContain('Ver y aceptar el servicio')
-  // Mailpit muestra el HTML dentro de un marco
-  await expect(page.frameLocator('iframe').first().getByText('Ver y aceptar el servicio')).toBeVisible()
-  await shot(page, '2-correo-mailpit')
+  // En la bandeja de la app, con su tipo
+  await page.goto('/trabajador/avisos')
+  const inbox = page.getByRole('list', { name: 'Avisos' })
+  await expect(inbox.getByText('Nuevo servicio disponible - Somos Cuidadores').first()).toBeVisible({ timeout: 30_000 })
+  await expect(inbox.getByText('Servicio disponible').first()).toBeVisible()
+  await shot(page, '2-bandeja')
 
   // Push: el servidor lo cifra y el servicio push del navegador lo acepta
   if (pushActive) {
     await expect.poll(() => pushStatus(data.email, data.serviceId), { timeout: 90_000, intervals: [3_000] })
       .toMatch(/^ENVIADO|sin-acceso-a-docker/)
+  }
+
+  // Y ningún correo de trabajo: solo la bienvenida (la cola se entrega cada 15 s; se espera a que pase)
+  await page.waitForTimeout(20_000)
+  const r = await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${data.email}"` } })
+  if (r.ok()) {
+    const subjects = ((await r.json()).messages as { Subject: string }[]).map((m) => m.Subject)
+    expect(subjects).not.toContain('Nuevo servicio disponible - Somos Cuidadores')
   }
 })

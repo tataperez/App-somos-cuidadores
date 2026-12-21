@@ -2,8 +2,8 @@ import { apiDownload, apiFetch } from './http'
 import type {
   AbsenceType, Absence, Client, ClientSummary, Page, QualificationType, RecordStatus, Slot, Worker, WorkerSummary,
   ActivityReport, AgendaItem, AppNotification, Dashboard, FinanceReport, PaymentMethod, Receivable, SettlementLine, ServiceBilling, AuditEntry, NotificationSettings, PushSubscriptionInput, CandidateWorker, ConflictItem, Holiday, MileageRecord, MileageStatus, Party, Rate,
-  RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceType, SettlementDetail, SettlementStatus,
-  SettlementSummary,
+  RecipientOption, ServiceDetail, ServicePhase, ServiceTravel, ServiceStatus, ServiceSummary, ServiceCategory, ServiceType, SettlementDetail, SettlementStatus,
+  SettlementSummary, TransferReminder, CarePeriodDetail, CarePeriodStatus, CarePeriodSummary, ControlReport,
 } from './types'
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -134,6 +134,8 @@ export interface ServiceInput {
   /** Con fin abierto: duración aproximada solo para planificar (no se cobra por ella). */
   estimatedMinutes?: number
   instructions?: string
+  /** Traslados: destino (la recogida es la dirección de la persona). */
+  destination?: string
 }
 
 export interface MyRate {
@@ -214,8 +216,9 @@ export const mileageApi = {
 export const serviceTypesApi = {
   list: (includeInactive = false) =>
     apiFetch<ServiceType[]>(`/api/v1/service-types${includeInactive ? '?includeInactive=true' : ''}`),
-  create: (name: string) => apiFetch<ServiceType>('/api/v1/service-types', { method: 'POST', body: { name } }),
-  update: (id: string, changes: { name?: string; active?: boolean }) =>
+  create: (name: string, category: ServiceCategory) =>
+    apiFetch<ServiceType>('/api/v1/service-types', { method: 'POST', body: { name, category } }),
+  update: (id: string, changes: { name?: string; active?: boolean; category?: ServiceCategory }) =>
     apiFetch<ServiceType>(`/api/v1/service-types/${id}`, { method: 'PATCH', body: changes }),
 }
 
@@ -246,6 +249,7 @@ export interface RateInput {
   party: Party
   partyId?: string
   serviceTypeId?: string
+  serviceCategory?: ServiceCategory
   hourlyAmount: number
   weekendHourlyAmount?: number | null
   perKmAmount: number
@@ -253,6 +257,8 @@ export interface RateInput {
   holidayPct: number
   validFrom: string
   validTo?: string
+  /** Precios nuevos desde esta fecha (tarifas ya usadas): la anterior se cierra el día antes */
+  effectiveFrom?: string
 }
 
 export const ratesApi = {
@@ -407,4 +413,50 @@ export const agendaApi = {
   /** Finaliza el servicio. {@code occurredAt}: solo si se finalizó sin conexión (hora del móvil). */
   checkOut: (serviceId: string, body: { note?: string; serviceKm?: number; occurredAt?: string }) =>
     apiFetch<AgendaItem>(`/api/v1/workers/me/services/${serviceId}/check-out`, { method: 'POST', body }),
+  /** «No puedo realizar este servicio»: lo devuelve a la oficina con el motivo. */
+  giveUp: (serviceId: string, reason: string) =>
+    apiFetch<void>(`/api/v1/workers/me/services/${serviceId}/give-up`, { method: 'POST', body: { reason } }),
+}
+
+export const remindersApi = {
+  transfers: (days = 14) => apiFetch<TransferReminder[]>(`/api/v1/reminders/transfers${query({ days })}`),
+}
+
+export interface CarePeriodInput {
+  careRecipientId: string
+  workerId?: string
+  startDate: string
+  expectedEndDate: string
+  shiftStart: string
+  shiftEnd: string
+  place?: string
+  notes?: string
+}
+
+export const carePeriodsApi = {
+  list: (status?: CarePeriodStatus) => apiFetch<CarePeriodSummary[]>(`/api/v1/care-periods${query({ status })}`),
+  get: (id: string) => apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}`),
+  create: (p: CarePeriodInput) => apiFetch<CarePeriodDetail>('/api/v1/care-periods', { method: 'POST', body: p }),
+  changeEnd: (id: string, version: number, date: string, note?: string) =>
+    apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}/end-date`, { method: 'POST', body: { date, note, version } }),
+  finish: (id: string, version: number, date: string, note?: string) =>
+    apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}/finish`, { method: 'POST', body: { date, note, version } }),
+  assignWorker: (id: string, version: number, workerId: string, note?: string) =>
+    apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}/worker`, { method: 'POST', body: { workerId, note, version } }),
+  removeWorker: (id: string, version: number, note?: string) =>
+    apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}/remove-worker`, { method: 'POST', body: { note, version } }),
+  keep: (id: string, version: number, note?: string) =>
+    apiFetch<CarePeriodDetail>(`/api/v1/care-periods/${id}/keep`, { method: 'POST', body: { note, version } }),
+}
+
+export interface ControlFilters {
+  from: string
+  to: string
+  clientId?: string
+  workerId?: string
+  category?: ServiceCategory | ''
+}
+
+export const controlApi = {
+  report: (f: ControlFilters) => apiFetch<ControlReport>(`/api/v1/reports/control${query({ ...f })}`),
 }

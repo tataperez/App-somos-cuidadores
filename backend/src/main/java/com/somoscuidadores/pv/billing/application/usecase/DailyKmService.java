@@ -93,7 +93,7 @@ public class DailyKmService implements DailyKmQuery {
     }
 
     private static Optional<BigDecimal> perKm(List<Rate> available, UUID partyId, CompletedService c, LocalDate day) {
-        return Pricing.resolve(available, partyId, c.serviceTypeId(), day).map(Rate::perKmAmount);
+        return Pricing.resolve(available, partyId, c.serviceTypeId(), c.category(), day).map(Rate::perKmAmount);
     }
 
     private static final class Acc {

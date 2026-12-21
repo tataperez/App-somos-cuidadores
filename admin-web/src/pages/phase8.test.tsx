@@ -81,7 +81,7 @@ describe('tarifas', () => {
     expect(await screen.findByText('Tarifa creada.')).toBeInTheDocument()
     expect(sent).toEqual({ party: 'TRABAJADOR', hourlyAmount: 12, weekendHourlyAmount: null, perKmAmount: 0.25, nightPct: 25, holidayPct: 0,
       validFrom: '2026-01-01' })
-    expect(screen.getByRole('list', { name: 'Lista de tarifas' })).toHaveTextContent('General · Todos los tipos')
+    expect(screen.getByRole('list', { name: 'Lista de tarifas' })).toHaveTextContent('General · Todos los servicios')
     expect(screen.getByRole('list', { name: 'Lista de tarifas' })).toHaveTextContent('nocturno +25 %')
   })
 })

@@ -62,6 +62,7 @@ class ServicePricer {
             }
             String label = c.typeName() + " · " + c.recipientName() + (client ? " · " + c.workerName() : "");
             Optional<Rate> rate = Pricing.resolve(available, client ? c.clientId() : c.workerId(), c.serviceTypeId(),
+                c.category(),
                 day(c));
             if (rate.isEmpty()) {
                 issues.add(0, "Sin tarifa vigente el " + day(c).format(DAY));

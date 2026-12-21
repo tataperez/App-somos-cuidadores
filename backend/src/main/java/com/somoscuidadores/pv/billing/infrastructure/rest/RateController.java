@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.billing.infrastructure.rest;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase.Holiday;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase.RateInput;
@@ -44,17 +45,19 @@ class RateController {
     }
 
     /** @param weekendHourlyAmount precio por hora de sábados, domingos y festivos (opcional) */
-    record RateRequest(Party party, UUID partyId, UUID serviceTypeId, BigDecimal hourlyAmount,
-                       BigDecimal weekendHourlyAmount, BigDecimal perKmAmount, BigDecimal nightPct,
-                       BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo, Long version) {
+    record RateRequest(Party party, UUID partyId, UUID serviceTypeId, ServiceCategory serviceCategory,
+                       BigDecimal hourlyAmount, BigDecimal weekendHourlyAmount, BigDecimal perKmAmount,
+                       BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo,
+                       LocalDate effectiveFrom, Long version) {
 
         RateInput toInput() {
-            return new RateInput(party, partyId, serviceTypeId, hourlyAmount, weekendHourlyAmount, perKmAmount,
-                nightPct, holidayPct, validFrom, validTo);
+            return new RateInput(party, partyId, serviceTypeId, serviceCategory, hourlyAmount, weekendHourlyAmount,
+                perKmAmount, nightPct, holidayPct, validFrom, validTo, effectiveFrom);
         }
     }
 
     record RateResponse(UUID id, Party party, UUID partyId, String partyName, UUID serviceTypeId, String typeName,
+                        ServiceCategory serviceCategory, String categoryName, LocalDate usedUntil,
                         BigDecimal hourlyAmount, BigDecimal weekendHourlyAmount, BigDecimal perKmAmount,
                         BigDecimal nightPct, BigDecimal holidayPct, LocalDate validFrom, LocalDate validTo,
                         long version) {
@@ -62,6 +65,7 @@ class RateController {
         static RateResponse from(RateView v) {
             var r = v.rate();
             return new RateResponse(r.id(), r.party(), r.partyId(), v.partyName(), r.serviceTypeId(), v.typeName(),
+                r.serviceCategory(), r.serviceCategory() == null ? null : r.serviceCategory().label(), v.usedUntil(),
                 r.hourlyAmount(), r.weekendHourlyAmount(), r.perKmAmount(), r.nightPct(), r.holidayPct(), r.validFrom(), r.validTo(),
                 r.version());
         }
@@ -85,7 +89,8 @@ class RateController {
     }
 
     @PutMapping("/rates/{id}")
-    @Operation(summary = "Cambia importes y vigencia (lo ya liquidado no cambia)")
+    @Operation(summary = "Cambia importes y vigencia. Si ya se aplicó a servicios realizados, los precios nuevos van "
+        + "con effectiveFrom (otra tarifa desde esa fecha) y lo ya realizado no cambia")
     RateResponse update(@PathVariable UUID id, @RequestBody RateRequest body, @AuthenticationPrincipal Jwt jwt,
                         HttpServletRequest request) {
         return RateResponse.from(rates.update(id, RequestVersion.required(body.version()), body.toInput(),

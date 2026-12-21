@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError } from '../../api/client'
 import { ratesApi, type RateInput } from '../../api/records'
-import type { Holiday, Party, Rate } from '../../api/types'
+import { SERVICE_CATEGORIES, SERVICE_CATEGORY_LABEL, type Holiday, type Party, type Rate, type ServiceCategory } from '../../api/types'
 import { Section, todayMadrid } from '../../components/common'
 import { Alert, Button, SelectField, TextField } from '../../components/ui'
 import { useServiceTypes } from '../services/ServicesPage'
@@ -53,7 +53,7 @@ function Rates({ party }: { party: Party }) {
         {party === 'TRABAJADOR'
           ? 'Lo que se paga a los trabajadores: horas reales redondeadas al cuarto de hora y km que se pagan.'
           : 'Lo que se cobra a los clientes: horas reales redondeadas al cuarto de hora y km que se cobran.'}
-        {' '}Se aplica la tarifa vigente más concreta: {who} y tipo de servicio, {who}, tipo de servicio o general.
+        {' '}Se aplica la tarifa vigente más concreta: {who} y tipo, {who} y grupo, {who} (tarifa particular), tipo de servicio, grupo (casas, traslados…) o general. Los clientes sin tarifa particular usan la estándar de su grupo.
       </p>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
@@ -74,7 +74,7 @@ function Rates({ party }: { party: Party }) {
           {rates.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
               <div className="min-w-0">
-                <p className="font-medium">{r.partyName ?? 'General'} · {r.typeName ?? 'Todos los tipos'}</p>
+                <p className="font-medium">{r.partyName ?? (party === 'CLIENTE' ? 'Estándar' : 'General')} · {scope(r)}</p>
                 <p className="text-sm text-ink/70">
                   {eur(r.hourlyAmount)}/h lunes a viernes
                   {r.weekendHourlyAmount != null && ` · ${eur(r.weekendHourlyAmount)}/h sábados, domingos y festivos`}
@@ -83,6 +83,7 @@ function Rates({ party }: { party: Party }) {
                   {r.holidayPct > 0 && ` · festivo +${r.holidayPct} %`}
                   {' · '}desde {day(r.validFrom)}{r.validTo ? ` hasta ${day(r.validTo)}` : ''}
                 </p>
+                {r.usedUntil && <p className="text-xs text-muted">Aplicada a servicios realizados hasta el {day(r.usedUntil)}</p>}
               </div>
               <Button variant="secondary" onClick={() => { setMessage(null); setEditing(r) }}>Editar</Button>
             </li>
@@ -93,6 +94,11 @@ function Rates({ party }: { party: Party }) {
   )
 }
 
+/** Ámbito de la tarifa: tipo concreto, grupo o todos. */
+function scope(r: Rate): string {
+  return r.typeName ?? r.categoryName ?? 'Todos los servicios'
+}
+
 function RateForm({ party, rate, onSaved, onCancel }: {
   party: Party
   rate: Rate | null
@@ -101,7 +107,9 @@ function RateForm({ party, rate, onSaved, onCancel }: {
 }) {
   const types = useServiceTypes()
   const [partyId, setPartyId] = useState(rate?.partyId ?? '')
-  const [typeId, setTypeId] = useState(rate?.serviceTypeId ?? '')
+  // Ámbito: un tipo concreto («t:id») o un grupo («g:CASA»); vacío = todos
+  const [scopeValue, setScopeValue] = useState('')
+  const [effectiveFrom, setEffectiveFrom] = useState('')
   const [hourly, setHourly] = useState(rate ? String(rate.hourlyAmount) : '')
   const [weekend, setWeekend] = useState(rate?.weekendHourlyAmount != null ? String(rate.weekendHourlyAmount) : '')
   const [perKm, setPerKm] = useState(rate ? String(rate.perKmAmount) : '0')
@@ -126,9 +134,18 @@ function RateForm({ party, rate, onSaved, onCancel }: {
     if (Number.isNaN(values.night) || values.night < 0 || values.night > 200) next.night = 'Entre 0 y 200 %'
     if (Number.isNaN(values.holiday) || values.holiday < 0 || values.holiday > 200) next.holiday = 'Entre 0 y 200 %'
     if (!from) next.from = 'Indica desde cuándo'
+    const used = rate?.usedUntil
+    const pricesChanged = !!rate && (values.hourly !== rate.hourlyAmount || values.perKm !== rate.perKmAmount
+      || values.night !== rate.nightPct || values.holiday !== rate.holidayPct
+      || (values.weekend ?? null) !== (rate.weekendHourlyAmount ?? null))
+    if (used && pricesChanged && !effectiveFrom) next.effectiveFrom = 'Indica desde qué fecha valen los precios nuevos'
+    if (used && effectiveFrom && effectiveFrom <= used) next.effectiveFrom = `Debe ser posterior al ${day(used)}`
     setErrors(next)
     if (Object.keys(next).length > 0) return
-    const input: RateInput = { party, partyId: partyId || undefined, serviceTypeId: typeId || undefined,
+    const input: RateInput = { party, partyId: partyId || undefined,
+      serviceTypeId: scopeValue.startsWith('t:') ? scopeValue.slice(2) : undefined,
+      serviceCategory: scopeValue.startsWith('g:') ? scopeValue.slice(2) as ServiceCategory : undefined,
+      effectiveFrom: effectiveFrom || undefined,
       hourlyAmount: values.hourly, weekendHourlyAmount: values.weekend, perKmAmount: values.perKm, nightPct: values.night, holidayPct: values.holiday,
       validFrom: from, validTo: to || undefined }
     setBusy(true)
@@ -136,7 +153,8 @@ function RateForm({ party, rate, onSaved, onCancel }: {
     try {
       if (rate) await ratesApi.update(rate.id, rate.version, input)
       else await ratesApi.create(input)
-      onSaved(rate ? 'Tarifa modificada. Lo ya aprobado no cambia.' : 'Tarifa creada.')
+      onSaved(rate ? (effectiveFrom ? `Precios nuevos desde el ${day(effectiveFrom)}. Lo ya realizado conserva su precio.`
+        : 'Tarifa modificada.') : 'Tarifa creada.')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo guardar la tarifa.')
     } finally {
@@ -150,15 +168,26 @@ function RateForm({ party, rate, onSaved, onCancel }: {
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       {rate ? (
         <p className="sm:col-span-2">
-          <span className="font-medium">{rate.partyName ?? 'General'} · {rate.typeName ?? 'Todos los tipos'}</span>
+          <span className="font-medium">{rate.partyName ?? (party === 'CLIENTE' ? 'Estándar' : 'General')} · {scope(rate)}</span>
           <span className="block text-sm text-ink/70">Para otro ámbito, crea otra tarifa.</span>
+          {rate.usedUntil && (
+            <span className="mt-2 block rounded-md bg-paper p-2 text-sm">
+              Ya se aplicó a servicios realizados hasta el {day(rate.usedUntil)}. Para no cambiar lo ya hecho, los precios
+              nuevos valen desde la fecha que indiques; la tarifa actual se cierra el día anterior.
+            </span>
+          )}
         </p>
       ) : (
         <>
           <PartySelect party={party} value={partyId} onChange={setPartyId} emptyLabel="General (todos)" />
-          <SelectField label="Tipo de servicio" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-            <option value="">Todos los tipos</option>
-            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <SelectField label="Servicios a los que se aplica" value={scopeValue} onChange={(e) => setScopeValue(e.target.value)}>
+            <option value="">Todos los servicios</option>
+            <optgroup label="Grupo (tarifa estándar del grupo)">
+              {SERVICE_CATEGORIES.map((c) => <option key={c} value={`g:${c}`}>{SERVICE_CATEGORY_LABEL[c]}</option>)}
+            </optgroup>
+            <optgroup label="Tipo concreto">
+              {types.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.name}</option>)}
+            </optgroup>
           </SelectField>
         </>
       )}
@@ -175,6 +204,10 @@ function RateForm({ party, rate, onSaved, onCancel }: {
         hint="Solo si no hay precio de fin de semana. Festivos: pestaña «Festivos»" onChange={(e) => setHoliday(e.target.value)} />
       <TextField label="Válida desde" type="date" value={from} error={errors.from} onChange={(e) => setFrom(e.target.value)} />
       <TextField label="Válida hasta (opcional)" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      {rate?.usedUntil && (
+        <TextField label="Precios nuevos desde" type="date" value={effectiveFrom} error={errors.effectiveFrom}
+          hint="Obligatorio si cambias los precios" onChange={(e) => setEffectiveFrom(e.target.value)} />
+      )}
       <div className="flex flex-wrap gap-3 sm:col-span-2">
         <Button type="submit" disabled={busy}>Guardar tarifa</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>

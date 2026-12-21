@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,44 +55,15 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker')
 })
 
-describe('Fase 9 · avisos por correo y push', () => {
-  it('elige recibir los avisos por correo y en otra dirección (validada)', async () => {
-    const saved: unknown[] = []
-    mockApi({
-      'POST /api/v1/auth/refresh': () => json(session(user('ADMINISTRADOR'))),
-      'GET /api/v1/notifications/me/unread-count': () => json({ unread: 0 }),
-      'GET /api/v1/notifications/me/preferences': () => json(settings({ accountEmail: 'admin@pv.test' })),
-      'PUT /api/v1/notifications/me/preferences': (body) => {
-        saved.push(body)
-        return json(settings({ accountEmail: 'admin@pv.test', email: 'real@ejemplo.es' }))
-      },
-    })
-    renderAt('/panel/cuenta')
-    const form = await screen.findByRole('form', { name: 'Avisos por correo' }, { timeout: 15_000 })
-    expect(within(form).getByRole('checkbox', { name: 'Recibir avisos por correo' })).toBeChecked()
-    expect(within(form).getByText('Si lo dejas vacío, se enviarán a admin@pv.test.')).toBeInTheDocument()
-
-    await userEvent.type(within(form).getByLabelText('Correo para avisos (opcional)'), 'no es un correo')
-    await userEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
-    expect(await within(form).findByText('Escribe un correo válido o déjalo vacío')).toBeInTheDocument()
-    expect(saved).toHaveLength(0)
-
-    await userEvent.clear(within(form).getByLabelText('Correo para avisos (opcional)'))
-    await userEvent.type(within(form).getByLabelText('Correo para avisos (opcional)'), 'real@ejemplo.es')
-    await userEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByText('Preferencias guardadas.')).toBeInTheDocument()
-    expect(saved).toEqual([{ emailEnabled: true, pushEnabled: true, email: 'real@ejemplo.es' }])
-  }, 60_000)
-
-  it('sin correo ni push configurados en el servidor lo explica', async () => {
+describe('Fase 9 · avisos push', () => {
+  it('sin push configurado en el servidor lo explica', async () => {
     mockApi({
       'POST /api/v1/auth/refresh': () => json(session(user('TRABAJADOR'))),
       'GET /api/v1/notifications/me/unread-count': () => json({ unread: 0 }),
       'GET /api/v1/notifications/me/preferences': () => json(settings({ emailAvailable: false, pushAvailable: false })),
     })
     renderAt('/trabajador/cuenta')
-    expect(await screen.findByText('El envío de correos todavía no está configurado en el servidor.')).toBeInTheDocument()
-    expect(screen.getByText('Los avisos push todavía no están configurados en el servidor.')).toBeInTheDocument()
+    expect(await screen.findByText('Los avisos push todavía no están configurados en el servidor.')).toBeInTheDocument()
   })
 
   it('activa el push en este dispositivo y lo registra en el servidor', async () => {

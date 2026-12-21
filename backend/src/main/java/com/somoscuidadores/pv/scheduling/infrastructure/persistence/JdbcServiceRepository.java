@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.infrastructure.persistence;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceQuery;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.ServiceSummary;
 import com.somoscuidadores.pv.scheduling.application.port.input.WorkerAgendaUseCase.AgendaItem;
@@ -39,7 +40,7 @@ import org.springframework.stereotype.Repository;
 class JdbcServiceRepository implements ServiceRepository {
 
     private static final String SERVICE_COLUMNS = "id, care_recipient_id, client_id, service_type_id, scheduled_start, "
-        + "scheduled_end, end_open, address, instructions, status, cancel_reason, cancelled_at, created_by, created_at, "
+        + "scheduled_end, end_open, address, instructions, destination, status, cancel_reason, cancelled_at, created_by, created_at, "
         + "version";
     private static final String ASSIGNMENT_COLUMNS = "id, service_id, worker_id, source, status, response_note, "
         + "responded_at, created_by, created_at, closed_at";
@@ -130,15 +131,18 @@ class JdbcServiceRepository implements ServiceRepository {
     public void insert(CareService s) {
         jdbc.sql("""
                 insert into service (id, care_recipient_id, client_id, service_type_id, scheduled_start, scheduled_end,
-                                     end_open, address, instructions, status, created_by, created_at, updated_at, version)
-                values (:id, :recipient, :client, :type, :start, :end, :endOpen, :address, :instructions, :status, :by,
+                                     end_open, address, instructions, destination, status, created_by, created_at, updated_at,
+                                     version)
+                values (:id, :recipient, :client, :type, :start, :end, :endOpen, :address, :instructions, :destination,
+                        :status, :by,
                         :at, :at, 0)
                 """)
             .param("endOpen", s.schedule().endOpen())
             .param("id", s.id()).param("recipient", s.careRecipientId()).param("client", s.clientId())
             .param("type", s.serviceTypeId()).param("start", odt(s.schedule().start()))
             .param("end", odt(s.schedule().end())).param("address", s.address())
-            .param("instructions", s.instructions()).param("status", s.status().name())
+            .param("instructions", s.instructions()).param("destination", s.destination())
+            .param("status", s.status().name())
             .param("by", s.createdBy()).param("at", odt(s.createdAt()))
             .update();
     }
@@ -148,14 +152,16 @@ class JdbcServiceRepository implements ServiceRepository {
         int n = jdbc.sql("""
                 update service set service_type_id = :type, scheduled_start = :start, scheduled_end = :end,
                        end_open = :endOpen,
-                       instructions = :instructions, status = :status, cancel_reason = :reason,
+                       instructions = :instructions, destination = :destination, status = :status,
+                       cancel_reason = :reason,
                        cancelled_at = :cancelledAt, updated_at = now(), version = version + 1
                 where id = :id and version = :version
                 """)
             .param("id", s.id()).param("version", expectedVersion).param("type", s.serviceTypeId())
             .param("start", odt(s.schedule().start())).param("end", odt(s.schedule().end()))
             .param("endOpen", s.schedule().endOpen())
-            .param("instructions", s.instructions()).param("status", s.status().name())
+            .param("instructions", s.instructions()).param("destination", s.destination())
+            .param("status", s.status().name())
             .param("reason", s.cancelReason()).param("cancelledAt", odt(s.cancelledAt()))
             .update();
         if (n != 1) {
@@ -207,18 +213,53 @@ class JdbcServiceRepository implements ServiceRepository {
     @Override
     public List<AssignedService> assignedBetween(Instant from, Instant to) {
         return jdbc.sql("""
-                select s.id, a.worker_id, s.scheduled_start, s.scheduled_end, s.address, r.full_name, t.name
+                select s.id, a.worker_id, s.scheduled_start, s.scheduled_end, s.address, r.full_name, t.name,
+                       t.category, s.destination, s.instructions, c.full_name as client_name, r.phone
                 from service s
+                join client c on c.id = s.client_id
                 join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
                 join care_recipient r on r.id = s.care_recipient_id
                 join service_type t on t.id = s.service_type_id
                 where s.status = 'ASIGNADO' and s.scheduled_end > :from and s.scheduled_start < :to
+                  and (s.care_period_id is null
+                       or s.period_day = (select p.start_date from care_period p where p.id = s.care_period_id))
                 order by s.scheduled_start
                 """)
             .param("from", odt(from)).param("to", odt(to))
             .query((rs, n) -> new AssignedService(rs.getObject("id", UUID.class), rs.getObject("worker_id", UUID.class),
                 instant(rs, "scheduled_start"), instant(rs, "scheduled_end"), rs.getString("address"),
-                rs.getString("full_name"), rs.getString("name")))
+                rs.getString("full_name"), rs.getString("name"), ServiceCategory.valueOf(rs.getString("category")),
+                rs.getString("destination"), rs.getString("instructions"), rs.getString("client_name"),
+                rs.getString("phone")))
+            .list();
+    }
+
+    @Override
+    public List<UpcomingTransfer> upcomingTransfers(Instant from, Instant to) {
+        // La clave del recordatorio es la de ServiceNotices.reminderKey: servicio, trabajador e inicio (ISO, UTC)
+        return jdbc.sql("""
+                select s.id, s.scheduled_start, t.name as type_name, r.full_name as recipient_name,
+                       c.full_name as client_name, s.address, s.destination, a.worker_id, w.full_name as worker_name,
+                       (select n.created_at from notification n
+                        where n.kind = 'SERVICIO_RECORDATORIO' and n.service_id = s.id
+                          and n.dedupe_key = 'RECORDATORIO:' || s.id || ':' || a.worker_id || ':'
+                              || to_char(s.scheduled_start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                        order by n.created_at limit 1) as sent_at
+                from service s
+                join service_type t on t.id = s.service_type_id and t.category = 'TRASLADO'
+                join care_recipient r on r.id = s.care_recipient_id
+                join client c on c.id = s.client_id
+                left join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
+                left join worker w on w.id = a.worker_id
+                where s.status in ('PENDIENTE', 'OFERTADO', 'ASIGNADO')
+                  and s.scheduled_start >= :from and s.scheduled_start < :to
+                order by s.scheduled_start
+                """)
+            .param("from", odt(from)).param("to", odt(to))
+            .query((rs, n) -> new UpcomingTransfer(rs.getObject("id", UUID.class), instant(rs, "scheduled_start"),
+                rs.getString("type_name"), rs.getString("recipient_name"), rs.getString("client_name"),
+                rs.getString("address"), rs.getString("destination"), rs.getObject("worker_id", UUID.class),
+                rs.getString("worker_name"), instant(rs, "sent_at")))
             .list();
     }
 
@@ -266,7 +307,8 @@ class JdbcServiceRepository implements ServiceRepository {
     public List<AgendaItem> agendaOf(UUID workerId, Instant from, Instant to) {
         return jdbc.sql("""
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end, s.end_open,
-                       t.name as type_name, r.full_name as recipient_name, s.address, r.phone, s.instructions,
+                       t.name as type_name, t.category, s.destination, r.full_name as recipient_name, s.address, r.phone,
+                       s.instructions,
                        r.care_notes, s.status, e.actual_start, e.actual_end, tr.started_at as travel_started_at,
                        tr.arrived_at as travel_arrived_at
                 from service_assignment a
@@ -288,7 +330,8 @@ class JdbcServiceRepository implements ServiceRepository {
     public List<AgendaItem> offersOf(UUID workerId, Instant now) {
         return jdbc.sql("""
                 select s.id as service_id, a.id as assignment_id, s.scheduled_start, s.scheduled_end, s.end_open,
-                       t.name as type_name, r.full_name as recipient_name, s.address, null as phone, s.instructions,
+                       t.name as type_name, t.category, s.destination, r.full_name as recipient_name, s.address,
+                       null as phone, s.instructions,
                        s.status, null::timestamptz as actual_start, null::timestamptz as actual_end,
                        null::timestamptz as travel_started_at, null::timestamptz as travel_arrived_at
                 from service_assignment a
@@ -378,8 +421,10 @@ class JdbcServiceRepository implements ServiceRepository {
             completed(Instant from, Instant to, UUID workerId, UUID clientId, UUID serviceId) {
         return jdbc.sql("""
                 select s.id, a.id as assignment_id, a.worker_id, s.client_id, s.service_type_id, t.name as type_name,
+                       t.category,
                        r.full_name as recipient_name, w.full_name as worker_name, c.full_name as client_name,
-                       s.scheduled_start, s.scheduled_end, e.actual_start, e.actual_end
+                       s.scheduled_start, s.scheduled_end, e.actual_start, e.actual_end, s.care_recipient_id,
+                       s.address
                 from service s
                 join service_assignment a on a.service_id = s.id and a.status = 'ACTIVA'
                 join service_execution e on e.service_id = s.id and e.actual_end is not null
@@ -398,10 +443,43 @@ class JdbcServiceRepository implements ServiceRepository {
             .query((rs, n) -> new com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery
                 .CompletedService(rs.getObject("id", UUID.class), rs.getObject("assignment_id", UUID.class),
                 rs.getObject("worker_id", UUID.class), rs.getObject("client_id", UUID.class),
-                rs.getObject("service_type_id", UUID.class), rs.getString("type_name"),
-                rs.getString("recipient_name"), rs.getString("worker_name"), rs.getString("client_name"),
+                rs.getObject("service_type_id", UUID.class), ServiceCategory.valueOf(rs.getString("category")),
+                rs.getString("type_name"), rs.getString("recipient_name"), rs.getString("worker_name"), rs.getString("client_name"),
                 instant(rs, "scheduled_start"),
-                instant(rs, "scheduled_end"), instant(rs, "actual_start"), instant(rs, "actual_end")))
+                instant(rs, "scheduled_end"), instant(rs, "actual_start"), instant(rs, "actual_end"),
+                rs.getObject("care_recipient_id", UUID.class), rs.getString("address")))
+            .list();
+    }
+
+    @Override
+    public List<com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CancelledService>
+            cancelled(Instant from, Instant to, UUID workerId, UUID clientId) {
+        // El trabajador es el de la última asignación anulada al cancelar (o activa, por si acaso)
+        return jdbc.sql("""
+                select s.id, s.client_id, c.full_name as client_name, s.service_type_id, t.category,
+                       t.name as type_name, r.full_name as recipient_name, a.worker_id, w.full_name as worker_name,
+                       s.scheduled_start
+                from service s
+                join service_type t on t.id = s.service_type_id
+                join care_recipient r on r.id = s.care_recipient_id
+                join client c on c.id = s.client_id
+                left join lateral (
+                    select x.worker_id from service_assignment x
+                    where x.service_id = s.id and x.status in ('ANULADA', 'ACTIVA')
+                    order by x.closed_at desc nulls first, x.created_at desc limit 1) a on true
+                left join worker w on w.id = a.worker_id
+                where s.status = 'CANCELADO' and s.scheduled_start >= :from and s.scheduled_start < :to
+                  and (cast(:worker as uuid) is null or a.worker_id = :worker)
+                  and (cast(:client as uuid) is null or s.client_id = :client)
+                order by s.scheduled_start, s.id
+                """)
+            .param("from", odt(from)).param("to", odt(to)).param("worker", workerId).param("client", clientId)
+            .query((rs, n) -> new com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery
+                .CancelledService(rs.getObject("id", UUID.class), rs.getObject("client_id", UUID.class),
+                rs.getString("client_name"), rs.getObject("service_type_id", UUID.class),
+                ServiceCategory.valueOf(rs.getString("category")), rs.getString("type_name"),
+                rs.getString("recipient_name"), rs.getObject("worker_id", UUID.class), rs.getString("worker_name"),
+                instant(rs, "scheduled_start")))
             .list();
     }
 
@@ -409,18 +487,18 @@ class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public List<ServiceType> types(boolean includeInactive) {
-        return jdbc.sql("select id, code, name, active from service_type"
+        return jdbc.sql("select id, code, name, active, category from service_type"
                 + (includeInactive ? "" : " where active") + " order by lower(name)")
             .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
-                rs.getString("name"), rs.getBoolean("active")))
+                rs.getString("name"), rs.getBoolean("active"), ServiceCategory.valueOf(rs.getString("category"))))
             .list();
     }
 
     @Override
     public Optional<ServiceType> findType(UUID id) {
-        return jdbc.sql("select id, code, name, active from service_type where id = :id").param("id", id)
+        return jdbc.sql("select id, code, name, active, category from service_type where id = :id").param("id", id)
             .query((rs, n) -> new ServiceType(rs.getObject("id", UUID.class), rs.getString("code"),
-                rs.getString("name"), rs.getBoolean("active")))
+                rs.getString("name"), rs.getBoolean("active"), ServiceCategory.valueOf(rs.getString("category"))))
             .optional();
     }
 
@@ -432,15 +510,17 @@ class JdbcServiceRepository implements ServiceRepository {
 
     @Override
     public void insertType(ServiceType t) {
-        jdbc.sql("insert into service_type (id, code, name, active) values (:id, :code, :name, :active)")
+        jdbc.sql("insert into service_type (id, code, name, active, category) values (:id, :code, :name, :active, :cat)")
             .param("id", t.id()).param("code", t.code()).param("name", t.name()).param("active", t.active())
+            .param("cat", t.category().name())
             .update();
     }
 
     @Override
     public void updateType(ServiceType t) {
-        jdbc.sql("update service_type set name = :name, active = :active where id = :id")
+        jdbc.sql("update service_type set name = :name, active = :active, category = :cat where id = :id")
             .param("id", t.id()).param("name", t.name()).param("active", t.active())
+            .param("cat", t.category().name())
             .update();
     }
 
@@ -466,7 +546,8 @@ class JdbcServiceRepository implements ServiceRepository {
             rs.getString("recipient_name"), rs.getString("address"), rs.getString("phone"),
             rs.getString("instructions"), careNotes, ServiceStatus.valueOf(rs.getString("status")),
             instant(rs, "actual_start"), instant(rs, "actual_end"), rs.getBoolean("end_open"),
-            instant(rs, "travel_started_at"), instant(rs, "travel_arrived_at"));
+            instant(rs, "travel_started_at"), instant(rs, "travel_arrived_at"),
+            ServiceCategory.valueOf(rs.getString("category")), rs.getString("destination"));
     }
 
     private static CareService service(ResultSet rs, int n) throws SQLException {
@@ -474,7 +555,8 @@ class JdbcServiceRepository implements ServiceRepository {
             rs.getObject("client_id", UUID.class), rs.getObject("service_type_id", UUID.class),
             ServiceSchedule.fromInstants(instant(rs, "scheduled_start"), instant(rs, "scheduled_end"),
                 rs.getBoolean("end_open")),
-            rs.getString("address"), rs.getString("instructions"), ServiceStatus.valueOf(rs.getString("status")),
+            rs.getString("address"), rs.getString("instructions"), rs.getString("destination"),
+            ServiceStatus.valueOf(rs.getString("status")),
             rs.getString("cancel_reason"), instant(rs, "cancelled_at"), rs.getObject("created_by", UUID.class),
             instant(rs, "created_at"), rs.getLong("version"));
     }

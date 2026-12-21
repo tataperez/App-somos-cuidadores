@@ -109,6 +109,9 @@ export default function ServicesPage() {
           <Link to="/panel/servicios/conflictos" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
             Conflictos
           </Link>
+          <Link to="/panel/servicios/recordatorios" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
+            Recordatorios de traslados
+          </Link>
           <Link to="/panel/tipos-servicio" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
             Tipos de servicio
           </Link>
@@ -215,9 +218,12 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
   // Nunca se sabe cuándo terminará: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio»
   const [estimate, setEstimate] = useState('120')
   const [instructions, setInstructions] = useState('')
+  const [destination, setDestination] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const isTransfer = types.find((t) => t.id === (typeId || types[0]?.id))?.category === 'TRASLADO'
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -233,6 +239,7 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
       const s = await servicesApi.create({
         careRecipientId: recipient!.id, serviceTypeId: typeId || types[0].id, date, startTime,
         estimatedMinutes: Number(estimate), instructions: instructions || undefined,
+        destination: isTransfer ? destination.trim() || undefined : undefined,
       })
       navigate(`/panel/servicios/${s.id}`, { state: { created: true } })
     } catch (err) {
@@ -269,6 +276,11 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
         Fin abierto: la hora de fin la marca la trabajadora al pulsar «Finalizar servicio». La duración estimada solo
         sirve para planificar su agenda; se paga y se cobra el tiempo real.
       </p>
+      {isTransfer && (
+        <TextField label="Destino del traslado" className="sm:col-span-2" value={destination} maxLength={420}
+          hint="A dónde hay que llevar a la persona (hospital, centro de salud…). La recogida es su dirección."
+          onChange={(e) => setDestination(e.target.value)} />
+      )}
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">

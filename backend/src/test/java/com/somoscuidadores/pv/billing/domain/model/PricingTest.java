@@ -3,6 +3,7 @@ package com.somoscuidadores.pv.billing.domain.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.billing.domain.exception.SettlementStateException;
 import com.somoscuidadores.pv.shared.domain.exception.InvalidInputException;
 import java.math.BigDecimal;
@@ -115,12 +116,33 @@ class PricingTest {
     }
 
     @Test
+    void groupRatesSitBetweenTheTypeAndTheGeneralRateAndAPersonalRateWins() {
+        LocalDate d = LocalDate.parse("2026-12-01");
+        UUID client = UUID.randomUUID();
+        UUID houseType = UUID.randomUUID();
+        Rate general = rate("24.20", "0.5", "0", "0");
+        Rate houses = Rate.create(Party.TRABAJADOR, null, null, ServiceCategory.CASA, new BigDecimal("20"), null,
+            new BigDecimal("0.4"), null, null, LocalDate.parse("2026-01-01"), null);
+        Rate transfers = Rate.create(Party.TRABAJADOR, null, null, ServiceCategory.TRASLADO, new BigDecimal("22"),
+            null, new BigDecimal("0.6"), null, null, LocalDate.parse("2026-01-01"), null);
+        Rate particular = Rate.create(Party.TRABAJADOR, client, null, null, new BigDecimal("30"), null,
+            BigDecimal.ZERO, null, null, LocalDate.parse("2026-01-01"), null);
+        List<Rate> all = List.of(general, houses, transfers, particular);
+        assertThat(Pricing.resolve(all, UUID.randomUUID(), houseType, ServiceCategory.CASA, d)).contains(houses);
+        assertThat(Pricing.resolve(all, UUID.randomUUID(), houseType, ServiceCategory.TRASLADO, d)).contains(transfers);
+        assertThat(Pricing.resolve(all, UUID.randomUUID(), houseType, ServiceCategory.OTRO, d)).contains(general);
+        assertThat(Pricing.resolve(all, client, houseType, ServiceCategory.CASA, d)).contains(particular);
+        assertThatThrownBy(() -> Rate.create(Party.CLIENTE, null, houseType, ServiceCategory.CASA, BigDecimal.TEN,
+            null, BigDecimal.ZERO, null, null, d, null)).hasMessageContaining("no los dos");
+    }
+
+    @Test
     void theMostSpecificValidRateIsUsed() {
         LocalDate d = LocalDate.parse("2026-12-01");
         Rate general = rate("10", "0.2", "0", "0");
-        Rate byType = new Rate(UUID.randomUUID(), Party.TRABAJADOR, null, TYPE, BigDecimal.valueOf(11), null,
+        Rate byType = new Rate(UUID.randomUUID(), Party.TRABAJADOR, null, TYPE, null, BigDecimal.valueOf(11), null,
             BigDecimal.ZERO, null, null, LocalDate.parse("2026-01-01"), null, 0);
-        Rate byWorker = new Rate(UUID.randomUUID(), Party.TRABAJADOR, WORKER, null, BigDecimal.valueOf(12), null,
+        Rate byWorker = new Rate(UUID.randomUUID(), Party.TRABAJADOR, WORKER, null, null, BigDecimal.valueOf(12), null,
             BigDecimal.ZERO, null, null, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-11-30"), 0);
         List<Rate> all = List.of(general, byType, byWorker);
         assertThat(Pricing.resolve(all, WORKER, TYPE, d)).contains(byType); // la del trabajador ya no está vigente

@@ -183,9 +183,26 @@ class BillingIT {
         api.post("/api/v1/settlements/" + clientAId + "/approve", Map.of("version", clientA.get("version").asLong()),
             admin);
         JsonNode rate = clientRate.node();
-        assertThat(api.put("/api/v1/rates/" + rate.get("id").asString(), Map.of("hourlyAmount", 99,
-            "perKmAmount", 0.4, "validFrom", DAY.toString(), "version", rate.get("version").asLong()), admin)
-            .status()).isEqualTo(200);
+        String rateUrl = "/api/v1/rates/" + rate.get("id").asString();
+        assertThat(api.get("/api/v1/rates?party=CLIENTE", admin).body()).contains("\"usedUntil\":\"" + DAY + "\"");
+        // Ya se aplicó a servicios realizados: no se cambian sus precios hacia atrás
+        Res backwards = api.put(rateUrl, Map.of("hourlyAmount", 99, "perKmAmount", 0.4, "validFrom", DAY.toString(),
+            "version", rate.get("version").asLong()), admin);
+        assertThat(backwards.status()).isEqualTo(422);
+        assertThat(backwards.body()).contains("tarifa-en-uso");
+        assertThat(api.put(rateUrl, Map.of("hourlyAmount", 99, "perKmAmount", 0.4, "validFrom", DAY.toString(),
+            "effectiveFrom", DAY.toString(), "version", rate.get("version").asLong()), admin).status()).isEqualTo(400);
+        // Precios nuevos desde el día siguiente: la tarifa anterior se cierra y lo realizado conserva su precio
+        JsonNode successor = api.put(rateUrl, Map.of("hourlyAmount", 99, "perKmAmount", 0.4,
+            "validFrom", DAY.toString(), "effectiveFrom", DAY.plusDays(1).toString(),
+            "version", rate.get("version").asLong()), admin).node();
+        assertThat(successor.get("id").asString()).isNotEqualTo(rate.get("id").asString());
+        assertThat(successor.get("validFrom").asString()).isEqualTo(DAY.plusDays(1).toString());
+        assertThat(successor.get("hourlyAmount").decimalValue()).isEqualByComparingTo("99");
+        assertThat(jdbc.queryForObject("select valid_to::text from rate where id = ?::uuid", String.class,
+            rate.get("id").asString())).isEqualTo(DAY.toString());
+        JsonNode bill = api.get("/api/v1/billing/services/" + s1, admin).node();
+        assertThat(bill.toString()).doesNotContain("99.00");
         assertThat(api.get("/api/v1/settlements/" + clientAId, admin).node().get("total").decimalValue())
             .isEqualByComparingTo("40.00");
         assertThatThrownBy(() -> jdbc.update("update settlement_line set total = 1 where settlement_id = ?::uuid",
@@ -233,6 +250,73 @@ class BillingIT {
     }
 
     @Test
+    void housesAndTransfersHaveTheirOwnStandardRatesAndAParticularClientRateWins() {
+        JsonNode types = api.get("/api/v1/service-types", admin).node();
+        String house = null;
+        String transfer = null;
+        for (JsonNode t : types) {
+            if ("SERVICIO_CASA".equals(t.get("code").asString())) {
+                house = t.get("id").asString();
+                assertThat(t.get("category").asString()).isEqualTo("CASA");
+            }
+            if ("TRASLADO".equals(t.get("code").asString())) {
+                transfer = t.get("id").asString();
+            }
+        }
+        assertThat(house).isNotNull();
+        assertThat(transfer).isNotNull();
+        // Un tipo nuevo se crea dentro de un grupo
+        assertThat(api.post("/api/v1/service-types", Map.of("name", "Limpieza " + UUID.randomUUID().toString()
+            .substring(0, 6), "category", "CASA"), admin).node().get("category").asString()).isEqualTo("CASA");
+
+        Home standard = home("Tarifa estándar", "Calle Mayor 1");
+        Home particular = home("Tarifa particular", "Calle Mayor 2");
+        String w = worker("Grupos");
+        String day = DAY.plusDays(7).toString();
+        for (Object[] r : new Object[][] {{"CASA", 18}, {"TRASLADO", 21}}) {
+            Res created = api.post("/api/v1/rates", Map.of("party", "CLIENTE", "serviceCategory", r[0],
+                "hourlyAmount", r[1], "perKmAmount", 0.5, "validFrom", day, "validTo", day), admin);
+            assertThat(created.status()).as(created.body()).isEqualTo(201);
+            assertThat(created.node().get("categoryName").asString()).isNotBlank();
+        }
+        assertThat(api.post("/api/v1/rates", Map.of("party", "CLIENTE", "serviceCategory", "CASA",
+            "serviceTypeId", house, "hourlyAmount", 1, "perKmAmount", 0, "validFrom", day), admin).status())
+            .isEqualTo(400);
+        assertThat(api.post("/api/v1/rates", Map.of("party", "CLIENTE", "serviceCategory", "CASA",
+            "hourlyAmount", 19, "perKmAmount", 0.5, "validFrom", day), admin).status()).isEqualTo(409);
+        assertThat(api.post("/api/v1/rates", Map.of("party", "CLIENTE", "partyId", particular.clientId,
+            "hourlyAmount", 30, "perKmAmount", 0.5, "validFrom", day, "validTo", day), admin).status()).isEqualTo(201);
+
+        String houseA = serviceOn(standard, house, day, "09:00", "11:00", w);
+        String transferA = serviceOn(standard, transfer, day, "12:00", "14:00", w);
+        String houseB = serviceOn(particular, house, day, "15:00", "17:00", w);
+        clock.set(ZonedDateTime.of(DAY.plusDays(7), LocalTime.parse("20:00"), BusinessTime.ZONE).toInstant());
+        for (String[] s : new String[][] {{houseA, "09:00", "11:00"}, {transferA, "12:00", "14:00"},
+            {houseB, "15:00", "17:00"}}) {
+            Res r = api.put("/api/v1/services/" + s[0] + "/execution", Map.of("date", day, "startTime", s[1],
+                "endTime", s[2], "reason", "Parte en papel"), admin);
+            assertThat(r.status()).as(r.body()).isEqualTo(200);
+        }
+        assertThat(clientTotal(houseA)).isEqualByComparingTo("36.00");    // 2 h × 18 € (casas)
+        assertThat(clientTotal(transferA)).isEqualByComparingTo("42.00"); // 2 h × 21 € (traslados)
+        assertThat(clientTotal(houseB)).isEqualByComparingTo("60.00");    // 2 h × 30 € (tarifa particular)
+    }
+
+    private java.math.BigDecimal clientTotal(String serviceId) {
+        return api.get("/api/v1/billing/services/" + serviceId, admin).node().get("client").get("line").get("total")
+            .decimalValue();
+    }
+
+    private String serviceOn(Home h, String type, String date, String from, String to, String workerId) {
+        Res r = api.post("/api/v1/services", Map.of("careRecipientId", h.recipientId, "serviceTypeId", type,
+            "date", date, "startTime", from, "endTime", to), admin);
+        assertThat(r.status()).as(r.body()).isEqualTo(201);
+        assertThat(api.post("/api/v1/services/" + r.text("id") + "/assign", Map.of("workerId", workerId), admin)
+            .status()).isEqualTo(200);
+        return r.text("id");
+    }
+
+    @Test
     void ratesCannotOverlapHolidaysAreManagedAndOnlyAdministrationSeesMoney() {
         Res overlap = api.post("/api/v1/rates", Map.of("party", "TRABAJADOR", "hourlyAmount", 15, "perKmAmount", 0.3,
             "validFrom", DAY.toString()), admin);
@@ -255,6 +339,109 @@ class BillingIT {
         String coord = api.login(email, PWD);
         assertThat(api.get("/api/v1/rates?party=CLIENTE", coord).status()).isEqualTo(403);
         assertThat(api.get("/api/v1/settlements", coord).status()).isEqualTo(403);
+    }
+
+    @Test
+    void housesAreConsolidatedByWeekAndMonthAndTheMonthlyControlCountsEachServiceOnce() {
+        String house = typeByCode("SERVICIO_CASA");
+        String transfer = typeByCode("TRASLADO");
+        String w = worker("Casas");
+        LocalDate monday = DAY.plusDays(40).with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
+        Home[] homes = new Home[5];
+        for (int i = 0; i < 5; i++) {
+            homes[i] = home("Casa " + (i + 1), "Calle de las Casas " + (i + 1));
+        }
+        // Semana 1: cinco casas distintas, 3 h + 2 h 30 + 2 h + 3 h 30 + 2 h = 13 h; semana 2: la primera casa otra vez (1 h)
+        String[][] visits = {
+            {"0", "0", "09:00", "12:00"}, {"1", "1", "09:00", "11:30"}, {"2", "2", "09:00", "11:00"},
+            {"3", "3", "09:00", "12:30"}, {"4", "4", "09:00", "11:00"}, {"0", "7", "09:00", "10:00"}};
+        List<String> done = new java.util.ArrayList<>();
+        for (String[] v : visits) {
+            String date = monday.plusDays(Integer.parseInt(v[1])).toString();
+            done.add(serviceOn(homes[Integer.parseInt(v[0])], house, date, v[2], v[3], w));
+        }
+        String trip = serviceOn(homes[2], transfer, monday.plusDays(2).toString(), "15:00", "16:00", w);
+        done.add(trip);
+        String cancelled = serviceOn(homes[4], house, monday.plusDays(3).toString(), "16:00", "17:00", w);
+        assertThat(api.post("/api/v1/services/" + cancelled + "/cancel", Map.of("reason", "La familia lo anula"), admin)
+            .status()).isEqualTo(200);
+        clock.set(ZonedDateTime.of(monday.plusDays(10), LocalTime.parse("20:00"), BusinessTime.ZONE).toInstant());
+        for (int i = 0; i < visits.length; i++) {
+            String date = monday.plusDays(Integer.parseInt(visits[i][1])).toString();
+            Res r = api.put("/api/v1/services/" + done.get(i) + "/execution", Map.of("date", date,
+                "startTime", visits[i][2], "endTime", visits[i][3], "reason", "Parte en papel"), admin);
+            assertThat(r.status()).as(r.body()).isEqualTo(200);
+        }
+        assertThat(api.put("/api/v1/services/" + trip + "/execution", Map.of("date", monday.plusDays(2).toString(),
+            "startTime", "15:00", "endTime", "16:00", "reason", "Parte en papel"), admin).status()).isEqualTo(200);
+
+        String period = "from=" + monday + "&to=" + monday.plusDays(13) + "&workerId=" + w;
+        JsonNode r = api.get("/api/v1/reports/control?" + period, admin).node();
+        JsonNode totals = r.get("totals");
+        assertThat(totals.get("done").asInt()).isEqualTo(7);
+        assertThat(totals.get("cancelled").asInt()).isEqualTo(1);
+        assertThat(totals.get("minutes").asInt()).isEqualTo(15 * 60);
+        // Importe facturable: exactamente la suma de lo que se cobra por cada servicio (nada dos veces)
+        java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+        for (String s : done) {
+            sum = sum.add(clientTotal(s));
+        }
+        assertThat(totals.get("billable").decimalValue()).isEqualByComparingTo(sum);
+        JsonNode houses = r.get("houses");
+        assertThat(houses.get("houses").asInt()).isEqualTo(5);
+        assertThat(houses.get("visits").asInt()).isEqualTo(6);
+        assertThat(houses.get("minutes").asInt()).isEqualTo(14 * 60);
+        assertThat(houses.get("visitList")).hasSize(6);
+        JsonNode week1 = houses.get("weeks").get(0);
+        assertThat(week1.get("weekStart").asString()).isEqualTo(monday.toString());
+        assertThat(week1.get("houses").asInt()).isEqualTo(5);
+        assertThat(week1.get("visits").asInt()).isEqualTo(5);
+        assertThat(week1.get("minutes").asInt()).isEqualTo(13 * 60); // el total de la semana: 13 h
+        JsonNode week2 = houses.get("weeks").get(1);
+        assertThat(week2.get("houses").asInt()).isEqualTo(1);
+        assertThat(week2.get("minutes").asInt()).isEqualTo(60);
+        JsonNode first = houses.get("byHouse").get(0);
+        assertThat(first.get("recipientName").asString()).isEqualTo("Persona Casa 1");
+        assertThat(first.get("visits").asInt()).isEqualTo(2);
+        assertThat(first.get("minutes").asInt()).isEqualTo(4 * 60);
+        // Por grupo: casas y traslados por separado
+        java.util.Map<String, JsonNode> byCategory = new java.util.HashMap<>();
+        r.get("categories").forEach(c -> byCategory.put(c.get("key").asString(), c.get("figures")));
+        assertThat(byCategory.get("CASA").get("done").asInt()).isEqualTo(6);
+        assertThat(byCategory.get("CASA").get("cancelled").asInt()).isEqualTo(1);
+        assertThat(byCategory.get("TRASLADO").get("done").asInt()).isEqualTo(1);
+        // Histórico mensual: la suma de los meses es el total
+        int months = 0;
+        for (JsonNode m : r.get("months")) {
+            months += m.get("figures").get("done").asInt();
+        }
+        assertThat(months).isEqualTo(7);
+        // Filtros: grupo y cliente
+        JsonNode trips = api.get("/api/v1/reports/control?" + period + "&category=TRASLADO", admin).node();
+        assertThat(trips.get("totals").get("done").asInt()).isEqualTo(1);
+        assertThat(trips.get("houses").get("visits").asInt()).isZero();
+        JsonNode oneClient = api.get("/api/v1/reports/control?" + period + "&clientId=" + homes[0].clientId, admin).node();
+        assertThat(oneClient.get("totals").get("done").asInt()).isEqualTo(2);
+        assertThat(api.get("/api/v1/reports/control?from=" + monday + "&to=" + monday.minusDays(1), admin).status())
+            .isEqualTo(400);
+
+        // La coordinación ve lo operativo, pero no el dinero
+        String email = "c-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        api.post("/api/v1/users", Map.of("email", email, "fullName", "Coordinación", "role", "COORDINADOR",
+            "password", PWD), admin);
+        JsonNode coord = api.get("/api/v1/reports/control?" + period, api.login(email, PWD)).node();
+        assertThat(coord.get("includesMoney").asBoolean()).isFalse();
+        assertThat(coord.get("totals").get("done").asInt()).isEqualTo(7);
+        assertThat(coord.get("totals").has("billable") && !coord.get("totals").get("billable").isNull()).isFalse();
+    }
+
+    private String typeByCode(String code) {
+        for (JsonNode t : api.get("/api/v1/service-types", admin).node()) {
+            if (code.equals(t.get("code").asString())) {
+                return t.get("id").asString();
+            }
+        }
+        throw new AssertionError("Sin tipo " + code);
     }
 
     // ------------------------------------------------------------------ utilidades

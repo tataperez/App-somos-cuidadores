@@ -137,9 +137,9 @@ class SchedulingDomainTest {
 
     @Test
     void serviceTypeCodeIsDerivedFromName() {
-        assertThat(ServiceType.create("  Paseo por el parque  ").code()).isEqualTo("PASEO_POR_EL_PARQUE");
-        assertThat(ServiceType.create("Acompañamiento médico").code()).isEqualTo("ACOMPANAMIENTO_MEDICO");
-        assertThatThrownBy(() -> ServiceType.create("¡!")).isInstanceOf(InvalidInputException.class);
+        assertThat(ServiceType.create("  Paseo por el parque  ", null).code()).isEqualTo("PASEO_POR_EL_PARQUE");
+        assertThat(ServiceType.create("Acompañamiento médico", null).code()).isEqualTo("ACOMPANAMIENTO_MEDICO");
+        assertThatThrownBy(() -> ServiceType.create("¡!", null)).isInstanceOf(InvalidInputException.class);
     }
 
     @org.junit.jupiter.api.Test

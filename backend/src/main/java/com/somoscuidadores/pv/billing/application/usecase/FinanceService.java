@@ -64,10 +64,11 @@ public class FinanceService implements ServiceBillingQuery, FinanceReportUseCase
     }
 
     /** Cliente y trabajador de cada servicio: la línea liquidada si la hay; si no, la provisional. */
-    private record Priced(CompletedService service, PartyBilling client, PartyBilling worker) {
+    record Priced(CompletedService service, PartyBilling client, PartyBilling worker) {
     }
 
-    private Map<UUID, Priced> priced(List<CompletedService> services) {
+    /** Cada servicio con lo que se cobra y se paga: lo liquidado si ya está en una liquidación; si no, el cálculo. */
+    Map<UUID, Priced> priced(List<CompletedService> services) {
         Map<UUID, ActiveLine> clientLines = new HashMap<>();
         Map<UUID, ActiveLine> workerLines = new HashMap<>();
         List<UUID> ids = services.stream().map(CompletedService::serviceId).toList();

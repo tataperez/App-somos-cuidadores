@@ -19,9 +19,9 @@ class DeliveryTest {
     }
 
     @Test
-    void noLongerAvailableIsNotEmailed() {
-        assertThat(NotificationKind.SERVICIO_NO_DISPONIBLE.byEmail()).isFalse();
-        assertThat(NotificationKind.SERVICIO_DISPONIBLE.byEmail()).isTrue();
-        assertThat(NotificationKind.SERVICIO_RECORDATORIO.byEmail()).isTrue();
+    void onlyTheWelcomeGoesByEmailWorkNoticesStayInTheApp() {
+        for (NotificationKind k : NotificationKind.values()) {
+            assertThat(k.byEmail()).as(k.name()).isEqualTo(k == NotificationKind.BIENVENIDA);
+        }
     }
 }

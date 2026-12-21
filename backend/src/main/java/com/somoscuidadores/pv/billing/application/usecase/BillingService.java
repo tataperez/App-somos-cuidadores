@@ -1,5 +1,7 @@
 package com.somoscuidadores.pv.billing.application.usecase;
 
+import com.somoscuidadores.pv.billing.domain.model.Pricing;
+import com.somoscuidadores.pv.billing.domain.exception.RateInUseException;
 import com.somoscuidadores.pv.audit.application.port.input.RecordAuditEventUseCase;
 import com.somoscuidadores.pv.audit.domain.model.AuditEvent;
 import com.somoscuidadores.pv.billing.application.port.input.ManageRatesUseCase;
@@ -42,6 +44,8 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
 
     static final String RATE = "TARIFA";
     static final String SETTLEMENT = "LIQUIDACION";
+    private static final java.time.format.DateTimeFormatter DMY =
+        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final RateRepository rates;
     private final SettlementRepository settlements;
@@ -65,7 +69,9 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
     @Override
     @Transactional(readOnly = true)
     public List<RateView> rates(Party party) {
-        return rates.views(party);
+        return rates.views(party).stream()
+            .map(v -> new RateView(v.rate(), v.partyName(), v.typeName(), lastUsedDay(v.rate()).orElse(null)))
+            .toList();
     }
 
     @Override
@@ -74,25 +80,92 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
         if (in.party() == null) {
             throw new InvalidInputException("campo-obligatorio", "Indica si la tarifa es de cliente o de trabajador.");
         }
-        Rate r = Rate.create(in.party(), in.partyId(), in.serviceTypeId(), in.hourlyAmount(),
+        Rate r = Rate.create(in.party(), in.partyId(), in.serviceTypeId(), in.serviceCategory(), in.hourlyAmount(),
             in.weekendHourlyAmount(), in.perKmAmount(), in.nightPct(), in.holidayPct(), in.validFrom(), in.validTo());
         rates.insert(r, actor.userId());
         record(actor, "TARIFA_CREADA", RATE, r.id().toString(), rateFields(r));
-        return rates.view(r.id()).orElseThrow();
+        return view(r.id());
     }
 
     @Override
     @Transactional
     public RateView update(UUID rateId, long expectedVersion, RateInput in, Actor actor) {
         Rate current = rates.findById(rateId).orElseThrow(RateNotFoundException::new);
+        if (current.version() != expectedVersion) {
+            throw new OptimisticLockingFailureException("versión desactualizada");
+        }
         Rate next = current.withValues(in.hourlyAmount(), in.weekendHourlyAmount(), in.perKmAmount(),
             in.nightPct(), in.holidayPct(), in.validFrom(), in.validTo());
+        Optional<LocalDate> used = lastUsedDay(current);
+        if (in.effectiveFrom() != null) {
+            return changePricesFrom(current, next, in.effectiveFrom(), used, actor);
+        }
+        if (used.isPresent()) {
+            LocalDate u = used.get();
+            if (!next.samePrices(current) || !next.validFrom().equals(current.validFrom())) {
+                throw new RateInUseException("Esta tarifa ya se aplicó a servicios realizados hasta el "
+                    + u.format(DMY) + ". Para no cambiar lo ya realizado, indica desde qué fecha valen los precios "
+                    + "nuevos (posterior a esa).");
+            }
+            if (next.validTo() != null && next.validTo().isBefore(u)) {
+                throw new RateInUseException("No puede terminar antes del " + u.format(DMY)
+                    + ": hay servicios realizados con esta tarifa hasta ese día.");
+            }
+        }
         Map<String, Object> changes = Changes.diff(rateFields(current), rateFields(next), Set.of());
         if (!changes.isEmpty()) {
             rates.update(next, expectedVersion);
             record(actor, "TARIFA_MODIFICADA", RATE, rateId.toString(), changes);
         }
-        return rates.view(rateId).orElseThrow();
+        return view(rateId);
+    }
+
+    /** Cierra la tarifa el día anterior a {@code from} y crea otra igual con los precios nuevos desde ese día. */
+    private RateView changePricesFrom(Rate current, Rate next, LocalDate from, Optional<LocalDate> used, Actor actor) {
+        if (!from.isAfter(current.validFrom()) || (current.validTo() != null && from.isAfter(current.validTo()))) {
+            throw new InvalidInputException("fecha-cambio-invalida", "La fecha de los precios nuevos debe estar "
+                + "dentro de la vigencia de la tarifa y ser posterior a su inicio ("
+                + current.validFrom().format(DMY) + ").");
+        }
+        if (used.isPresent() && !from.isAfter(used.get())) {
+            throw new RateInUseException("Hay servicios realizados con esta tarifa hasta el "
+                + used.get().format(DMY) + ": los precios nuevos deben empezar después de ese día.");
+        }
+        Rate closed = current.withValues(current.hourlyAmount(), current.weekendHourlyAmount(),
+            current.perKmAmount(), current.nightPct(), current.holidayPct(), current.validFrom(), from.minusDays(1));
+        Rate successor = Rate.create(current.party(), current.partyId(), current.serviceTypeId(),
+            current.serviceCategory(), next.hourlyAmount(), next.weekendHourlyAmount(), next.perKmAmount(),
+            next.nightPct(), next.holidayPct(), from, next.validTo() != null ? next.validTo() : current.validTo());
+        rates.update(closed, current.version());
+        rates.insert(successor, actor.userId());
+        record(actor, "TARIFA_PRECIOS_NUEVOS", RATE, successor.id().toString(), Changes.fields(
+            "tarifaAnterior", current.id().toString(), "anteriorHasta", closed.validTo().toString(),
+            "precioHora", successor.hourlyAmount().toPlainString(),
+            "precioKm", successor.perKmAmount().toPlainString(), "desde", from.toString()));
+        return view(successor.id());
+    }
+
+    private RateView view(UUID rateId) {
+        RateView v = rates.view(rateId).orElseThrow();
+        return new RateView(v.rate(), v.partyName(), v.typeName(), lastUsedDay(v.rate()).orElse(null));
+    }
+
+    /** Último día (hasta hoy) con un servicio realizado al que se le aplica esta tarifa. */
+    private Optional<LocalDate> lastUsedDay(Rate r) {
+        LocalDate today = LocalDate.now(clock.withZone(BusinessTime.ZONE));
+        LocalDate to = r.validTo() == null || r.validTo().isAfter(today) ? today : r.validTo();
+        if (to.isBefore(r.validFrom())) {
+            return Optional.empty();
+        }
+        UUID worker = r.party() == Party.TRABAJADOR ? r.partyId() : null;
+        UUID client = r.party() == Party.CLIENTE ? r.partyId() : null;
+        List<Rate> all = rates.rates(r.party());
+        return completed.completed(r.validFrom(), to, worker, client).stream()
+            .filter(c -> Pricing.resolve(all, r.party() == Party.TRABAJADOR ? c.workerId() : c.clientId(),
+                    c.serviceTypeId(), c.category(), c.scheduledStart().atZone(BusinessTime.ZONE).toLocalDate())
+                .map(x -> x.id().equals(r.id())).orElse(false))
+            .map(c -> c.scheduledStart().atZone(BusinessTime.ZONE).toLocalDate())
+            .max(java.util.Comparator.naturalOrder());
     }
 
     @Override
@@ -311,7 +384,8 @@ public class BillingService implements ManageRatesUseCase, ManageSettlementsUseC
     }
 
     private static Map<String, Object> rateFields(Rate r) {
-        return Changes.fields("tipo", r.party().name(), "precioHora", r.hourlyAmount().toPlainString(),
+        return Changes.fields("tipo", r.party().name(), "grupo",
+            r.serviceCategory() == null ? null : r.serviceCategory().label(), "precioHora", r.hourlyAmount().toPlainString(),
             "precioHoraFinDeSemana", r.weekendHourlyAmount() == null ? null : r.weekendHourlyAmount().toPlainString(),
             "precioKm", r.perKmAmount().toPlainString(), "nocturnoPct", r.nightPct().toPlainString(),
             "festivoPct", r.holidayPct().toPlainString(), "desde", r.validFrom().toString(),

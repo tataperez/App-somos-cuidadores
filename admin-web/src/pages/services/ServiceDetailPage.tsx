@@ -150,7 +150,8 @@ export default function ServiceDetailPage() {
                   {s.overnight && ' (termina al día siguiente)'} · {Math.round(s.durationMinutes / 6) / 10} h</>
               )}
             </dd>
-            <dt className="text-ink/70">Dirección</dt><dd>{s.address}</dd>
+            <dt className="text-ink/70">{s.destination || s.typeCategory === 'TRASLADO' ? 'Recogida' : 'Dirección'}</dt><dd>{s.address}</dd>
+            {(s.destination || s.typeCategory === 'TRASLADO') && (<><dt className="text-ink/70">Destino</dt><dd>{s.destination ?? 'Sin indicar'}</dd></>)}
             <dt className="text-ink/70">Cliente</dt>
             <dd><Link className="text-brand underline" to={`/panel/clientes/${s.recipient.clientId}`}>{s.recipient.clientName}</Link></dd>
             <dt className="text-ink/70">Teléfono</dt><dd>{s.recipient.phone ?? '—'}</dd>
@@ -326,10 +327,14 @@ function EditForm({ service, busy, onSave, onCancel }: {
   // Todos los servicios son de fin abierto; uno antiguo con hora de fin pasa a estimar su duración prevista
   const [estimate, setEstimate] = useState(String(Math.min(720, Math.max(15, service.durationMinutes ?? 120))))
   const [instructions, setInstructions] = useState(service.instructions ?? '')
+  const [destination, setDestination] = useState(service.destination ?? '')
+  const category = types.find((t) => t.id === typeId)?.category ?? (typeId === service.serviceTypeId ? service.typeCategory : undefined)
+  const isTransfer = category === 'TRASLADO' || !!service.destination
   const submit = (e: FormEvent) => {
     e.preventDefault()
     onSave({ careRecipientId: service.recipient.id, serviceTypeId: typeId, date, startTime,
-      estimatedMinutes: Number(estimate), instructions: instructions || undefined })
+      estimatedMinutes: Number(estimate), instructions: instructions || undefined,
+      destination: isTransfer ? destination.trim() || undefined : undefined })
   }
   return (
     <form onSubmit={submit} aria-label="Editar servicio" className="grid gap-4 sm:grid-cols-2">
@@ -347,6 +352,11 @@ function EditForm({ service, busy, onSave, onCancel }: {
         </SelectField>
       </div>
       <p className="text-sm text-muted sm:col-span-2">Fin abierto: la hora de fin la marca la trabajadora al finalizar; la estimación solo sirve para planificar.</p>
+      {isTransfer && (
+        <TextField label="Destino del traslado" className="sm:col-span-2" value={destination} maxLength={420}
+          hint="A dónde hay que llevar a la persona (hospital, centro de salud…). La recogida es su dirección."
+          onChange={(e) => setDestination(e.target.value)} />
+      )}
       <TextArea label="Instrucciones para el trabajador" className="sm:col-span-2" value={instructions}
         onChange={(e) => setInstructions(e.target.value)} />
       <div className="flex flex-wrap gap-3 sm:col-span-2">
@@ -362,7 +372,8 @@ function AssignmentList({ items, label }: { items: ServiceDetail['assignments'];
     <ul className="mt-4 divide-y divide-ink/10 text-sm" aria-label={label}>
       {items.map((a) => (
         <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
-          <span>{a.workerName} · {a.source === 'DIRECTA' ? 'asignación directa' : 'propuesta'}{a.responseNote && ` · «${a.responseNote}»`}</span>
+          <span>{a.workerName} · {a.source === 'DIRECTA' ? 'asignación directa' : 'propuesta'}
+            {a.responseNote && (a.status === 'DESISTIDA' ? ` · motivo: «${a.responseNote}»` : ` · «${a.responseNote}»`)}</span>
           <span className="text-ink/70">{ASSIGNMENT_STATUS_LABEL[a.status]}</span>
         </li>
       ))}

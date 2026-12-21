@@ -22,6 +22,9 @@ const ServiceDetailPage = lazy(() => import('./pages/services/ServiceDetailPage'
 const ServicesPage = lazy(() => import('./pages/services/ServicesPage'))
 const ServiceTypesPage = lazy(() => import('./pages/services/ServiceTypesPage'))
 const ConflictsPage = lazy(() => import('./pages/services/ConflictsPage'))
+const RemindersPage = lazy(() => import('./pages/services/RemindersPage'))
+const CarePeriodsPage = lazy(() => import('./pages/hospital/CarePeriodsPage'))
+const CarePeriodDetailPage = lazy(() => import('./pages/hospital/CarePeriodDetailPage'))
 const MileagePage = lazy(() => import('./pages/mileage/MileagePage'))
 const RatesPage = lazy(() => import('./pages/billing/RatesPage'))
 const SettlementsPage = lazy(() => import('./pages/billing/SettlementsPage'))
@@ -42,6 +45,7 @@ function OfficeLayout() {
       nav={[
         { to: '/panel', label: 'Inicio' },
         { to: '/panel/servicios', label: 'Servicios', show: can('SERVICIOS_GESTIONAR') },
+        { to: '/panel/hospitalaria', label: 'Hospitalaria', show: can('SERVICIOS_GESTIONAR') },
         { to: '/panel/kilometros', label: 'Kilómetros', show: can('SERVICIOS_GESTIONAR') },
         { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR') },
         { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
@@ -96,7 +100,10 @@ export function AppRoutes() {
         />
         <Route path="servicios" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServicesPage /></RequirePermission>} />
         <Route path="servicios/conflictos" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ConflictsPage /></RequirePermission>} />
+        <Route path="servicios/recordatorios" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><RemindersPage /></RequirePermission>} />
         <Route path="servicios/:id" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceDetailPage /></RequirePermission>} />
+        <Route path="hospitalaria" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><CarePeriodsPage /></RequirePermission>} />
+        <Route path="hospitalaria/:id" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><CarePeriodDetailPage /></RequirePermission>} />
         <Route path="kilometros" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><MileagePage /></RequirePermission>} />
         <Route path="tipos-servicio" element={<RequirePermission permission="SERVICIOS_GESTIONAR"><ServiceTypesPage /></RequirePermission>} />
         <Route path="clientes" element={<RequirePermission permission="CLIENTES_GESTIONAR"><ClientsPage /></RequirePermission>} />

@@ -205,14 +205,12 @@ class NotificationDeliveryIT {
     }
 
     @Test
-    void emailAndEncryptedPushReachTheWorkerOnceWithALinkToTheApp() throws Exception {
+    void encryptedPushReachesTheWorkerOnceAndWorkNoticesDoNotGoByEmail() throws Exception {
         Worker ana = worker("Ana");
         WebPushTestKeys browser = WebPushTestKeys.generate();
         String device = UUID.randomUUID().toString();
 
         JsonNode prefs = api.get("/api/v1/notifications/me/preferences", ana.token).node();
-        assertThat(prefs.get("emailEnabled").asBoolean()).isTrue();
-        assertThat(prefs.get("emailAvailable").asBoolean()).isTrue();
         assertThat(prefs.get("pushAvailable").asBoolean()).isTrue();
         assertThat(prefs.get("accountEmail").asString()).isEqualTo(ana.email);
         assertThat(api.get("/api/v1/notifications/push/public-key", ana.token).text("publicKey"))
@@ -229,19 +227,12 @@ class NotificationDeliveryIT {
 
         String s = service("10:00", "12:00");
         api.post("/api/v1/services/" + s + "/publish", null, admin);
-        assertThat(deliveryStatuses(s, ana)).containsOnly("PENDIENTE").hasSize(2); // correo y push
+        // Solo push: la comunicación de los servicios es en la app, no por correo
+        assertThat(deliveryStatuses(s, ana)).containsExactly("PENDIENTE");
+        assertThat(status(s, ana, "SERVICIO_DISPONIBLE", "CORREO")).isNull();
 
         deliveries.deliverDue();
-
-        // Correo: al correo de la cuenta, con el texto del aviso y el enlace a la app
-        List<String[]> mails = email.to(ana.email);
-        assertThat(mails).hasSize(1);
-        assertThat(mails.get(0)[1]).isEqualTo("Nuevo servicio disponible - Somos Cuidadores");
-        assertThat(mails.get(0)[2]).contains("Hora de recogida: 10:00 a 12:00").contains("Dirección de recogida: Calle Sol 7")
-            .contains("Fecha: ");
-        assertThat(mails.get(0)[2]).startsWith("Hola, " + ana.name + ":")
-            .contains("Dolores Avisos").contains("Ábrelo en la aplicación: https://app.pv.test/trabajador")
-            .doesNotContain("null");
+        assertThat(email.to(ana.email)).isEmpty();
 
         // Push: cifrado para el navegador, con VAPID válido para ese servicio push
         List<PushService.Received> pushes = PUSH.at(device);
@@ -270,34 +261,33 @@ class NotificationDeliveryIT {
         deliveries.deliverDue();
         api.post("/api/v1/services/" + s + "/publish", null, admin);
         deliveries.deliverDue();
-        assertThat(email.to(ana.email)).hasSize(1);
         assertThat(PUSH.at(device)).hasSize(1);
 
-        // Si el navegador ya no tiene la suscripción (410), se borra y no se insiste
+        // Si el navegador ya no tiene la suscripción (410), se borra y no se insiste; el aviso sigue en la app
         PUSH.status().set(410);
         String s2 = service("15:00", "16:00");
         api.post("/api/v1/services/" + s2 + "/publish", null, admin);
         deliveries.deliverDue();
         assertThat(api.get("/api/v1/notifications/me/preferences", ana.token).node().get("devices").asInt()).isZero();
-        assertThat(deliveryStatus(s2, ana, "PUSH")).isEqualTo("CANCELADO");
-        assertThat(deliveryStatus(s2, ana, "CORREO")).isEqualTo("ENVIADO");
+        assertThat(status(s2, ana, "SERVICIO_DISPONIBLE", "PUSH")).isEqualTo("CANCELADO");
+        assertThat(api.get("/api/v1/notifications/me", ana.token).body()).contains(s2);
+        assertThat(email.to(ana.email)).isEmpty();
     }
 
     @Test
     void aFailingProviderIsRetriedWithGrowingWaitsAndFinallyMarkedFailed() {
-        Worker beto = worker("Beto");
+        // El único correo que queda es la bienvenida (el acceso a la app): se reintenta igual que antes
         email.down.set(true);
         Instant t0 = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS); // precisión de PostgreSQL
         clock.set(t0);
-        String s = service("10:00", "12:00");
-        api.post("/api/v1/services/" + s + "/publish", null, admin);
+        String mail = newWorkerWithAccess("Beto");
 
         List<Duration> waits = List.of(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(30),
             Duration.ofHours(2), Duration.ofHours(6));
         Instant now = t0;
         for (int attempt = 1; attempt <= 5; attempt++) {
             deliveries.deliverDue();
-            Map<String, Object> d = delivery(s, beto, "CORREO");
+            Map<String, Object> d = welcomeDelivery(mail);
             assertThat(d.get("status")).isEqualTo("PENDIENTE");
             assertThat(d.get("attempts")).isEqualTo(attempt);
             assertThat(d.get("last_error").toString()).contains("SMTP no disponible");
@@ -306,29 +296,29 @@ class NotificationDeliveryIT {
             // Antes de tiempo no se reintenta
             clock.set(next.minusSeconds(1));
             deliveries.deliverDue();
-            assertThat(delivery(s, beto, "CORREO").get("attempts")).isEqualTo(attempt);
+            assertThat(welcomeDelivery(mail).get("attempts")).isEqualTo(attempt);
             now = next;
             clock.set(now);
         }
         deliveries.deliverDue(); // 6.º intento
-        assertThat(delivery(s, beto, "CORREO").get("status")).isEqualTo("FALLIDO");
-        assertThat(email.to(beto.email)).isEmpty();
+        assertThat(welcomeDelivery(mail).get("status")).isEqualTo("FALLIDO");
+        assertThat(email.to(mail)).isEmpty();
 
         // Si el proveedor vuelve antes de agotar los intentos, sale en el siguiente
-        String s2 = service("15:00", "16:00");
-        api.post("/api/v1/services/" + s2 + "/publish", null, admin);
+        String mail2 = newWorkerWithAccess("Carla");
         deliveries.deliverDue();
         email.down.set(false);
         clock.set(clock.instant().plus(Duration.ofMinutes(1)));
         deliveries.deliverDue();
-        assertThat(delivery(s2, beto, "CORREO").get("status")).isEqualTo("ENVIADO");
-        assertThat(email.to(beto.email)).hasSize(1);
+        assertThat(welcomeDelivery(mail2).get("status")).isEqualTo("ENVIADO");
+        assertThat(email.to(mail2)).extracting(m -> m[1]).containsExactly(WELCOME_SUBJECT);
     }
 
     @Test
     void pendingSendsThatNoLongerMakeSenseAreCancelled() {
         Worker ana = worker("Ana");
         Worker beto = worker("Beto");
+        subscribe(ana, PUSH.endpoint(UUID.randomUUID().toString()), WebPushTestKeys.generate());
         subscribe(beto, PUSH.endpoint(UUID.randomUUID().toString()), WebPushTestKeys.generate());
         String s = service("10:00", "12:00");
         api.post("/api/v1/services/" + s + "/publish", null, admin);
@@ -336,48 +326,48 @@ class NotificationDeliveryIT {
         // Ana acepta antes de que salgan los envíos: el «disponible» pendiente de Beto ya no sale
         Res r = api.post("/api/v1/workers/me/offers/" + offerId(ana, s) + "/accept", Map.of(), ana.token);
         assertThat(r.status()).as(r.body()).isEqualTo(200);
-        assertThat(status(s, beto, "SERVICIO_DISPONIBLE", "CORREO")).isEqualTo("CANCELADO");
         assertThat(status(s, beto, "SERVICIO_DISPONIBLE", "PUSH")).isEqualTo("CANCELADO");
-        // «Ya no disponible»: en la app y por push, pero no por correo
         assertThat(status(s, beto, "SERVICIO_NO_DISPONIBLE", "PUSH")).isEqualTo("PENDIENTE");
-        assertThat(status(s, beto, "SERVICIO_NO_DISPONIBLE", "CORREO")).isNull();
-        // La confirmación de Ana y el aviso a la oficina sí salen
-        assertThat(status(s, ana, "SERVICIO_CONFIRMADO", "CORREO")).isEqualTo("PENDIENTE");
+        assertThat(status(s, ana, "SERVICIO_CONFIRMADO", "PUSH")).isEqualTo("PENDIENTE");
+        // Nada por correo: ni a los trabajadores ni a la oficina
+        assertThat(status(s, ana, "SERVICIO_CONFIRMADO", "CORREO")).isNull();
         deliveries.deliverDue();
-        assertThat(email.to(ana.email)).extracting(m -> m[1]).containsExactly("Servicio confirmado");
-        assertThat(email.to("jefa@pv.test")).extracting(m -> m[1]).contains(ana.name + " ha aceptado un servicio");
+        assertThat(email.to(ana.email)).isEmpty();
         assertThat(email.to(beto.email)).isEmpty();
+        assertThat(email.to("jefa@pv.test")).noneMatch(m -> m[1].contains("ha aceptado un servicio"));
+        assertThat(jdbc.queryForObject("select count(*) from notification n join app_user u on u.id = "
+            + "n.recipient_user_id where u.email = 'jefa@pv.test' and n.kind = 'SERVICIO_ACEPTADO' and n.service_id = ?::uuid",
+            Integer.class, s)).as("la oficina lo ve en la app").isEqualTo(1);
 
-        // Cancelar el servicio: la confirmación o el recordatorio que aún no han salido se cancelan
+        // Cancelar el servicio: la confirmación que aún no ha salido se cancela y llega el aviso de cancelación
         String s2 = service("15:00", "16:00");
         assign(s2, ana.id);
         api.post("/api/v1/services/" + s2 + "/cancel", Map.of("reason", "La familia lo anula"), admin);
-        assertThat(status(s2, ana, "SERVICIO_CONFIRMADO", "CORREO")).isEqualTo("CANCELADO");
-        assertThat(status(s2, ana, "SERVICIO_CANCELADO", "CORREO")).isEqualTo("PENDIENTE");
+        assertThat(status(s2, ana, "SERVICIO_CONFIRMADO", "PUSH")).isEqualTo("CANCELADO");
+        assertThat(status(s2, ana, "SERVICIO_CANCELADO", "PUSH")).isEqualTo("PENDIENTE");
     }
 
     @Test
-    void preferencesAndAlternativeEmailForTheOffice() {
+    void preferencesAreSavedButWorkNoticesStayInTheApp() {
         Worker ana = worker("Ana");
-        // La administración recibe los avisos en otro correo (p. ej. el suyo real) y Ana no quiere correos
         Res bad = api.put("/api/v1/notifications/me/preferences",
             Map.of("emailEnabled", true, "pushEnabled", true, "email", "no es un correo"), admin);
         assertThat(bad.status()).isEqualTo(400);
         JsonNode office = api.put("/api/v1/notifications/me/preferences",
             Map.of("emailEnabled", true, "pushEnabled", true, "email", "Direccion.Real@Ejemplo.es"), admin).node();
         assertThat(office.get("email").asString()).isEqualTo("direccion.real@ejemplo.es");
-        api.put("/api/v1/notifications/me/preferences", Map.of("emailEnabled", false, "pushEnabled", true), ana.token);
 
         String s = service("10:00", "12:00");
         api.post("/api/v1/services/" + s + "/publish", null, admin);
-        assertThat(status(s, ana, "SERVICIO_DISPONIBLE", "CORREO")).isNull();
         api.post("/api/v1/workers/me/offers/" + offerId(ana, s) + "/accept", Map.of(), ana.token);
         deliveries.deliverDue();
 
-        assertThat(email.to("direccion.real@ejemplo.es")).extracting(m -> m[1]).contains(ana.name + " ha aceptado un servicio");
+        // Aunque el correo esté activado, los avisos de trabajo no llegan por correo: se ven en la app
+        assertThat(email.to("direccion.real@ejemplo.es")).isEmpty();
         assertThat(email.to(ana.email)).isEmpty();
         assertThat(api.get("/api/v1/notifications/me/unread-count", ana.token).node().get("unread").asLong())
-            .as("en la app siguen llegando").isGreaterThanOrEqualTo(2);
+            .isGreaterThanOrEqualTo(2);
+        assertThat(api.get("/api/v1/notifications/me", admin).body()).contains(ana.name + " ha aceptado un servicio");
 
         api.put("/api/v1/notifications/me/preferences", Map.of("emailEnabled", true, "pushEnabled", true, "email", ""), admin);
     }
@@ -429,6 +419,7 @@ class NotificationDeliveryIT {
         String me = "/api/v1/notifications/me";
         Worker ana = worker("Ana");
         Worker eva = worker("Eva");
+        subscribe(ana, PUSH.endpoint(UUID.randomUUID().toString()), WebPushTestKeys.generate());
         int before = api.get(me, ana.token).node().size();
         String first = service("09:00", "10:00");
         assign(first, ana.id);
@@ -453,10 +444,10 @@ class NotificationDeliveryIT {
         assertThat(api.get(me, ana.token).body()).doesNotContain(id);
         assertThat(api.get(me + "/unread-count", ana.token).node().get("unread").asLong()).isEqualTo(unread - 1);
         assertThat(api.delete(me + "/" + id, ana.token).status()).isEqualTo(404);
-        // El correo que estaba pendiente se envía igualmente
-        int mails = email.to(ana.email).size();
+        // Borrarlo de la bandeja no anula el aviso al móvil que estaba pendiente; y nada sale por correo
+        assertThat(status(first, ana, "SERVICIO_CONFIRMADO", "PUSH")).isEqualTo("PENDIENTE");
         deliveries.deliverDue();
-        assertThat(email.to(ana.email)).hasSize(mails + 2);
+        assertThat(email.to(ana.email)).isEmpty();
 
         // «Eliminar leídos»: solo los leídos y solo los suyos
         int evaBefore = api.get(me, eva.token).node().size();
@@ -477,7 +468,7 @@ class NotificationDeliveryIT {
     }
 
     @Test
-    void reminderTheDayBeforeFromSixPmOnlyOnce() {
+    void reminderTheDayBeforeFromSixPmOnlyOnceAndItIsWithdrawnIfTheServiceChanges() {
         Worker ana = worker("Ana");
         String tomorrow = service("09:00", "11:00");
         assign(tomorrow, ana.id);
@@ -495,28 +486,139 @@ class NotificationDeliveryIT {
         clock.set(before.atTime(LocalTime.of(23, 55)).atZone(BusinessTime.ZONE).toInstant());
         reminders.sendDueReminders();
         assertThat(notices(ana, "SERVICIO_RECORDATORIO")).isEqualTo(1);
-        assertThat(status(tomorrow, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("PENDIENTE");
-        assertThat(status(later, ana, "SERVICIO_RECORDATORIO", "CORREO")).isNull();
+        assertThat(visibleBody(ana, "SERVICIO_RECORDATORIO", tomorrow)).contains("09:00–11:00").contains("Calle Sol 7");
+        assertThat(status(tomorrow, ana, "SERVICIO_RECORDATORIO", "CORREO")).isNull();
+        assertThat(notices(ana, "SERVICIO_RECORDATORIO")).isEqualTo(1);
 
-        deliveries.deliverDue();
-        String[] mail = email.to(ana.email).stream().filter(m -> m[1].startsWith("Recordatorio")).findFirst().orElseThrow();
-        assertThat(mail[1]).isEqualTo("Recordatorio: mañana tienes un servicio");
-        assertThat(mail[2]).contains("09:00–11:00").contains("Calle Sol 7");
-
-        // Si se cancela antes de que salga, el recordatorio pendiente no se envía
+        // Si se cancela, el recordatorio deja de verse en la app
         String other = service("16:00", "17:00");
         assign(other, ana.id);
         reminders.sendDueReminders();
-        assertThat(status(other, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("PENDIENTE");
+        assertThat(visibleBody(ana, "SERVICIO_RECORDATORIO", other)).isNotNull();
         api.post("/api/v1/services/" + other + "/cancel", Map.of("reason", "Anulado"), admin);
-        assertThat(status(other, ana, "SERVICIO_RECORDATORIO", "CORREO")).isEqualTo("CANCELADO");
+        assertThat(visibleBody(ana, "SERVICIO_RECORDATORIO", other)).isNull();
+        assertThat(visibleBody(ana, "SERVICIO_CANCELADO", other)).contains("se ha cancelado");
+
+        // Cambio de horario: aviso al trabajador, el recordatorio viejo se retira y sale el de la hora nueva
+        String moved = service("12:00", "13:00");
+        assign(moved, ana.id);
+        reminders.sendDueReminders();
+        JsonNode detail = api.get("/api/v1/services/" + moved, admin).node();
+        Res put = api.put("/api/v1/services/" + moved, Map.of("serviceTypeId", typeId, "date", day.toString(),
+            "startTime", "13:30", "endTime", "14:30", "version", detail.get("version").asLong()), admin);
+        assertThat(put.status()).as(put.body()).isEqualTo(200);
+        assertThat(visibleBody(ana, "SERVICIO_MODIFICADO", moved)).contains("13:30").contains("Antes:").contains("12:00");
+        assertThat(visibleBody(ana, "SERVICIO_RECORDATORIO", moved)).isNull();
+        reminders.sendDueReminders();
+        assertThat(visibleBody(ana, "SERVICIO_RECORDATORIO", moved)).contains("13:30");
+        // Otros cambios (instrucciones) también se avisan
+        detail = api.get("/api/v1/services/" + moved, admin).node();
+        api.put("/api/v1/services/" + moved, Map.of("serviceTypeId", typeId, "date", day.toString(),
+            "startTime", "13:30", "endTime", "14:30", "instructions", "Llevar la silla de ruedas",
+            "version", detail.get("version").asLong()), admin);
+        assertThat(jdbc.queryForObject("select count(*) from notification where kind = 'SERVICIO_MODIFICADO' "
+            + "and service_id = ?::uuid and body like '%instrucciones%'", Integer.class, moved)).isEqualTo(1);
+    }
+
+    @Test
+    void aTransferReminderCarriesPickupDestinationAndClientAndTheOfficeSeesItsState() {
+        Worker ana = worker("Ana");
+        String transferType = jdbc.queryForObject("select id::text from service_type where code = 'TRASLADO'", String.class);
+        Res created = api.post("/api/v1/services", Map.of("careRecipientId", recipientId, "serviceTypeId", transferType,
+            "date", day.toString(), "startTime", "08:30", "destination", "Hospital de Cruces, Barakaldo",
+            "instructions", "Lleva el informe médico"), admin);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String s = created.text("id");
+        assertThat(created.node().get("destination").asString()).isEqualTo("Hospital de Cruces, Barakaldo");
+        assertThat(created.node().get("typeCategory").asString()).isEqualTo("TRASLADO");
+
+        LocalDate before = day.minusDays(1);
+        clock.set(before.atTime(LocalTime.of(10, 0)).atZone(BusinessTime.ZONE).toInstant());
+        // La oficina ve el traslado sin trabajador: aún no hay a quién recordar
+        JsonNode pending = transferReminder(s);
+        assertThat(pending.get("status").asString()).isEqualTo("SIN_TRABAJADOR");
+        assign(s, ana.id);
+        pending = transferReminder(s);
+        assertThat(pending.get("status").asString()).isEqualTo("PROGRAMADO");
+        assertThat(pending.get("workerName").asString()).isEqualTo(ana.name);
+        assertThat(Instant.parse(pending.get("sendAt").asString()))
+            .isEqualTo(before.atTime(LocalTime.of(18, 0)).atZone(BusinessTime.ZONE).toInstant());
+
+        clock.set(before.atTime(LocalTime.of(18, 5)).atZone(BusinessTime.ZONE).toInstant());
+        reminders.sendDueReminders();
+        reminders.sendDueReminders();
+        assertThat(notices(ana, "SERVICIO_RECORDATORIO")).isEqualTo(1);
+        String body = visibleBody(ana, "SERVICIO_RECORDATORIO", s);
+        assertThat(body).contains("Hora de recogida: 08:30").contains("Recogida: Calle Sol 7")
+            .contains("Destino: Hospital de Cruces, Barakaldo").contains("Cliente: Familia Avisos")
+            .contains("Persona: Dolores Avisos").contains("Indicaciones: Lleva el informe médico");
+        assertThat(jdbc.queryForObject("select title from notification where kind = 'SERVICIO_RECORDATORIO' "
+            + "and service_id = ?::uuid", String.class, s)).isEqualTo("Recordatorio de traslado: mañana");
+        assertThat(transferReminder(s).get("status").asString()).isEqualTo("ENVIADO");
+        assertThat(api.get("/api/v1/reminders/transfers?days=14", ana.token).status()).isEqualTo(403);
+    }
+
+    @Test
+    void aWorkerWhoCanNoLongerDoAServiceGivesItBackWithAReasonAndTheOfficeReassignsIt() {
+        Worker ana = worker("Ana");
+        Worker beto = worker("Beto");
+        String s = service("10:00", "12:00");
+        api.post("/api/v1/services/" + s + "/publish", null, admin);
+        assertThat(api.post("/api/v1/workers/me/offers/" + offerId(ana, s) + "/accept", Map.of(), ana.token).status())
+            .isEqualTo(200);
+        // La segunda que intenta aceptar el mismo servicio no lo consigue: nunca dos trabajadores en uno
+        assertThat(api.get("/api/v1/workers/me/offers", beto.token).body()).doesNotContain(s);
+
+        String giveUp = "/api/v1/workers/me/services/" + s + "/give-up";
+        assertThat(api.post(giveUp, Map.of("reason", ""), ana.token).status()).isEqualTo(400);
+        assertThat(api.post(giveUp, Map.of("reason", "no"), ana.token).status()).isEqualTo(400);
+        assertThat(api.post(giveUp, Map.of("reason", "Tengo médico"), beto.token).status()).isEqualTo(404);
+        assertThat(api.post(giveUp, Map.of("reason", "Tengo cita médica a esa hora"), ana.token).status())
+            .isEqualTo(204);
+        assertThat(api.post(giveUp, Map.of("reason", "Tengo cita médica a esa hora"), ana.token).status())
+            .as("ya no es suyo").isEqualTo(404);
+
+        // Vuelve a estar pendiente de asignar, con el historial de quién lo dejó y por qué
+        JsonNode detail = api.get("/api/v1/services/" + s, admin).node();
+        assertThat(detail.get("status").asString()).isEqualTo("PENDIENTE");
+        JsonNode gone = null;
+        for (JsonNode a : detail.get("assignments")) {
+            if ("DESISTIDA".equals(a.get("status").asString())) {
+                gone = a;
+            }
+        }
+        assertThat(gone).isNotNull();
+        assertThat(gone.get("workerName").asString()).isEqualTo(ana.name);
+        assertThat(gone.get("responseNote").asString()).isEqualTo("Tengo cita médica a esa hora");
+        assertThat(api.get("/api/v1/services/" + s + "/history", admin).body())
+            .contains("SERVICIO_DEJADO_POR_TRABAJADOR").contains("Tengo cita médica a esa hora");
+        assertThat(api.get("/api/v1/notifications/me", admin).body())
+            .contains(ana.name + " no puede realizar un servicio").contains("Motivo: Tengo cita médica a esa hora");
+        assertThat(api.get("/api/v1/workers/me/services?from=" + day + "&to=" + day, ana.token).body()).doesNotContain(s);
+
+        // La oficina lo asigna a otra persona, que recibe el aviso en la app
+        assign(s, beto.id);
+        assertThat(visibleBody(beto, "SERVICIO_CONFIRMADO", s)).isNotNull();
+        assertThat(jdbc.queryForObject("select count(*) from service_assignment where service_id = ?::uuid "
+            + "and status = 'ACTIVA'", Integer.class, s)).isEqualTo(1);
+        // Un servicio ya iniciado no se puede devolver
+        clock.set(day.atTime(LocalTime.of(9, 50)).atZone(BusinessTime.ZONE).toInstant());
+        assertThat(api.post("/api/v1/workers/me/services/" + s + "/check-in", Map.of(), beto.token).status())
+            .isEqualTo(200);
+        Res started = api.post(giveUp, Map.of("reason", "Me he puesto enferma"), beto.token);
+        assertThat(started.status()).isEqualTo(422);
     }
 
     @Test
     void twoInstancesDeliveringAtTheSameTimeSendEachMessageOnce() throws Exception {
         List<Worker> team = new java.util.ArrayList<>();
+        List<String> devices = new java.util.ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            team.add(worker("Equipo " + i));
+            Worker w = worker("Equipo " + i);
+            String device = UUID.randomUUID().toString();
+            subscribe(w, PUSH.endpoint(device), WebPushTestKeys.generate());
+            team.add(w);
+            devices.add(device);
         }
         for (String hour : List.of("08:00", "10:00", "12:00", "14:00", "16:00")) {
             String s = service(hour, LocalTime.parse(hour).plusHours(1).toString());
@@ -542,8 +644,8 @@ class NotificationDeliveryIT {
             processed += f.get();
         }
         pool.shutdown();
-        for (Worker w : team) {
-            assertThat(email.to(w.email)).as(w.name).hasSize(5);
+        for (int i = 0; i < team.size(); i++) {
+            assertThat(PUSH.at(devices.get(i))).as(team.get(i).name).hasSize(5);
         }
         assertThat(processed).isGreaterThanOrEqualTo(30);
     }
@@ -744,6 +846,38 @@ class NotificationDeliveryIT {
     private static String dni() {
         int n = (int) (Math.random() * 90_000_000) + 10_000_000;
         return n + String.valueOf("TRWAGMYFPDXBNJZSQVHLCKE".charAt(n % 23));
+    }
+
+    /** Texto del aviso visible en la app (no retirado) de ese tipo y servicio; nulo si no hay. */
+    private String visibleBody(Worker w, String kind, String serviceId) {
+        List<String> b = jdbc.queryForList("select body from notification where recipient_user_id = ?::uuid "
+            + "and kind = ? and service_id = ?::uuid and deleted_at is null order by created_at desc", String.class,
+            w.userId, kind, serviceId);
+        return b.isEmpty() ? null : b.get(0);
+    }
+
+    private JsonNode transferReminder(String serviceId) {
+        for (JsonNode r : api.get("/api/v1/reminders/transfers?days=14", admin).node()) {
+            if (serviceId.equals(r.get("serviceId").asString())) {
+                return r;
+            }
+        }
+        throw new AssertionError("El traslado no aparece en los recordatorios");
+    }
+
+    /** Trabajador con correo al que se da acceso (sin entregar la bienvenida). @return su correo */
+    private String newWorkerWithAccess(String name) {
+        String mail = "w-" + UUID.randomUUID().toString().substring(0, 8) + "@pv.test";
+        String id = api.post("/api/v1/workers", Map.of("fullName", "Prueba " + name, "taxId", dni(), "email", mail),
+            admin).text("id");
+        assertThat(api.post("/api/v1/workers/" + id + "/access", Map.of("password", PWD), admin).status()).isEqualTo(200);
+        return mail;
+    }
+
+    private Map<String, Object> welcomeDelivery(String mail) {
+        return jdbc.queryForMap("select d.* from notification_delivery d join notification n on n.id = d.notification_id "
+            + "join app_user u on u.id = n.recipient_user_id where u.email = ? and n.kind = 'BIENVENIDA' "
+            + "and d.channel = 'CORREO'", mail);
     }
 
     private Worker worker(String name) {

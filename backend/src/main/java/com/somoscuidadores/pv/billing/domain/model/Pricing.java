@@ -63,10 +63,17 @@ public final class Pricing {
         return d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY || holidays.contains(day);
     }
 
-    /** Tarifa vigente ese día más específica para esa persona y tipo de servicio. */
+    /** Tarifa vigente ese día más específica para esa persona y tipo de servicio (sin grupo). */
     public static Optional<Rate> resolve(List<Rate> rates, UUID partyId, UUID serviceTypeId, LocalDate day) {
+        return resolve(rates, partyId, serviceTypeId, null, day);
+    }
+
+    /** Tarifa vigente ese día más específica para esa persona, tipo de servicio y grupo (casas, traslados...). */
+    public static Optional<Rate> resolve(List<Rate> rates, UUID partyId, UUID serviceTypeId,
+                                         com.somoscuidadores.pv.shared.domain.model.ServiceCategory category,
+                                         LocalDate day) {
         return rates.stream()
-            .filter(r -> r.validOn(day) && r.appliesTo(partyId, serviceTypeId))
+            .filter(r -> r.validOn(day) && r.appliesTo(partyId, serviceTypeId, category))
             .max(Comparator.comparingInt(Rate::specificity));
     }
 

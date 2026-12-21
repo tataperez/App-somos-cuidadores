@@ -25,6 +25,15 @@ public interface SendNotificationsUseCase {
     void cancelPending(UUID serviceId, NotificationKind... kinds);
 
     /**
+     * Retira los avisos de ese servicio y tipos que ya no son ciertos (p. ej. el recordatorio de un servicio que ha
+     * cambiado de fecha o se ha cancelado): dejan de verse en la app y sus envíos pendientes se cancelan.
+     */
+    void retract(UUID serviceId, NotificationKind... kinds);
+
+    /** Retira los avisos con esa clave (a todas las personas): dejan de verse y sus envíos pendientes se cancelan. */
+    void retractByKey(String dedupeKey);
+
+    /**
      * Correo a una persona sin cuenta en la app (p. ej. un cliente que lo ha pedido). Solo se apunta si el envío de
      * correo está configurado; la misma clave y dirección no se envían dos veces.
      */
