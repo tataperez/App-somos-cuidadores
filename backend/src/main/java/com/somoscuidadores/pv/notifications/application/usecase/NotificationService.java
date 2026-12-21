@@ -131,6 +131,24 @@ public class NotificationService implements SendNotificationsUseCase, MyNotifica
     }
 
     @Override
+    @Transactional
+    public void retract(UUID serviceId, NotificationKind... kinds) {
+        if (serviceId != null && kinds.length > 0) {
+            deliveries.cancelPending(serviceId, List.of(kinds), "Aviso retirado: el servicio ha cambiado");
+            notifications.retract(serviceId, List.of(kinds), clock.instant());
+        }
+    }
+
+    @Override
+    @Transactional
+    public void retractByKey(String dedupeKey) {
+        if (dedupeKey != null && !dedupeKey.isBlank()) {
+            deliveries.cancelPendingByKey(dedupeKey, "Aviso retirado: ya se ha gestionado");
+            notifications.retractByKey(dedupeKey, clock.instant());
+        }
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Notification> mine(Actor actor, int limit) {
         return notifications.latest(actor.userId(), Math.max(1, Math.min(limit, MAX_LIMIT)));

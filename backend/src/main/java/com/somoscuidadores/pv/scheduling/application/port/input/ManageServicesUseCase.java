@@ -72,7 +72,12 @@ public interface ManageServicesUseCase {
      * {@code estimatedMinutes}: duración aproximada solo para planificar (por defecto 2 h); no se cobra por ella.
      */
     record ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
-                        LocalTime endTime, String instructions, Integer estimatedMinutes) {
+                        LocalTime endTime, String instructions, Integer estimatedMinutes, String destination) {
+
+        public ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
+                            LocalTime endTime, String instructions, Integer estimatedMinutes) {
+            this(careRecipientId, serviceTypeId, date, startTime, endTime, instructions, estimatedMinutes, null);
+        }
 
         public ServiceInput(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
                             LocalTime endTime, String instructions) {
@@ -102,7 +107,8 @@ public interface ManageServicesUseCase {
     }
 
     /** {@code execution}: horas reales, nula si nadie ha fichado ni registrado horas. */
-    record ServiceDetail(CareService service, String typeName, RecipientView recipient,
+    record ServiceDetail(CareService service, String typeName,
+                         com.somoscuidadores.pv.shared.domain.model.ServiceCategory typeCategory, RecipientView recipient,
                          List<AssignmentView> assignments, ServiceExecution execution,
                          com.somoscuidadores.pv.scheduling.domain.model.ServiceTravel travel) {
     }

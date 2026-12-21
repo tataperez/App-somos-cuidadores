@@ -38,6 +38,25 @@ public class ServiceReminders implements ServiceRemindersUseCase {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<TransferReminder> upcomingTransfers(int days) {
+        if (days < 1 || days > 60) {
+            throw new com.somoscuidadores.pv.shared.domain.exception.InvalidInputException("dias-invalidos",
+                "Indica entre 1 y 60 días.");
+        }
+        Instant now = clock.instant();
+        return services.upcomingTransfers(now, now.plus(java.time.Duration.ofDays(days))).stream()
+            .map(t -> {
+                LocalDate day = t.start().atZone(BusinessTime.ZONE).toLocalDate().minusDays(1);
+                Instant sendAt = day.atTime(from).atZone(BusinessTime.ZONE).toInstant();
+                String status = t.workerId() == null ? "SIN_TRABAJADOR" : t.sentAt() != null ? "ENVIADO" : "PROGRAMADO";
+                return new TransferReminder(t.serviceId(), t.start(), t.typeName(), t.recipientName(), t.clientName(),
+                    t.address(), t.destination(), t.workerId(), t.workerName(), status, sendAt, t.sentAt());
+            })
+            .toList();
+    }
+
+    @Override
     @Transactional
     public int sendDueReminders() {
         ZonedDateTime now = clock.instant().atZone(BusinessTime.ZONE);

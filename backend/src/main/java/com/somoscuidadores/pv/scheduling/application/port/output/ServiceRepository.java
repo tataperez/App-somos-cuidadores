@@ -59,8 +59,21 @@ public interface ServiceRepository {
     /** Servicios asignados en [from, to) con su trabajador (para revisar conflictos sobrevenidos). */
     List<AssignedService> assignedBetween(Instant from, Instant to);
 
+    /** Servicio asignado (recordatorios). En los traslados, {@code address} es la recogida. */
     record AssignedService(UUID serviceId, UUID workerId, Instant start, Instant end, String address,
-                           String recipientName, String typeName) {
+                           String recipientName, String typeName,
+                           com.somoscuidadores.pv.shared.domain.model.ServiceCategory category, String destination,
+                           String instructions, String clientName, String recipientPhone) {
+    }
+
+    /**
+     * Traslados no cancelados ni realizados que empiezan en [from, to), con su trabajador asignado (si lo hay) y
+     * cuándo recibió el recordatorio de esa fecha y hora ({@code sentAt} nulo si aún no).
+     */
+    List<UpcomingTransfer> upcomingTransfers(Instant from, Instant to);
+
+    record UpcomingTransfer(UUID serviceId, Instant start, String typeName, String recipientName, String clientName,
+                            String address, String destination, UUID workerId, String workerName, Instant sentAt) {
     }
 
     // ------------------------------------------------------------------ horas reales (Fase 7)
@@ -80,6 +93,9 @@ public interface ServiceRepository {
     /** Servicios REALIZADOS con inicio programado en [from, to), filtrados por trabajador, cliente o servicio. */
     List<com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CompletedService> completed(
         Instant from, Instant to, UUID workerId, UUID clientId, UUID serviceId);
+
+    List<com.somoscuidadores.pv.scheduling.application.port.input.CompletedServicesQuery.CancelledService> cancelled(
+        Instant from, Instant to, UUID workerId, UUID clientId);
 
     // ------------------------------------------------------------------ tipos
 

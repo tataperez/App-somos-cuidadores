@@ -19,14 +19,20 @@ public enum NotificationKind {
     /** A la oficina: un trabajador ha finalizado un servicio (con la hora real). */
     SERVICIO_FINALIZADO,
     /** A la oficina: un trabajador ha llegado al punto de recogida. */
-    SERVICIO_LLEGADA;
+    SERVICIO_LLEGADA,
+    /** A la oficina: un trabajador ya no puede hacer un servicio que tenía asignado (con el motivo). */
+    SERVICIO_DESISTIDO,
+    /** Al trabajador: la oficina ha cambiado un servicio suyo (horario, destino, instrucciones...). */
+    SERVICIO_MODIFICADO,
+    /** A la oficina: mañana termina el periodo previsto de una asistencia hospitalaria. */
+    PERIODO_FIN_PREVISTO;
 
     /**
-     * Si se envía también por correo. «Ya no disponible» va solo a la app y al push: puede llegar a decenas de
-     * personas a la vez y el correo «disponible» que no se llegó a enviar ya se cancela. «Finalizado», igual.
+     * Si se envía también por correo. Los avisos de trabajo (servicios, cambios, recordatorios...) van solo a la app y
+     * por push: la comunicación de los servicios se hace en la aplicación. Por correo solo sale la bienvenida, que
+     * lleva el acceso a la app.
      */
     public boolean byEmail() {
-        // «Finalizado» llega a la oficina en cada servicio: en la app y por push, sin llenar su correo
-        return this != SERVICIO_NO_DISPONIBLE && this != SERVICIO_FINALIZADO && this != SERVICIO_LLEGADA;
+        return this == BIENVENIDA;
     }
 }

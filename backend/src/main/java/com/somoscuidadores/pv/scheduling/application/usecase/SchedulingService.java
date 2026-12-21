@@ -147,7 +147,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         ServiceType type = activeType(in.serviceTypeId());
         ServiceSchedule schedule = in.schedule();
         CareService s = CareService.create(r.id(), r.clientId(), type.id(), schedule, r.address(), in.instructions(),
-            actor.userId(), clock.instant());
+            in.destination(), actor.userId(), clock.instant());
         services.insert(s);
         record(actor, "SERVICIO_CREADO", s.id(), Changes.fields("personaAtendida", r.fullName(),
             "tipo", type.name(), "inicio", s.schedule().start().toString(), "fin", s.schedule().end().toString(),
@@ -163,7 +163,8 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             ? services.findType(current.serviceTypeId()).orElseThrow(ServiceTypeNotFoundException::new)
             : activeType(in.serviceTypeId());
         ServiceSchedule schedule = in.schedule();
-        CareService next = current.reschedule(type.id(), schedule, in.instructions(), clock.instant());
+        CareService next = current.reschedule(type.id(), schedule, in.instructions(), in.destination(),
+            clock.instant());
         boolean timeChanged = !next.schedule().start().equals(current.schedule().start())
             || !next.schedule().end().equals(current.schedule().end());
         if (timeChanged) {
@@ -178,6 +179,11 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         if (!changes.isEmpty()) {
             services.update(next, expectedVersion);
             record(actor, "SERVICIO_MODIFICADO", serviceId, changes);
+            if (current.status() == ServiceStatus.ASIGNADO) {
+                // El trabajador lo sabe en la app; si cambió la hora, el recordatorio anterior ya no vale
+                notices.modified(current, next, workerInfo(activeAssignment(serviceId).workerId()), timeChanged,
+                    expectedVersion + 1);
+            }
         }
         return get(serviceId);
     }
@@ -380,6 +386,30 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
 
     @Override
     @Transactional
+    public void giveUp(UUID serviceId, String reason, Actor actor) {
+        WorkerInfo me = me(actor);
+        CareService s = lock(serviceId);
+        // Un servicio que no es suyo se trata como inexistente (404)
+        Assignment mine = services.assignmentsOf(serviceId).stream()
+            .filter(a -> a.status() == AssignmentStatus.ACTIVA && a.workerId().equals(me.id()))
+            .findFirst().orElseThrow(ServiceNotFoundException::new);
+        if (s.status() != ServiceStatus.ASIGNADO) {
+            throw new ServiceStateException();
+        }
+        if (services.findExecution(serviceId).isPresent() || travels.find(serviceId).isPresent()) {
+            throw new ServiceStartedException();
+        }
+        Instant now = clock.instant();
+        Assignment gone = mine.giveUp(reason, now);
+        services.updateAssignment(gone);
+        services.update(s.unassigned(), s.version());
+        record(actor, "SERVICIO_DEJADO_POR_TRABAJADOR", serviceId, Changes.fields("trabajador", me.fullName(),
+            "motivo", gone.responseNote()));
+        notices.gaveUp(s, gone, me);
+    }
+
+    @Override
+    @Transactional
     public void rejectOffer(UUID assignmentId, String note, Actor actor) {
         WorkerInfo me = me(actor);
         Assignment proposal = myAssignment(assignmentId, me);
@@ -403,6 +433,13 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
     public List<CompletedService> completed(LocalDate from, LocalDate to, UUID workerId, UUID clientId) {
         return services.completed(from.atStartOfDay(BusinessTime.ZONE).toInstant(),
             to.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant(), workerId, clientId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CancelledService> cancelled(LocalDate from, LocalDate to, UUID workerId, UUID clientId) {
+        return services.cancelled(from.atStartOfDay(BusinessTime.ZONE).toInstant(),
+            to.plusDays(1).atStartOfDay(BusinessTime.ZONE).toInstant(), workerId, clientId);
     }
 
     @Override
@@ -491,6 +528,96 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
             }
         }
         return out;
+    }
+
+    // ================================================================== días de un periodo (CarePeriodService)
+    // Sin avisos por cada día: el periodo avisa una sola vez al trabajador.
+
+    /** Crea el servicio de un día de un periodo de asistencia (en el lugar del periodo). */
+    CareService createPeriodDay(com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase.RecipientInfo r,
+                                ServiceType type, ServiceSchedule schedule, String place, String notes, Actor actor) {
+        CareService s = CareService.create(r.id(), r.clientId(), type.id(), schedule, place, notes, null,
+            actor.userId(), clock.instant());
+        services.insert(s);
+        record(actor, "SERVICIO_CREADO", s.id(), Changes.fields("personaAtendida", r.fullName(),
+            "tipo", type.name(), "inicio", s.schedule().start().toString(), "fin", s.schedule().end().toString(),
+            "origen", "periodo de asistencia hospitalaria"));
+        return s;
+    }
+
+    ServiceType periodType(UUID typeId) {
+        return activeType(typeId);
+    }
+
+    WorkerInfo periodWorker(UUID workerId) {
+        return assignableWorker(workerId);
+    }
+
+    /** Datos del trabajador (aunque ya no esté activo), para avisarle. */
+    WorkerInfo periodWorkerInfo(UUID workerId) {
+        return workers.findAll(List.of(workerId)).get(workerId);
+    }
+
+    String typeName(UUID typeId) {
+        return services.findType(typeId).map(ServiceType::name).orElse("");
+    }
+
+    /** Motivos que impiden a ese trabajador hacer el servicio (bloquea su agenda hasta el final de la transacción). */
+    List<String> blockingConflicts(WorkerInfo w, UUID serviceId) {
+        services.lockWorkerSchedule(w.id());
+        return conflictsFor(List.of(w.id()), load(serviceId)).get(w.id()).stream()
+            .filter(Conflict::blocking).map(Conflict::message).toList();
+    }
+
+    /** Asigna directamente un día pendiente (retira las propuestas abiertas). */
+    void assignPeriodDay(UUID serviceId, WorkerInfo w, Actor actor) {
+        CareService s = lock(serviceId);
+        CareService next = s.assigned();
+        Instant now = clock.instant();
+        for (Assignment open : openProposals(serviceId)) {
+            services.updateAssignment(open.withdraw(now));
+        }
+        services.insertAssignment(Assignment.direct(serviceId, w.id(), actor.userId(), now));
+        services.update(next, s.version());
+        record(actor, "SERVICIO_ASIGNADO", serviceId, Changes.fields("trabajador", w.fullName(), "modo", "PERIODO"));
+    }
+
+    /** Un día ya empezado (horas o desplazamiento registrados) no se toca. */
+    boolean periodDayStarted(UUID serviceId) {
+        return services.findExecution(serviceId).isPresent() || travels.find(serviceId).isPresent();
+    }
+
+    /** Quita al trabajador de un día que no ha empezado. @return false si no estaba asignado o ya empezó */
+    boolean unassignPeriodDay(UUID serviceId, String reason, Actor actor) {
+        CareService s = lock(serviceId);
+        if (s.status() != ServiceStatus.ASIGNADO || periodDayStarted(serviceId)) {
+            return false;
+        }
+        Assignment active = activeAssignment(serviceId);
+        services.updateAssignment(active.annul(clock.instant()));
+        services.update(s.unassigned(), s.version());
+        record(actor, "SERVICIO_DESASIGNADO", serviceId, Changes.fields("trabajador", workerName(active.workerId()),
+            "motivo", reason));
+        notices.dayWithdrawn(serviceId);
+        return true;
+    }
+
+    /** Cancela un día que no ha empezado. @return false si ya empezó, se realizó o estaba cancelado */
+    boolean cancelPeriodDay(UUID serviceId, String reason, Actor actor) {
+        CareService s = lock(serviceId);
+        if (s.status() == ServiceStatus.CANCELADO || s.status() == ServiceStatus.REALIZADO
+            || periodDayStarted(serviceId)) {
+            return false;
+        }
+        Instant now = clock.instant();
+        CareService cancelled = s.cancel(reason, now);
+        for (Assignment a : services.assignmentsOf(serviceId).stream().filter(Assignment::isOpen).toList()) {
+            services.updateAssignment(a.annul(now));
+        }
+        services.update(cancelled, s.version());
+        record(actor, "SERVICIO_CANCELADO", serviceId, Changes.fields("motivo", cancelled.cancelReason()));
+        notices.dayWithdrawn(serviceId);
+        return true;
     }
 
     /** Bloquea la agenda del trabajador y comprueba que puede hacer el servicio; si no, 409 con los motivos. */
@@ -624,7 +751,9 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
         RecipientInfo r = recipients.find(s.careRecipientId()).orElseThrow();
         List<Assignment> assignments = services.assignmentsOf(s.id());
         Map<UUID, WorkerInfo> names = workers.findAll(assignments.stream().map(Assignment::workerId).toList());
-        return new ServiceDetail(s, typeName,
+        ServiceCategory category = services.findType(s.serviceTypeId()).map(ServiceType::category)
+            .orElse(ServiceCategory.OTRO);
+        return new ServiceDetail(s, typeName, category,
             new RecipientView(r.id(), r.fullName(), r.clientId(), r.clientName(), r.phone(), r.careNotes()),
             assignments.stream().map(a -> new AssignmentView(a,
                 names.containsKey(a.workerId()) ? names.get(a.workerId()).fullName() : "(desconocido)")).toList(),
@@ -633,7 +762,7 @@ public class SchedulingService implements ManageServicesUseCase, WorkerAgendaUse
 
     private static Map<String, Object> auditFields(CareService s, String typeName) {
         return Changes.fields("tipo", typeName, "inicio", s.schedule().start().toString(),
-            "fin", s.schedule().end().toString(), "instrucciones", s.instructions());
+            "fin", s.schedule().end().toString(), "instrucciones", s.instructions(), "destino", s.destination());
     }
 
     private void record(Actor actor, String action, UUID serviceId, Map<String, Object> changes) {

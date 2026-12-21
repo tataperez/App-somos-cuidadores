@@ -125,6 +125,17 @@ class JdbcDeliveryRepository implements DeliveryRepository {
             .update();
     }
 
+    @Override
+    public int cancelPendingByKey(String dedupeKey, String reason) {
+        return jdbc.sql("""
+                update notification_delivery d set status = 'CANCELADO', last_error = :reason, private_note = null
+                from notification n
+                where n.id = d.notification_id and d.status = 'PENDIENTE' and n.dedupe_key = :key
+                """)
+            .param("reason", reason).param("key", dedupeKey)
+            .update();
+    }
+
     private static OffsetDateTime odt(Instant i) {
         return i == null ? null : i.atOffset(ZoneOffset.UTC);
     }

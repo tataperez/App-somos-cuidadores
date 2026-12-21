@@ -98,6 +98,25 @@ class JdbcNotificationRepository implements NotificationRepository {
             .param("to", recipientUserId).param("now", odt(now)).update();
     }
 
+    @Override
+    public void retract(UUID serviceId, java.util.Collection<NotificationKind> kinds, Instant now) {
+        jdbc.sql("""
+                update notification set deleted_at = :now, read_at = coalesce(read_at, :now)
+                where service_id = :s and kind in (:kinds) and deleted_at is null
+                """)
+            .param("s", serviceId).param("kinds", kinds.stream().map(Enum::name).toList())
+            .param("now", odt(now)).update();
+    }
+
+    @Override
+    public void retractByKey(String dedupeKey, Instant now) {
+        jdbc.sql("""
+                update notification set deleted_at = :now, read_at = coalesce(read_at, :now)
+                where dedupe_key = :key and deleted_at is null
+                """)
+            .param("key", dedupeKey).param("now", odt(now)).update();
+    }
+
     private static OffsetDateTime odt(Instant i) {
         return i == null ? null : i.atOffset(ZoneOffset.UTC);
     }

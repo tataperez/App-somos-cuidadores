@@ -95,8 +95,9 @@ describe('Fase 10 · panel e informes', () => {
       'GET /api/v1/notifications/me/unread-count': () => json({ unread: 0 }),
       'GET /api/v1/reports/activity': () => json(activity),
     })
-    renderAt('/panel/informes')
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument() // sin la pestaña «Económico»
+    renderAt('/panel/informes?vista=actividad')
+    expect(await screen.findByRole('tab', { name: 'Actividad' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Económico' })).not.toBeInTheDocument() // sin la pestaña «Económico»
     const summary = await screen.findByLabelText('Resumen de actividad')
     expect(summary).toHaveTextContent('Servicios programados43 realizados · 1 por realizar')
     expect(summary).toHaveTextContent('Horas trabajadas4,42 hPrevistas 5 h (−0,58 h)')
@@ -120,7 +121,7 @@ describe('Fase 10 · panel e informes', () => {
         months: [], workers: [], services: [],
       }),
     })
-    renderAt('/panel/informes')
+    renderAt('/panel/informes?vista=actividad')
     expect(await screen.findByLabelText('Resumen de actividad')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Económico' }))
     expect(await screen.findByLabelText('Resumen del periodo')).toHaveTextContent('Ingresos (cobro a clientes)120,78 €')

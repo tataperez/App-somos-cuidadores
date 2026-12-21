@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.infrastructure.rest;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.audit.application.port.input.QueryAuditTrailUseCase.AuditEntry;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase;
 import com.somoscuidadores.pv.scheduling.application.port.input.ManageServicesUseCase.CandidateView;
@@ -64,11 +65,12 @@ class ServiceController {
     /** {@code date} + horas en Europe/Madrid; si {@code endTime <= startTime} termina al día siguiente. */
     /** Sin {@code endTime}: fin abierto, con {@code estimatedMinutes} (opcional) solo para planificar. */
     record ServiceRequest(UUID careRecipientId, UUID serviceTypeId, LocalDate date, LocalTime startTime,
-                          LocalTime endTime, String instructions, Integer estimatedMinutes, Long version) {
+                          LocalTime endTime, String instructions, Integer estimatedMinutes, String destination,
+                          Long version) {
 
         ServiceInput toInput() {
             return new ServiceInput(careRecipientId, serviceTypeId, date, startTime, endTime, instructions,
-                estimatedMinutes);
+                estimatedMinutes, destination);
         }
     }
 
@@ -115,7 +117,7 @@ class ServiceController {
                            long durationMinutes, String address, String instructions, ServiceStatus status,
                            String cancelReason, Instant cancelledAt, long version,
                            List<AssignmentResponse> assignments, ExecutionResponse execution, boolean endOpen,
-                           TravelResponse travel) {
+                           TravelResponse travel, ServiceCategory typeCategory, String destination) {
 
         static ServiceResponse from(ServiceDetail d) {
             var s = d.service();
@@ -132,7 +134,7 @@ class ServiceController {
                         a.responseNote(), a.respondedAt(), a.createdAt());
                 }).toList(),
                 ExecutionResponse.from(d.execution(), sch.duration().toMinutes()), sch.endOpen(),
-                TravelResponse.from(d.travel()));
+                TravelResponse.from(d.travel()), d.typeCategory(), s.destination());
         }
     }
 

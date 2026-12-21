@@ -18,7 +18,7 @@ class ServiceExecutionTest {
 
     static CareService service(ServiceStatus status) {
         return new CareService(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), SCHEDULE,
-            "Calle Luna 5", null, status, null, null, null, Instant.parse("2026-11-01T00:00:00Z"), 0);
+            "Calle Luna 5", null, null, status, null, null, null, Instant.parse("2026-11-01T00:00:00Z"), 0);
     }
 
     static Assignment assignment(CareService s) {

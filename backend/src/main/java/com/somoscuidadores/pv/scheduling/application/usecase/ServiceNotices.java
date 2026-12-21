@@ -1,5 +1,6 @@
 package com.somoscuidadores.pv.scheduling.application.usecase;
 
+import com.somoscuidadores.pv.shared.domain.model.ServiceCategory;
 import com.somoscuidadores.pv.clients.application.port.input.CareRecipientDirectoryUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase;
 import com.somoscuidadores.pv.notifications.application.port.input.SendNotificationsUseCase.Message;
@@ -106,9 +107,15 @@ class ServiceNotices {
     }
 
     /** Se quita al trabajador asignado o se cancela el servicio: avisa a quien lo tenía o se lo habían ofrecido. */
+    /** Un día de un periodo que se cancela o se queda sin trabajador: sus avisos pendientes ya no valen. */
+    void dayWithdrawn(UUID serviceId) {
+        notifications.cancelPending(serviceId, NotificationKind.SERVICIO_DISPONIBLE, NotificationKind.SERVICIO_CONFIRMADO);
+        notifications.retract(serviceId, NotificationKind.SERVICIO_RECORDATORIO);
+    }
+
     void removed(CareService s, Collection<Assignment> open, boolean cancelled) {
-        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE, NotificationKind.SERVICIO_CONFIRMADO,
-            NotificationKind.SERVICIO_RECORDATORIO);
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_DISPONIBLE, NotificationKind.SERVICIO_CONFIRMADO);
+        notifications.retract(s.id(), NotificationKind.SERVICIO_RECORDATORIO);
         String what = describe(s);
         Map<UUID, WorkerInfo> byId = workers.findAll(open.stream().map(Assignment::workerId).toList());
         for (Assignment a : open) {
@@ -127,15 +134,84 @@ class ServiceNotices {
         }
     }
 
-    /** El día anterior: recordatorio al trabajador asignado (una vez por servicio, trabajador y hora). */
+    /**
+     * El día anterior: recordatorio al trabajador asignado (una vez por servicio, trabajador y hora; si cambia la
+     * hora, la clave cambia y se envía el nuevo). Los traslados llevan recogida, destino y cliente.
+     */
     void reminder(ServiceRepository.AssignedService a, WorkerInfo w) {
         var start = a.start().atZone(BusinessTime.ZONE);
         var end = a.end().atZone(BusinessTime.ZONE);
+        String key = reminderKey(a.serviceId(), a.workerId(), a.start());
+        if (a.category() == ServiceCategory.TRASLADO) {
+            String phone = a.recipientPhone() == null || a.recipientPhone().isBlank() ? "" : " (tel. " + a.recipientPhone() + ")";
+            String notes = a.instructions() == null || a.instructions().isBlank() ? ""
+                : "\nIndicaciones: " + shorten(a.instructions(), 300);
+            notifications.send(user(w), new Message(NotificationKind.SERVICIO_RECORDATORIO,
+                "Recordatorio de traslado: mañana",
+                "Fecha: " + start.format(DAY) + " (" + start.format(DATE) + ")\n"
+                    + "Hora de recogida: " + start.format(HOUR) + "\n"
+                    + "Recogida: " + a.address() + "\n"
+                    + "Destino: " + (a.destination() == null || a.destination().isBlank() ? "sin indicar (consulta a la oficina)"
+                        : a.destination()) + "\n"
+                    + "Cliente: " + a.clientName() + " · Persona: " + a.recipientName() + phone + "\n"
+                    + "Servicio: " + a.typeName() + notes,
+                WORKER_LINK, a.serviceId(), key));
+            return;
+        }
         notifications.send(user(w), new Message(NotificationKind.SERVICIO_RECORDATORIO,
             "Recordatorio: mañana tienes un servicio",
             a.typeName() + " · " + a.recipientName() + " · " + start.format(DAY) + ", " + start.format(HOUR) + "–"
                 + end.format(HOUR) + " · " + a.address() + ".",
-            WORKER_LINK, a.serviceId(), "RECORDATORIO:" + a.serviceId() + ":" + a.workerId() + ":" + a.start()));
+            WORKER_LINK, a.serviceId(), key));
+    }
+
+    /** Clave del recordatorio: la consulta de recordatorios de la oficina la reconstruye igual. */
+    static String reminderKey(UUID serviceId, UUID workerId, Instant start) {
+        return "RECORDATORIO:" + serviceId + ":" + workerId + ":" + start;
+    }
+
+    /** El trabajador ya no puede hacer un servicio suyo: aviso a la oficina con el motivo. */
+    void gaveUp(CareService s, Assignment gone, WorkerInfo worker) {
+        notifications.cancelPending(s.id(), NotificationKind.SERVICIO_CONFIRMADO);
+        notifications.retract(s.id(), NotificationKind.SERVICIO_RECORDATORIO);
+        notifications.sendToOffice(new Message(NotificationKind.SERVICIO_DESISTIDO,
+            worker.fullName() + " no puede realizar un servicio",
+            describe(s) + ".\nMotivo: " + gone.responseNote() + "\nEl servicio vuelve a estar pendiente de asignar.",
+            "/panel/servicios/" + s.id(), s.id(), "DESISTIDO:" + gone.id()));
+    }
+
+    /** La oficina cambió un servicio asignado: aviso al trabajador (cambio de horario o de otros datos). */
+    void modified(CareService before, CareService after, WorkerInfo worker, boolean timeChanged, long version) {
+        String what = describe(after);
+        if (timeChanged) {
+            notifications.retract(after.id(), NotificationKind.SERVICIO_RECORDATORIO);
+            var old = before.schedule().start().atZone(BusinessTime.ZONE);
+            notifications.send(user(worker), new Message(NotificationKind.SERVICIO_MODIFICADO, "Cambio de horario",
+                what + ".\nAntes: " + old.format(DAY) + ", " + old.format(HOUR) + ".",
+                WORKER_LINK, after.id(), "MODIFICADO:" + after.id() + ":" + version));
+            return;
+        }
+        List<String> changed = new java.util.ArrayList<>();
+        if (!java.util.Objects.equals(before.instructions(), after.instructions())) {
+            changed.add("instrucciones");
+        }
+        if (!java.util.Objects.equals(before.destination(), after.destination())) {
+            changed.add("destino");
+        }
+        if (!before.serviceTypeId().equals(after.serviceTypeId())) {
+            changed.add("tipo de servicio");
+        }
+        if (changed.isEmpty()) {
+            return;
+        }
+        notifications.send(user(worker), new Message(NotificationKind.SERVICIO_MODIFICADO, "Servicio modificado",
+            what + ".\nHa cambiado: " + String.join(", ", changed) + ". Revisa los detalles en tu agenda.",
+            WORKER_LINK, after.id(), "MODIFICADO:" + after.id() + ":" + version));
+    }
+
+    private static String shorten(String text, int max) {
+        String t = text.strip();
+        return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     /**

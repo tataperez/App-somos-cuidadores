@@ -80,14 +80,21 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Somos Cuidadores PV', {
-      body: data.body || '',
-      tag: data.tag,
-      lang: 'es',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/badge-96.png',
-      data: { link: data.link || '/' },
-    }),
+    (async () => {
+      // Si la app está abierta, se le avisa para que actualice la campana y toque su sonido
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const w of windows) w.postMessage({ type: 'pv-aviso' })
+      await self.registration.showNotification(data.title || 'Somos Cuidadores PV', {
+        body: data.body || '',
+        tag: data.tag,
+        lang: 'es',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/badge-96.png',
+        vibrate: [120, 60, 120],
+        renotify: !!data.tag,
+        data: { link: data.link || '/' },
+      })
+    })(),
   )
 })
 

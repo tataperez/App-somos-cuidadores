@@ -209,7 +209,7 @@ export const DAY_LABEL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Vierne
 // ------------------------------------------------------------------ Fase 5
 
 export type ServiceStatus = 'PENDIENTE' | 'OFERTADO' | 'ASIGNADO' | 'REALIZADO' | 'CANCELADO'
-export type AssignmentStatus = 'PROPUESTA' | 'ACTIVA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA'
+export type AssignmentStatus = 'PROPUESTA' | 'ACTIVA' | 'RECHAZADA' | 'RETIRADA' | 'ANULADA' | 'DESISTIDA'
 
 /** Grupo del tipo de servicio: decide sus tarifas estándar, los recordatorios y el periodo hospitalario. */
 export type ServiceCategory = 'CASA' | 'TRASLADO' | 'HOSPITALARIA' | 'OTRO'
@@ -291,6 +291,8 @@ export interface ServiceDetail {
   recipient: { id: string; fullName: string; clientId: string; clientName: string; phone: string | null; careNotes: string | null }
   serviceTypeId: string
   typeName: string
+  /** Grupo del tipo de servicio (casas, traslados, hospitalaria…). */
+  typeCategory?: ServiceCategory
   date: string
   startTime: string
   endTime: string
@@ -302,6 +304,8 @@ export interface ServiceDetail {
   endOpen?: boolean
   address: string
   instructions: string | null
+  /** Traslados: a dónde se lleva a la persona (la recogida es `address`). */
+  destination?: string | null
   status: ServiceStatus
   cancelReason: string | null
   cancelledAt: string | null
@@ -347,6 +351,8 @@ export interface AgendaItem {
   phone?: string | null
   instructions?: string | null
   careNotes?: string | null
+  category?: ServiceCategory
+  destination?: string | null
   status: ServiceStatus
   actualStart?: string
   actualEnd?: string
@@ -378,6 +384,7 @@ export const ASSIGNMENT_STATUS_LABEL: Record<AssignmentStatus, string> = {
   RECHAZADA: 'Rechazada',
   RETIRADA: 'Retirada',
   ANULADA: 'Anulada',
+  DESISTIDA: 'Cancelada por el trabajador',
 }
 
 // ------------------------------------------------------------------ Fase 6
@@ -444,7 +451,39 @@ export const MILEAGE_STATUS_LABEL: Record<MileageStatus, string> = {
 
 export type NotificationKind =
   | 'SERVICIO_DISPONIBLE' | 'SERVICIO_CONFIRMADO' | 'SERVICIO_NO_DISPONIBLE' | 'SERVICIO_CANCELADO' | 'SERVICIO_ACEPTADO'
-  | 'SERVICIO_RECORDATORIO' | 'BIENVENIDA' | 'SERVICIO_FINALIZADO'
+  | 'SERVICIO_RECORDATORIO' | 'BIENVENIDA' | 'SERVICIO_FINALIZADO' | 'SERVICIO_DESISTIDO' | 'SERVICIO_MODIFICADO'
+  | 'PERIODO_FIN_PREVISTO'
+
+/** Etiqueta corta del tipo de aviso, para la bandeja. */
+export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
+  SERVICIO_DISPONIBLE: 'Servicio disponible',
+  SERVICIO_CONFIRMADO: 'Asignación',
+  SERVICIO_NO_DISPONIBLE: 'Ya no disponible',
+  SERVICIO_CANCELADO: 'Cancelación',
+  SERVICIO_ACEPTADO: 'Aceptado',
+  SERVICIO_RECORDATORIO: 'Recordatorio',
+  BIENVENIDA: 'Bienvenida',
+  SERVICIO_FINALIZADO: 'Finalizado',
+  SERVICIO_DESISTIDO: 'Cancelado por el trabajador',
+  SERVICIO_MODIFICADO: 'Modificación',
+  PERIODO_FIN_PREVISTO: 'Fin de periodo',
+}
+
+/** Recordatorio de un traslado próximo, tal como lo ve la oficina. */
+export interface TransferReminder {
+  serviceId: string
+  start: string
+  typeName: string
+  recipientName: string
+  clientName: string
+  address: string
+  destination?: string | null
+  workerId?: string | null
+  workerName?: string | null
+  status: 'ENVIADO' | 'PROGRAMADO' | 'SIN_TRABAJADOR'
+  sendAt: string
+  sentAt?: string | null
+}
 
 /** Cómo recibe los avisos la persona (Fase 9). */
 export interface NotificationSettings {
@@ -698,4 +737,104 @@ export interface ActivityReport {
     avgDelayMinutes?: number | null; offersAccepted: number; offersRejected: number }[]
   clients: { clientId: string; clientName: string; done: number; realMinutes: number; cancelled: number }[]
   cancelReasons: { reason: string; count: number }[]
+}
+
+// ------------------------------------------------------------------ Asistencia hospitalaria por periodos
+
+export type CarePeriodStatus = 'ACTIVO' | 'FINALIZADO'
+
+export interface CarePeriodSummary {
+  id: string
+  careRecipientId: string
+  recipientName: string
+  clientName: string
+  workerId?: string | null
+  workerName?: string | null
+  startDate: string
+  expectedEndDate: string
+  actualEndDate?: string | null
+  shiftStart: string
+  shiftEnd: string
+  place: string
+  status: CarePeriodStatus
+  /** Número de prórrogas */
+  extensions: number
+  /** Activo y su fin previsto es mañana: hay que decidir */
+  endsTomorrow: boolean
+  /** Activo y ya pasó el fin previsto sin que la oficina decidiera */
+  pastExpectedEnd: boolean
+}
+
+export interface CarePeriodDay {
+  serviceId: string
+  day: string
+  start: string
+  end: string
+  status: ServiceStatus
+  workerId?: string | null
+  workerName?: string | null
+  actualMinutes?: number | null
+}
+
+export interface CarePeriodEvent {
+  kind: string
+  label: string
+  at: string
+  previousEnd?: string | null
+  newEnd?: string | null
+  workerName?: string | null
+  note?: string | null
+  actorName?: string | null
+}
+
+export interface CarePeriodDetail {
+  period: CarePeriodSummary
+  clientId: string
+  serviceTypeId: string
+  typeName: string
+  notes?: string | null
+  version: number
+  days: CarePeriodDay[]
+  events: CarePeriodEvent[]
+}
+
+// ------------------------------------------------------------------ Control mensual (servicios, horas, km, casas)
+
+export interface ControlFigures {
+  done: number
+  cancelled: number
+  /** Horas reales trabajadas, en minutos */
+  minutes: number
+  km: number
+  /** Importe facturable (solo con permiso económico) */
+  billable?: number | null
+}
+
+export interface ControlRow {
+  key: string
+  name: string
+  figures: ControlFigures
+}
+
+export interface ControlReport {
+  from: string
+  to: string
+  includesMoney: boolean
+  totals: ControlFigures
+  withoutRate: number
+  categories: ControlRow[]
+  clients: ControlRow[]
+  workers: ControlRow[]
+  types: ControlRow[]
+  months: ControlRow[]
+  houses: {
+    houses: number
+    visits: number
+    minutes: number
+    km: number
+    weeks: { weekStart: string; workerId: string; workerName: string; houses: number; visits: number; minutes: number; km: number }[]
+    byHouse: { recipientId: string; recipientName: string; address: string; clientName: string; visits: number; minutes: number; workers: number }[]
+    visitList: { serviceId: string; start: string; actualStart: string; actualEnd: string; workerName: string; recipientName: string; address: string; minutes: number; km: number }[]
+    truncated: boolean
+  }
 }

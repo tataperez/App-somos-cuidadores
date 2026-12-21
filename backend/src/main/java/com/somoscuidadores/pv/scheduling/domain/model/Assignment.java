@@ -51,6 +51,20 @@ public record Assignment(UUID id, UUID serviceId, UUID workerId, AssignmentSourc
         return close(AssignmentStatus.RETIRADA, now);
     }
 
+    /** El trabajador ya no puede hacer el servicio que tenía: queda en el historial con su motivo. */
+    public Assignment giveUp(String reason, Instant now) {
+        if (status != AssignmentStatus.ACTIVA) {
+            throw new OfferNotAvailableException();
+        }
+        String why = Fields.required(reason, "El motivo", 500);
+        if (why.length() < 5) {
+            throw new com.somoscuidadores.pv.shared.domain.exception.InvalidInputException("motivo-corto",
+                "Explica brevemente por qué no puedes hacer el servicio.");
+        }
+        return new Assignment(id, serviceId, workerId, source, AssignmentStatus.DESISTIDA, why, now, createdBy,
+            createdAt, now);
+    }
+
     /** Desasignación o cancelación del servicio. */
     public Assignment annul(Instant now) {
         return close(AssignmentStatus.ANULADA, now);

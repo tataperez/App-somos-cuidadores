@@ -184,7 +184,8 @@ class SecuritySweepIT {
             || p.startsWith("/api/v1/workers") || p.startsWith("/api/v1/absences")
             || p.startsWith("/api/v1/services") || p.startsWith("/api/v1/service-types")
             || p.startsWith("/api/v1/mileage") || p.equals("/api/v1/dashboard")
-            || p.startsWith("/api/v1/reports/activity");
+            || p.startsWith("/api/v1/reports/activity") || p.startsWith("/api/v1/reminders")
+            || p.startsWith("/api/v1/care-periods") || p.startsWith("/api/v1/reports/control");
     }
 
     // ------------------------------------------------------------------ auxiliares

@@ -34,8 +34,11 @@ test('el inicio y los informes muestran datos reales y se descargan', async ({ p
   await expect(chart.getByRole('table').locator('tbody tr')).toHaveCount(14)
   await shot('1-inicio')
 
-  // Informe de actividad del mes y su CSV
+  // Control mensual (pestaña por defecto) y luego el informe de actividad del mes y su CSV
   await goToSection(page, 'Informes')
+  await expect(page.getByRole('region', { name: 'Por cliente' })).toBeVisible()
+  await expect(page.getByText('Importe facturable')).toBeVisible()
+  await page.getByRole('tab', { name: 'Actividad' }).click()
   const summary = page.getByLabel('Resumen de actividad')
   await expect(summary).toContainText('Servicios programados')
   await expect(summary).toContainText('Puntualidad')
@@ -71,6 +74,10 @@ test('el inicio y los informes muestran datos reales y se descargan', async ({ p
   await expect(page.getByRole('region', { name: /^Hoy, / })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Cobros' })).toHaveCount(0)
   await goToSection(page, 'Informes')
+  // Control mensual sin dinero
+  await expect(page.getByRole('region', { name: 'Por cliente' })).toBeVisible()
+  await expect(page.getByText('Importe facturable')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Actividad' }).click()
   await expect(page.getByLabel('Resumen de actividad')).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Económico' })).toHaveCount(0)
 })

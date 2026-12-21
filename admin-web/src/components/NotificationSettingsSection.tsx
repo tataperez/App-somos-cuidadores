@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { notificationsApi } from '../api/records'
 import type { NotificationSettings } from '../api/types'
 import { currentSubscription, disablePush, enablePush, pushPermission, PushPermissionDenied, pushSupported } from '../lib/push'
-import { Alert, Button, TextField } from './ui'
+import { NOTICE_TONES, playTone, saveSoundPrefs, soundPrefs, type NoticeTone, type SoundPrefs } from '../lib/sound'
+import { Alert, Button } from './ui'
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-/** «Mi cuenta» → cómo recibir los avisos: por correo (y a qué dirección) y push en este dispositivo. */
+/**
+ * «Mi cuenta» → avisos. Siempre llegan a la bandeja de la app (la campana); los avisos de trabajo no se envían por
+ * correo. Aquí se elige el sonido de la app y se activa el push en este dispositivo.
+ */
 export default function NotificationSettingsSection() {
   const [settings, setSettings] = useState<NotificationSettings | null>(null)
-  const [emailEnabled, setEmailEnabled] = useState(true)
-  const [email, setEmail] = useState('')
-  const [emailError, setEmailError] = useState<string>()
+  const [sound, setSound] = useState<SoundPrefs>(soundPrefs)
+  const [soundNote, setSoundNote] = useState<string | null>(null)
   const [thisDevice, setThisDevice] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -22,8 +23,6 @@ export default function NotificationSettingsSection() {
     try {
       const s = await notificationsApi.settings()
       setSettings(s)
-      setEmailEnabled(s.emailEnabled)
-      setEmail(s.email ?? '')
       setThisDevice((await currentSubscription().catch(() => null)) !== null)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'No se pudieron cargar tus preferencias de avisos.')
@@ -33,27 +32,15 @@ export default function NotificationSettingsSection() {
     void load()
   }, [load])
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!settings) return
-    const clean = email.trim()
-    if (clean && !EMAIL.test(clean)) {
-      setEmailError('Escribe un correo válido o déjalo vacío')
-      return
-    }
-    setEmailError(undefined)
-    setBusy(true)
-    setError(null)
-    try {
-      const s = await notificationsApi.saveSettings({ emailEnabled, pushEnabled: settings.pushEnabled, email: clean })
-      setSettings(s)
-      setEmail(s.email ?? '')
-      setMessage('Preferencias guardadas.')
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudieron guardar las preferencias.')
-    } finally {
-      setBusy(false)
-    }
+  const changeSound = (next: SoundPrefs) => {
+    setSound(next)
+    saveSoundPrefs(next)
+    setSoundNote(null)
+  }
+
+  const tryTone = async () => {
+    const ok = await playTone(sound.tone)
+    setSoundNote(ok ? null : 'Este navegador no ha permitido reproducir el sonido. Sube el volumen o prueba en otro navegador.')
   }
 
   const togglePush = async () => {
@@ -83,28 +70,39 @@ export default function NotificationSettingsSection() {
   return (
     <section aria-labelledby="avisos-titulo" className="space-y-4 rounded-md border border-ink/10 bg-white p-5">
       <h2 id="avisos-titulo" className="text-lg font-medium">Avisos</h2>
-      <p className="text-sm text-ink/70">Los avisos siempre aparecen en la campana de la app. Además puedes recibirlos así:</p>
+      <p className="text-sm text-ink/70">
+        Los avisos (asignaciones, cambios, cancelaciones y recordatorios) siempre aparecen en la campana de la app. No se
+        envían por correo. Para enterarte con la app cerrada, activa el push en tu móvil.
+      </p>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
       {!settings && !error && <p>Cargando…</p>}
       {settings && (
         <>
-          <form onSubmit={(e) => void save(e)} noValidate aria-label="Avisos por correo" className="space-y-3">
-            <h3 className="font-medium">Por correo</h3>
-            {!settings.emailAvailable && (
-              <p className="text-sm text-amber-900">El envío de correos todavía no está configurado en el servidor.</p>
-            )}
+          <div className="space-y-3" role="group" aria-label="Sonido de los avisos">
+            <h3 className="font-medium">Sonido en la app</h3>
             <label className="flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="h-5 w-5" checked={emailEnabled}
-                onChange={(e) => setEmailEnabled(e.target.checked)} />
-              Recibir avisos por correo
+              <input type="checkbox" className="h-5 w-5" checked={sound.enabled}
+                onChange={(e) => changeSound({ ...sound, enabled: e.target.checked })} />
+              Sonar al llegar un aviso nuevo
             </label>
-            <TextField label="Correo para avisos (opcional)" type="email" autoComplete="email" value={email}
-              placeholder={settings.accountEmail} error={emailError}
-              hint={`Si lo dejas vacío, se enviarán a ${settings.accountEmail}.`}
-              onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy}>Guardar</Button>
-          </form>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-sm font-medium">
+                Tono
+                <select className="min-h-11 rounded-lg border border-line-strong bg-white px-3 text-base font-normal"
+                  value={sound.tone} disabled={!sound.enabled}
+                  onChange={(e) => changeSound({ ...sound, tone: e.target.value as NoticeTone })}>
+                  {(Object.keys(NOTICE_TONES) as NoticeTone[]).map((k) => <option key={k} value={k}>{NOTICE_TONES[k]}</option>)}
+                </select>
+              </label>
+              <Button type="button" variant="secondary" disabled={!sound.enabled} onClick={() => void tryTone()}>Probar sonido</Button>
+            </div>
+            {soundNote && <p className="text-sm text-amber-900">{soundNote}</p>}
+            <p className="text-sm text-muted">
+              Suena con la app abierta. Con la app cerrada, el aviso llega por push con el sonido de notificaciones del
+              móvil. Se guarda en este dispositivo.
+            </p>
+          </div>
 
           <div className="space-y-2 border-t border-ink/10 pt-4">
             <h3 className="font-medium">En este dispositivo (push)</h3>
@@ -112,8 +110,8 @@ export default function NotificationSettingsSection() {
               <p className="text-sm text-ink/70">Los avisos push todavía no están configurados en el servidor.</p>
             ) : !pushSupported() ? (
               <p className="text-sm text-ink/70">
-                Este navegador no admite avisos push. En iPhone o iPad, añade la app a la pantalla de inicio
-                (Compartir → «Añadir a pantalla de inicio») y ábrela desde allí.
+                Este navegador no admite avisos push. En iPhone o iPad (iOS 16.4 o superior), añade la app a la pantalla
+                de inicio (Compartir → «Añadir a pantalla de inicio») y ábrela desde allí. Los avisos seguirán en la campana.
               </p>
             ) : (
               <>

@@ -56,6 +56,13 @@ function stage(s: AgendaItem, now: number): Stage {
   return now < start - HOUR ? 'previo' : 'entrada'
 }
 
+/** Se puede devolver mientras no se haya empezado (ni el desplazamiento ni el servicio) ni haya pasado la hora. */
+function canGiveUp(s: Item, now: number): boolean {
+  const st = stage(s, now)
+  return s.status === 'ASIGNADO' && !s.travelStartedAt && !s.pendingSync?.length
+    && (st === 'pronto' || st === 'previo' || st === 'entrada')
+}
+
 const eurNumber = (n: number) => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 function mapsLink(address: string) {
@@ -73,6 +80,7 @@ export default function WorkerAgenda() {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [closing, setClosing] = useState<string | null>(null)
+  const [givingUp, setGivingUp] = useState<string | null>(null)
   // Reloj de la pantalla: el botón de fichar aparece solo cuando llega la hora, sin recargar
   const [now, setNow] = useState(() => Date.now())
 
@@ -169,6 +177,25 @@ export default function WorkerAgenda() {
     } finally {
       setBusy(null)
       await load()
+    }
+  }
+
+  /** «No puedo realizar este servicio»: vuelve a la oficina con el motivo y sale de la agenda. */
+  const giveUp = async (s: AgendaItem, reason: string) => {
+    if (busy !== null) return
+    setBusy(s.serviceId)
+    setError(null)
+    setMessage(null)
+    try {
+      await agendaApi.giveUp(s.serviceId, reason)
+      setGivingUp(null)
+      setServices((list) => (list ?? []).filter((x) => x.serviceId !== s.serviceId))
+      setMessage('Hemos avisado a la oficina de que no puedes realizar el servicio. Lo asignarán a otra persona.')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'No se pudo enviar. Inténtalo de nuevo.')
+      if (e instanceof ApiError && e.status !== 400) await load()
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -302,6 +329,7 @@ export default function WorkerAgenda() {
                     <span className="text-ink/70">Recogida en </span>
                     <a className="text-brand underline" href={directionsLink(o.address)} target="_blank" rel="noreferrer">{o.address}</a>
                   </p>
+                  {o.destination && <p className="text-sm"><span className="text-ink/70">Destino: </span>{o.destination}</p>}
                 </div>
                 <div className="flex gap-2">
                   <Button disabled={busy !== null} onClick={() => void respond(o, true)}>Aceptar</Button>
@@ -328,6 +356,11 @@ export default function WorkerAgenda() {
                   <p className="text-sm">
                     <a className="text-brand underline" href={mapsLink(s.address)} target="_blank" rel="noreferrer">{s.address}</a>
                   </p>
+                  {s.destination && (
+                    <p className="text-sm"><span className="font-medium">Destino:</span>{' '}
+                      <a className="text-brand underline" href={mapsLink(s.destination)} target="_blank" rel="noreferrer">{s.destination}</a>
+                    </p>
+                  )}
                   {s.instructions && <p className="text-sm"><span className="font-medium">Instrucciones:</span> {s.instructions}</p>}
                   {s.careNotes && <p className="rounded bg-paper p-2 text-sm"><span className="font-medium">Notas de cuidado:</span> {s.careNotes}</p>}
                   <ClockControls item={s} stage={stage(s, now)} busy={busy !== null} closing={closing === s.serviceId}
@@ -337,6 +370,14 @@ export default function WorkerAgenda() {
                     onStartClosing={() => setClosing(s.serviceId)}
                     onCancelClosing={() => setClosing(null)}
                     onCheckOut={(body) => void clock(s, 'out', body)} />
+                  {canGiveUp(s, now) && (givingUp === s.serviceId
+                    ? <GiveUpForm busy={busy !== null} onCancel={() => setGivingUp(null)} onSubmit={(r) => void giveUp(s, r)} />
+                    : (
+                      <button type="button" disabled={busy !== null} onClick={() => setGivingUp(s.serviceId)}
+                        className="min-h-11 text-sm font-medium text-ink/70 underline hover:text-ink disabled:opacity-50">
+                        No puedo realizar este servicio
+                      </button>
+                    ))}
                 </li>
               ))}
             </ul>
@@ -501,6 +542,39 @@ function FinishForm({ busy, onSubmit, onCancel }: {
       <TextField label="Nota (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
         <Button type="submit" className="min-h-12 flex-1 rounded-xl! text-base" disabled={busy}>Sí, finalizar</Button>
+        <Button type="button" variant="secondary" className="min-h-12 rounded-xl!" onClick={onCancel}>Volver</Button>
+      </div>
+    </form>
+  )
+}
+
+/** Motivo por el que la trabajadora no puede hacer el servicio (obligatorio): la oficina lo verá para reasignarlo. */
+function GiveUpForm({ busy, onSubmit, onCancel }: {
+  busy: boolean
+  onSubmit: (reason: string) => void
+  onCancel: () => void
+}) {
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | undefined>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const r = reason.trim()
+    if (r.length < 5) {
+      setError('Explica brevemente el motivo (al menos 5 caracteres)')
+      return
+    }
+    onSubmit(r)
+  }
+  return (
+    <form onSubmit={submit} aria-label="No puedo realizar este servicio"
+      className="grid animate-page-in gap-3 rounded-2xl border-2 border-warn-line/50 bg-paper p-4">
+      <div>
+        <p className="font-bold">¿No puedes realizar este servicio?</p>
+        <p className="mt-1 text-sm text-muted">Avisaremos a la oficina para que lo asigne a otra persona. Dejará de estar en tu agenda.</p>
+      </div>
+      <TextField label="Motivo" value={reason} error={error} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="submit" className="min-h-12 flex-1 rounded-xl!" disabled={busy}>Avisar a la oficina</Button>
         <Button type="button" variant="secondary" className="min-h-12 rounded-xl!" onClick={onCancel}>Volver</Button>
       </div>
     </form>
