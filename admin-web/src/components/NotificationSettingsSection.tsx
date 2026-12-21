@@ -99,7 +99,7 @@ export default function NotificationSettingsSection() {
             </div>
             {soundNote && <p className="text-sm text-amber-900">{soundNote}</p>}
             <p className="text-sm text-muted">
-              Suena con la app abierta. Con la app cerrada, el aviso llega por push con el sonido de notificaciones del
+              Suena con la app abierta; toca la pantalla para callarlo. Con la app cerrada, el aviso llega por push con el sonido de notificaciones del
               móvil. Se guarda en este dispositivo.
             </p>
           </div>

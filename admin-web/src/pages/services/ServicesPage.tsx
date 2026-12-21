@@ -74,7 +74,17 @@ export default function ServicesPage() {
   const load = useCallback(async () => {
     const isLatest = latest()
     try {
-      const result = await servicesApi.search({ from, to, status, phase, q, page: view === 'semana' ? 0 : page, size: view === 'semana' ? 100 : 50 })
+      const filters = { from, to, status, phase, q }
+      let result: Page<ServiceSummary>
+      if (view === 'semana') {
+        // La semana se ve entera: el servidor da 100 servicios como máximo por petición, así que se piden todas las páginas
+        result = await servicesApi.search({ ...filters, page: 0, size: 100 })
+        const rest = await Promise.all(Array.from({ length: Math.max(0, result.totalPages - 1) }, (_, i) =>
+          servicesApi.search({ ...filters, page: i + 1, size: 100 })))
+        result = { ...result, content: [...result.content, ...rest.flatMap((r) => r.content)] }
+      } else {
+        result = await servicesApi.search({ ...filters, page, size: 50 })
+      }
       if (!isLatest()) return // llegó tarde: ya hay una búsqueda más reciente
       setData(result)
       setError(null)
