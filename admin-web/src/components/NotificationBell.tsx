@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { notificationsApi } from '../api/records'
 import { setAppBadge } from '../lib/pwa'
-import { announceNewNotice } from '../lib/sound'
+import { announceNewNotice, prepareSoundOnTouch } from '../lib/sound'
 import { BellIcon } from './icons'
 
 const POLL_MS = 30_000
@@ -18,6 +18,8 @@ export default function NotificationBell({ to }: { to: string }) {
   // Último número de avisos sin leer visto: si sube, ha llegado uno nuevo y suena
   const lastUnread = useRef<number | null>(null)
   const location = useLocation()
+
+  useEffect(() => prepareSoundOnTouch(), [])
 
   useEffect(() => {
     let cancelled = false

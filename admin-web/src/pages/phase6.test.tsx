@@ -58,6 +58,24 @@ describe('calendario semanal', () => {
     expect(within(calendar).getByRole('region', { name: /4 de diciembre/ })).toHaveTextContent('—')
     expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true')
   })
+
+  it('con más de 100 servicios en la semana, los muestra todos', async () => {
+    let page = 0
+    const { count } = mockApi({
+      'POST /api/v1/auth/refresh': () => json(session(office())),
+      'GET /api/v1/services': () => {
+        const current = page++
+        return json({ page: current, size: 100, totalElements: 101, totalPages: 2, content: current === 0
+          ? Array.from({ length: 100 }, (_, i) => summary(`s${i}`, '2099-12-01T08:00:00Z', '2099-12-01T10:00:00Z'))
+          : [summary('ultimo', '2099-12-06T08:00:00Z', '2099-12-06T10:00:00Z', { recipientName: 'Última del domingo' })] })
+      },
+    })
+    renderAt('/panel/servicios?vista=semana&from=2099-12-02')
+    const calendar = await screen.findByLabelText('Calendario semanal')
+    expect(within(calendar).getByText('Última del domingo')).toBeInTheDocument()
+    expect(within(calendar).getAllByRole('link')).toHaveLength(101)
+    expect(count('GET /api/v1/services')).toBe(2)
+  })
 })
 
 describe('conflictos', () => {
