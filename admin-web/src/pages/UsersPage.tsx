@@ -54,7 +54,7 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Usuarios</h1>
+        <h1 className="page-title">Usuarios</h1>
         {!creating && <Button onClick={() => { setCreating(true); setMessage(null) }}>Nuevo usuario</Button>}
       </div>
 
@@ -72,7 +72,7 @@ export default function UsersPage() {
       {loadError && <Alert>{loadError}</Alert>}
       {!users && !loadError && <p>Cargando usuarios…</p>}
       {users && (
-        <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white" aria-label="Lista de usuarios">
+        <ul className="divide-y divide-line card" aria-label="Lista de usuarios">
           {users.map((u) => (
             <UserRow key={u.id} user={u} onSaved={onSaved} />
           ))}
@@ -112,7 +112,7 @@ function NewUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreated:
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Nuevo usuario"
-      className="grid gap-4 rounded-md border border-ink/10 bg-white p-5 sm:grid-cols-2">
+      className="grid gap-4 card p-5 sm:grid-cols-2">
       <h2 className="text-lg font-medium sm:col-span-2">Nuevo usuario</h2>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <TextField label="Nombre completo" autoComplete="off" error={errors.fullName?.message} {...register('fullName')} />
@@ -161,10 +161,10 @@ function UserRow({ user, onSaved }: { user: User; onSaved: (msg: string) => void
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium">
-            {user.fullName} {isSelf && <span className="text-sm font-normal text-ink/60">(tú)</span>}
+            {user.fullName} {isSelf && <span className="text-sm font-normal text-muted">(tú)</span>}
           </p>
-          <p className="break-all text-sm text-ink/70">{user.email}</p>
-          <p className="mt-1 text-sm text-ink/60">
+          <p className="break-all text-sm text-muted">{user.email}</p>
+          <p className="mt-1 text-sm text-muted">
             <span className={disabled ? 'text-alert' : ''}>{STATUS_LABEL[user.status]}</span>
             {user.locked && <span className="text-alert"> · bloqueado temporalmente</span>}
             {' · '}Último acceso: {formatDate(user.lastLoginAt)}

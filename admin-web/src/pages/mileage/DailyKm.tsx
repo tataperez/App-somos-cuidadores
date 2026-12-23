@@ -30,17 +30,17 @@ export default function DailyKm({ from, to, refresh }: { from: string; to: strin
   return (
     <section aria-label="Km por día" className="space-y-2">
       <h2 className="text-lg font-semibold">Por día</h2>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         Km de cada trabajadora en los servicios realizados y lo que se paga y se cobra con la tarifa por km.
         Solo cuentan los km revisados; los que están por revisar se indican aparte.
       </p>
       {error && <Alert>{error}</Alert>}
       {!days && !error && <p>Cargando…</p>}
-      {days && days.length === 0 && <p className="text-sm text-ink/70">No hay servicios realizados en estas fechas.</p>}
+      {days && days.length === 0 && <p className="text-sm text-muted">No hay servicios realizados en estas fechas.</p>}
       {days && days.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-ink/10 bg-white">
-          <table className="w-full min-w-[46rem] text-sm">
-            <thead className="bg-paper text-left text-ink/70">
+        <div className="overflow-x-auto card">
+          <table className="data-table w-full min-w-[46rem] text-sm">
+            <thead className="bg-paper text-left text-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">Día</th>
                 <th className="px-3 py-2 font-medium">Trabajadora</th>
@@ -50,22 +50,22 @@ export default function DailyKm({ from, to, refresh }: { from: string; to: strin
                 <th className="px-3 py-2 font-medium">Por revisar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink/10">
+            <tbody className="divide-y divide-line">
               {days.map((d) => (
                 <tr key={`${d.day}-${d.workerId}`}>
                   <td className="px-3 py-2 whitespace-nowrap">{dayLabelMadrid(`${d.day}T12:00:00Z`)}</td>
                   <td className="px-3 py-2">
                     {d.workerName}
-                    <span className="block text-xs text-ink/60">{d.services === 1 ? '1 servicio' : `${d.services} servicios`}</span>
+                    <span className="block text-xs text-muted">{d.services === 1 ? '1 servicio' : `${d.services} servicios`}</span>
                   </td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{km(d.recordedKm)}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     <span className="font-medium">{eur(d.workerAmount)}</span>
-                    <span className="block text-xs text-ink/60">{km(d.payableKm)}</span>
+                    <span className="block text-xs text-muted">{km(d.payableKm)}</span>
                   </td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     <span className="font-medium">{eur(d.clientAmount)}</span>
-                    <span className="block text-xs text-ink/60">{km(d.billableKm)}</span>
+                    <span className="block text-xs text-muted">{km(d.billableKm)}</span>
                   </td>
                   <td className="px-3 py-2">
                     {d.pendingRecords > 0 ? (

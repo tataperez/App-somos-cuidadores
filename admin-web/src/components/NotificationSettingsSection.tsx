@@ -68,9 +68,9 @@ export default function NotificationSettingsSection() {
   }
 
   return (
-    <section aria-labelledby="avisos-titulo" className="space-y-4 rounded-md border border-ink/10 bg-white p-5">
+    <section aria-labelledby="avisos-titulo" className="space-y-4 card p-5">
       <h2 id="avisos-titulo" className="text-lg font-medium">Avisos</h2>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         Los avisos (asignaciones, cambios, cancelaciones y recordatorios) siempre aparecen en la campana de la app. No se
         envían por correo. Para enterarte con la app cerrada, activa el push en tu móvil.
       </p>
@@ -104,12 +104,12 @@ export default function NotificationSettingsSection() {
             </p>
           </div>
 
-          <div className="space-y-2 border-t border-ink/10 pt-4">
+          <div className="space-y-2 border-t border-line pt-4">
             <h3 className="font-medium">En este dispositivo (push)</h3>
             {!settings.pushAvailable ? (
-              <p className="text-sm text-ink/70">Los avisos push todavía no están configurados en el servidor.</p>
+              <p className="text-sm text-muted">Los avisos push todavía no están configurados en el servidor.</p>
             ) : !pushSupported() ? (
-              <p className="text-sm text-ink/70">
+              <p className="text-sm text-muted">
                 Este navegador no admite avisos push. En iPhone o iPad (iOS 16.4 o superior), añade la app a la pantalla
                 de inicio (Compartir → «Añadir a pantalla de inicio») y ábrela desde allí. Los avisos seguirán en la campana.
               </p>

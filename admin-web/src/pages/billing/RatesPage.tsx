@@ -19,11 +19,11 @@ export default function RatesPage() {
   const tab = (params.get('tab') ?? 'TRABAJADOR') as Tab
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Tarifas</h1>
-      <div role="tablist" aria-label="Tarifas" className="flex gap-1 border-b border-ink/10">
+      <h1 className="page-title">Tarifas</h1>
+      <div role="tablist" aria-label="Tarifas" className="flex gap-1 border-b border-line">
         {TABS.map(([t, label]) => (
           <button key={t} role="tab" type="button" aria-selected={tab === t}
-            className={`min-h-11 border-b-2 px-3 ${tab === t ? 'border-brand font-medium text-brand' : 'border-transparent text-ink/70'}`}
+            className={`min-h-11 border-b-2 px-3 ${tab === t ? 'border-brand font-medium text-brand' : 'border-transparent text-muted'}`}
             onClick={() => setParams({ tab: t }, { replace: true })}>
             {label}
           </button>
@@ -49,7 +49,7 @@ function Rates({ party }: { party: Party }) {
   const who = party === 'TRABAJADOR' ? 'trabajador' : 'cliente'
   return (
     <>
-      <p className="text-ink/70">
+      <p className="text-muted">
         {party === 'TRABAJADOR'
           ? 'Lo que se paga a los trabajadores: horas reales redondeadas al cuarto de hora y km que se pagan.'
           : 'Lo que se cobra a los clientes: horas reales redondeadas al cuarto de hora y km que se cobran.'}
@@ -68,14 +68,14 @@ function Rates({ party }: { party: Party }) {
         <Button onClick={() => { setMessage(null); setEditing('new') }}>Nueva tarifa</Button>
       )}
       {!rates && !error && <p>Cargando…</p>}
-      {rates && rates.length === 0 && <p className="text-ink/70">No hay tarifas. Sin tarifa, las liquidaciones quedan con incidencias.</p>}
+      {rates && rates.length === 0 && <p className="text-muted">No hay tarifas. Sin tarifa, las liquidaciones quedan con incidencias.</p>}
       {rates && rates.length > 0 && (
-        <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white" aria-label="Lista de tarifas">
+        <ul className="divide-y divide-line card" aria-label="Lista de tarifas">
           {rates.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
               <div className="min-w-0">
                 <p className="font-medium">{r.partyName ?? (party === 'CLIENTE' ? 'Estándar' : 'General')} · {scope(r)}</p>
-                <p className="text-sm text-ink/70">
+                <p className="text-sm text-muted">
                   {eur(r.hourlyAmount)}/h lunes a viernes
                   {r.weekendHourlyAmount != null && ` · ${eur(r.weekendHourlyAmount)}/h sábados, domingos y festivos`}
                   {' · '}{eur(r.perKmAmount)}/km
@@ -164,14 +164,14 @@ function RateForm({ party, rate, onSaved, onCancel }: {
 
   return (
     <form onSubmit={(e) => void submit(e)} aria-label={rate ? 'Editar tarifa' : 'Nueva tarifa'}
-      className="grid gap-4 rounded-md border border-ink/10 bg-white p-4 sm:grid-cols-2">
+      className="grid gap-4 card p-4 sm:grid-cols-2">
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       {rate ? (
         <p className="sm:col-span-2">
           <span className="font-medium">{rate.partyName ?? (party === 'CLIENTE' ? 'Estándar' : 'General')} · {scope(rate)}</span>
-          <span className="block text-sm text-ink/70">Para otro ámbito, crea otra tarifa.</span>
+          <span className="block text-sm text-muted">Para otro ámbito, crea otra tarifa.</span>
           {rate.usedUntil && (
-            <span className="mt-2 block rounded-md bg-paper p-2 text-sm">
+            <span className="mt-2 block rounded-lg bg-paper p-2 text-sm">
               Ya se aplicó a servicios realizados hasta el {day(rate.usedUntil)}. Para no cambiar lo ya hecho, los precios
               nuevos valen desde la fecha que indiques; la tarifa actual se cierra el día anterior.
             </span>
@@ -263,16 +263,16 @@ function Holidays() {
         <Button variant="secondary" onClick={() => setYear(year + 1)}>{year + 1} →</Button>
       </div>
     )}>
-      <p className="mb-3 text-sm text-ink/70">Los domingos siempre cuentan como festivos. Añade los nacionales, autonómicos y locales que apliquen.</p>
+      <p className="mb-3 text-sm text-muted">Los domingos siempre cuentan como festivos. Añade los nacionales, autonómicos y locales que apliquen.</p>
       {error && <Alert>{error}</Alert>}
       <form onSubmit={(e) => void add(e)} aria-label="Nuevo festivo" className="mb-4 grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end">
         <TextField label="Día" type="date" value={dayValue} onChange={(e) => setDayValue(e.target.value)} />
         <TextField label="Nombre" value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit">Añadir festivo</Button>
       </form>
-      {items && items.length === 0 && <p className="text-ink/70">No hay festivos registrados en {year}.</p>}
+      {items && items.length === 0 && <p className="text-muted">No hay festivos registrados en {year}.</p>}
       {items && items.length > 0 && (
-        <ul className="divide-y divide-ink/10" aria-label="Festivos">
+        <ul className="divide-y divide-line" aria-label="Festivos">
           {items.map((h) => (
             <li key={h.day} className="flex items-center justify-between gap-3 py-2">
               <span>{day(h.day)} · {h.name}</span>

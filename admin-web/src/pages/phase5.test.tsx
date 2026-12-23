@@ -50,9 +50,10 @@ describe('servicios (oficina)', () => {
       'GET /api/v1/services': () => json(page([summary])),
     })
     renderAt('/panel/servicios?from=2099-12-01&to=2099-12-07')
-    expect(await screen.findByText('09:00–11:00 · Dolores Pérez')).toBeInTheDocument()
+    // Hora de Madrid y persona en la misma fila (columnas separadas)
+    const row = await screen.findByRole('link', { name: /09:00–11:00\s*Dolores Pérez/ })
     expect(screen.getByRole('heading', { name: /, 1 de diciembre/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /09:00–11:00 · Dolores Pérez/ })).toHaveTextContent('Sin asignar')
+    expect(row).toHaveTextContent('Sin asignar')
   })
 
   it('crea un servicio eligiendo la persona atendida y avisa si termina al día siguiente', async () => {
@@ -192,6 +193,8 @@ describe('agenda del trabajador', () => {
     const link = await screen.findByRole('link', { name: 'Calle Luna 5' })
     expect(link).toHaveAttribute('href', expect.stringContaining('google.com/maps'))
     expect(screen.getByText(/Hipertensión/)).toBeInTheDocument()
-    expect(screen.getByText('09:00–11:00 · Acompañamiento')).toBeInTheDocument()
+    // La hora y el tipo de servicio, en la tarjeta del servicio
+    const card = screen.getByText('09:00–11:00').closest('li')
+    expect(card).toHaveTextContent('Acompañamiento')
   })
 })

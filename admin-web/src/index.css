@@ -27,38 +27,44 @@
  * Identidad de Somos Cuidadores (logotipo en documentation/marca/).
  * - brand: rojo carmesí para texto, botones y estados activos (5,7:1 sobre blanco, AA). strong = hover, deep = pulsado.
  * - brand-bright: el rojo del logotipo, solo decorativo (corazón); no para texto.
- * - ink / muted: texto principal y secundario, neutros cálidos (muted 5,3:1 sobre el fondo del panel).
+ * - ink / muted / subtle: texto principal, secundario (≥ 5:1 sobre el fondo) y terciario (≥ 4,5:1 sobre blanco).
+ * - paper: fondo de la app, neutro y claro; surface: blanco de tarjetas; sunken: cabeceras de tabla y zonas hundidas.
  * - line: bordes de tarjetas y separadores; field: borde de los campos de formulario (≥ 3:1 sobre blanco).
- * - ok: verde para estados correctos. alert: errores y avisos de sesión (van además con icono).
- * - warn: lo que requiere atención (tarjetas del panel), ámbar.
- * - cream / paper: fondos cálidos (pantalla de entrada / resto de la app).
+ * - ok / info / warn / alert: estados (correcto, informativo, requiere atención, error). Siempre con texto o icono.
  */
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Plus Jakarta Sans Variable", system-ui, sans-serif;
-  --color-ink: #1f1d1b;
-  --color-muted: #6b6560;
-  --color-paper: #f6f4f0;
-  --color-cream: #faf8f5;
+  --color-ink: #1b1b1f;
+  --color-muted: #5d5f66;
+  --color-subtle: #6e7078;
+  --color-paper: #f5f5f6;
+  --color-cream: #faf9f7;
   --color-sand: #efe4d6;
-  --color-line: #e6e2dc;
-  --color-line-strong: #d6cfc7;
-  --color-field: #958d85;
+  --color-surface: #ffffff;
+  --color-sunken: #f8f8f9;
+  --color-line: #e5e6e9;
+  --color-line-strong: #d3d5da;
+  --color-field: #8b8e96;
   --color-brand: #c81e1e;
   --color-brand-strong: #a81818;
   --color-brand-deep: #8f1414;
   --color-brand-bright: #ef3b33;
-  --color-brand-soft: #fdecec;
-  --color-ok: #1e6b45;
-  --color-ok-soft: #e2f1e8;
+  --color-brand-soft: #fdeeee;
+  --color-ok: #17663f;
+  --color-ok-soft: #e6f4ec;
+  --color-info: #1d4f91;
+  --color-info-soft: #e8f0fb;
   --color-alert: #9b1c1c;
   --color-alert-soft: #fdecec;
-  --color-alert-line: #f8d0d0;
-  --color-warn: #b45309;
+  --color-alert-line: #f6cccc;
+  --color-warn: #92400e;
   --color-warn-soft: #fef3c7;
   --color-warn-line: #f59e0b;
-  --color-warn-bg: #fffdf7;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.03);
+  --color-warn-bg: #fffcf3;
+  --shadow-card: 0 1px 2px rgba(16, 17, 20, 0.04), 0 1px 3px rgba(16, 17, 20, 0.03);
+  --shadow-raised: 0 4px 12px -2px rgba(16, 17, 20, 0.08), 0 2px 4px -2px rgba(16, 17, 20, 0.05);
+  --shadow-pop: 0 16px 40px -12px rgba(16, 17, 20, 0.22);
   --animate-page-in: page-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 
   @keyframes page-in {
@@ -69,6 +75,32 @@
   }
 }
 
+/* Tarjeta: superficie blanca, borde discreto y sombra muy sutil. Base de secciones, listas y paneles. */
+@utility card {
+  border-radius: 0.875rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* Título de página (h1): mismo tamaño y peso en todos los módulos */
+@utility page-title {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Etiqueta pequeña en mayúsculas para encabezados de grupo y cabeceras */
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-subtle);
+}
+
 body {
   background: var(--color-paper);
   color: var(--color-ink);
@@ -77,9 +109,51 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2 {
+h1, h2, h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
+}
+
+/*
+ * Tablas de datos: cabecera diferenciada, filas cómodas de leer y cifras alineadas. Fuera de las capas de Tailwind a
+ * propósito: así manda sobre los rellenos sueltos que llevaban las celdas y todas las tablas quedan iguales.
+ */
+table.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+table.data-table thead th {
+  background: var(--color-sunken);
+  color: var(--color-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+table.data-table thead th:first-child { border-top-left-radius: 0.5rem; }
+table.data-table thead th:last-child { border-top-right-radius: 0.5rem; }
+table.data-table tbody td,
+table.data-table tbody th,
+table.data-table tfoot td,
+table.data-table tfoot th {
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--color-line);
+}
+table.data-table tbody tr:last-child td,
+table.data-table tbody tr:last-child th { border-bottom: 0; }
+table.data-table tbody tr { transition: background-color 120ms; }
+table.data-table tbody tr:hover { background: var(--color-sunken); }
+table.data-table tfoot td,
+table.data-table tfoot th {
+  border-top: 1px solid var(--color-line-strong);
+  border-bottom: 0;
+  font-weight: 600;
 }
 
 /* Quien pide menos movimiento en su sistema no ve las transiciones de entrada */

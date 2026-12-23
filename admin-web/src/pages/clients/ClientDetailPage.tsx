@@ -65,7 +65,7 @@ export default function ClientDetailPage() {
     <div className="space-y-5">
       <Link to="/panel/clientes" className="text-sm text-brand underline">← Volver a clientes</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{client.fullName}</h1>
+        <h1 className="page-title">{client.fullName}</h1>
         <StatusBadge status={client.status} />
       </div>
       {message && <Alert tone="success">{message}</Alert>}
@@ -84,12 +84,12 @@ export default function ClientDetailPage() {
             onSaved={(c) => saved(c, 'Datos del cliente guardados.')} />
         ) : (
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-ink/70">Identificación</dt><dd>{client.taxId ?? '—'}</dd>
-            <dt className="text-ink/70">Teléfono</dt><dd>{client.phone ?? '—'}</dd>
-            <dt className="text-ink/70">Correo</dt><dd className="break-all">{client.email ?? '—'}</dd>
-            <dt className="text-ink/70">Facturación</dt><dd>{client.billingAddress ?? '—'}</dd>
-            <dt className="text-ink/70">Notas</dt><dd className="whitespace-pre-line">{client.notes ?? '—'}</dd>
-            <dt className="text-ink/70">Aviso al finalizar</dt>
+            <dt className="text-muted">Identificación</dt><dd>{client.taxId ?? '—'}</dd>
+            <dt className="text-muted">Teléfono</dt><dd>{client.phone ?? '—'}</dd>
+            <dt className="text-muted">Correo</dt><dd className="break-all">{client.email ?? '—'}</dd>
+            <dt className="text-muted">Facturación</dt><dd>{client.billingAddress ?? '—'}</dd>
+            <dt className="text-muted">Notas</dt><dd className="whitespace-pre-line">{client.notes ?? '—'}</dd>
+            <dt className="text-muted">Aviso al finalizar</dt>
             <dd>{client.notifyCompletionEmail ? 'Sí, por correo' : 'No'}</dd>
           </dl>
         )}
@@ -104,21 +104,21 @@ export default function ClientDetailPage() {
             onSaved={(c) => saved(c, recipientForm === 'new' ? 'Persona atendida añadida.' : 'Datos guardados.')} />
         )}
         {client.recipients.length === 0 && recipientForm === null && (
-          <p className="text-ink/70">Aún no hay personas atendidas. Puede ser el propio cliente u otra persona.</p>
+          <p className="text-muted">Aún no hay personas atendidas. Puede ser el propio cliente u otra persona.</p>
         )}
-        <ul className="divide-y divide-ink/10">
+        <ul className="divide-y divide-line">
           {client.recipients.map((r) => (
             <li key={r.id} className="py-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium">
-                    {r.fullName} {r.birthDate && <span className="font-normal text-ink/70">· {age(r.birthDate)}</span>}
+                    {r.fullName} {r.birthDate && <span className="font-normal text-muted">· {age(r.birthDate)}</span>}
                   </p>
-                  <p className="text-sm text-ink/70">
+                  <p className="text-sm text-muted">
                     {[r.address, r.postalCode, r.city].filter(Boolean).join(', ')}
                     {r.phone && ` · ${r.phone}`}
                   </p>
-                  {r.birthDate && <p className="text-sm text-ink/60">Nacimiento: {formatDay(r.birthDate)}</p>}
+                  {r.birthDate && <p className="text-sm text-muted">Nacimiento: {formatDay(r.birthDate)}</p>}
                   {r.careNotes && (
                     <p className="mt-1 whitespace-pre-line rounded bg-paper p-2 text-sm">
                       <span className="font-medium">Notas de cuidado: </span>{r.careNotes}
@@ -220,7 +220,7 @@ function RecipientEditor({ client, recipient, onCancel, onSaved }: {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Persona atendida"
-      className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2">
+      className="mb-4 grid gap-4 rounded-lg border border-brand/30 p-4 sm:grid-cols-2">
       <h3 className="font-medium sm:col-span-2">{recipient ? `Editar: ${recipient.fullName}` : 'Nueva persona atendida'}</h3>
       {!recipient && (
         <div className="sm:col-span-2">

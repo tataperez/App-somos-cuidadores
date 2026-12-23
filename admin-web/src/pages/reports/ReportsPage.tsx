@@ -19,13 +19,13 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Informes</h1>
+      <h1 className="page-title">Informes</h1>
       {(
-        <div role="tablist" aria-label="Tipo de informe" className="flex gap-1 border-b border-ink/10 print:hidden">
+        <div role="tablist" aria-label="Tipo de informe" className="flex gap-1 border-b border-line print:hidden">
           {([['control', 'Control mensual'], ['actividad', 'Actividad'], ...(money ? [['economico', 'Económico']] : [])] as [View, string][]).map(([v, label]) => (
             <button key={v} type="button" role="tab" aria-selected={view === v}
               onClick={() => setParams(v === 'control' ? {} : { vista: v })}
-              className={`-mb-px min-h-11 border-b-2 px-4 ${view === v ? 'border-brand font-medium text-brand' : 'border-transparent text-ink/70 hover:text-ink'}`}>
+              className={`-mb-px min-h-11 border-b-2 px-4 ${view === v ? 'border-brand font-medium text-brand' : 'border-transparent text-muted hover:text-ink'}`}>
               {label}
             </button>
           ))}

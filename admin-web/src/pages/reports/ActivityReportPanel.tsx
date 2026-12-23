@@ -66,7 +66,7 @@ export default function ActivityReportPanel() {
       {busy && !report && <p>Calculando…</p>}
       {report && t && (
         <>
-          <p className="text-sm text-ink/70">Servicios con inicio entre el {day(report.from)} y el {day(report.to)}.</p>
+          <p className="text-sm text-muted">Servicios con inicio entre el {day(report.from)} y el {day(report.to)}.</p>
           <Section title="Resumen">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4" aria-label="Resumen de actividad">
               <Kpi label="Servicios programados" value={String(t.scheduled)} detail={`${t.done} realizados · ${t.pending} por realizar`} />
@@ -92,7 +92,7 @@ export default function ActivityReportPanel() {
           )}
 
           <Section title="Por trabajador">
-            {report.workers.length === 0 ? <p className="text-ink/70">Sin servicios realizados ni propuestas en el periodo.</p> : (
+            {report.workers.length === 0 ? <p className="text-muted">Sin servicios realizados ni propuestas en el periodo.</p> : (
               <Table label="Actividad por trabajador" text={1}
                 head={['Trabajador', 'Realizados', 'Horas', 'Puntualidad', 'Retraso medio', 'Aceptadas', 'Rechazadas']}
                 rows={report.workers.map((w) => [w.workerName, String(w.done), hoursDecimal(w.realMinutes),
@@ -103,13 +103,13 @@ export default function ActivityReportPanel() {
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Section title="Por tipo de servicio">
-              {report.types.length === 0 ? <p className="text-ink/70">Sin datos.</p> : (
+              {report.types.length === 0 ? <p className="text-muted">Sin datos.</p> : (
                 <Table label="Actividad por tipo" text={1} head={['Tipo', 'Realizados', 'Horas', 'Cancelados']}
                   rows={report.types.map((ty) => [ty.typeName, String(ty.done), hoursDecimal(ty.realMinutes), String(ty.cancelled)])} />
               )}
             </Section>
             <Section title="Motivos de cancelación">
-              {report.cancelReasons.length === 0 ? <p className="text-ink/70">Ninguna cancelación.</p> : (
+              {report.cancelReasons.length === 0 ? <p className="text-muted">Ninguna cancelación.</p> : (
                 <Table label="Motivos de cancelación" text={1} head={['Motivo', 'Servicios']}
                   rows={report.cancelReasons.map((m) => [m.reason, String(m.count)])} />
               )}
@@ -117,7 +117,7 @@ export default function ActivityReportPanel() {
           </div>
 
           <Section title="Por cliente">
-            {report.clients.length === 0 ? <p className="text-ink/70">Sin datos.</p> : (
+            {report.clients.length === 0 ? <p className="text-muted">Sin datos.</p> : (
               <Table label="Actividad por cliente" text={1} head={['Cliente', 'Realizados', 'Horas', 'Cancelados']}
                 rows={report.clients.map((c) => [
                   <Link key="c" className="text-brand underline print:no-underline" to={`/panel/clientes/${c.clientId}`}>{c.clientName}</Link>,
@@ -133,9 +133,9 @@ export default function ActivityReportPanel() {
 function Kpi({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div>
-      <dt className="text-sm text-ink/60">{label}</dt>
-      <dd className="text-lg font-semibold">{value}</dd>
-      {detail && <dd className="text-sm text-ink/70">{detail}</dd>}
+      <dt className="text-sm font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums">{value}</dd>
+      {detail && <dd className="text-sm text-muted">{detail}</dd>}
     </div>
   )
 }
@@ -144,11 +144,11 @@ function Kpi({ label, value, detail }: { label: string; value: string; detail?: 
 function Table({ label, head, rows, text }: { label: string; head: string[]; rows: ReactNode[][]; text: number }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[20rem] text-sm" aria-label={label}>
-        <thead className="text-left text-ink/60">
+      <table className="data-table w-full min-w-[20rem] text-sm" aria-label={label}>
+        <thead className="text-left text-muted">
           <tr>{head.map((h, i) => <th key={h} className={`py-2 pr-3 font-normal ${i >= text ? 'text-right' : ''}`}>{h}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-ink/10">
+        <tbody className="divide-y divide-line">
           {rows.map((r, i) => (
             <tr key={i}>{r.map((c, j) => <td key={j} className={`py-2 pr-3 ${j >= text ? 'text-right whitespace-nowrap' : ''}`}>{c}</td>)}</tr>
           ))}

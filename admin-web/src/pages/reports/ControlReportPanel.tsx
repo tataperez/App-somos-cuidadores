@@ -63,7 +63,7 @@ export default function ControlReportPanel() {
   const select = 'min-h-11 w-full rounded-lg border border-line-strong bg-white px-3'
   return (
     <div className="space-y-5">
-      <form className="grid gap-3 rounded-md border border-ink/10 bg-white p-4 sm:grid-cols-3 lg:grid-cols-5" aria-label="Filtros del control"
+      <form className="grid gap-3 card p-4 sm:grid-cols-3 lg:grid-cols-5" aria-label="Filtros del control"
         onSubmit={(e) => e.preventDefault()}>
         <label className="grid gap-1 text-sm font-medium">Mes
           <select className={select} value={month} onChange={(e) => setMonth(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
@@ -110,7 +110,7 @@ function Report({ r }: { r: ControlReport }) {
     list.map((row) => [name(row), ...cells(row.figures, money)])
   return (
     <div className="space-y-5">
-      <section aria-labelledby="ctl-operativo" className="rounded-md border border-ink/10 bg-white p-4">
+      <section aria-labelledby="ctl-operativo" className="card p-4">
         <h2 id="ctl-operativo" className="mb-3 font-medium">Operaciones · del {formatDay(r.from)} al {formatDay(r.to)}</h2>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Kpi label="Servicios realizados" value={String(t.done)} />
@@ -120,7 +120,7 @@ function Report({ r }: { r: ControlReport }) {
         </dl>
       </section>
       {money && (
-        <section aria-labelledby="ctl-dinero" className="rounded-md border border-ink/10 bg-white p-4">
+        <section aria-labelledby="ctl-dinero" className="card p-4">
           <h2 id="ctl-dinero" className="mb-3 font-medium">Facturación</h2>
           <dl className="grid grid-cols-2 gap-4">
             <Kpi label="Importe facturable" value={EUR.format(t.billable ?? 0)}
@@ -148,7 +148,7 @@ function Report({ r }: { r: ControlReport }) {
 function Houses({ r }: { r: ControlReport }) {
   const h = r.houses
   if (h.visits === 0) {
-    return <Block title="Servicios de casas"><p className="text-sm text-ink/70">No hay visitas a casas realizadas en este periodo.</p></Block>
+    return <Block title="Servicios de casas"><p className="text-sm text-muted">No hay visitas a casas realizadas en este periodo.</p></Block>
   }
   return (
     <Block title="Servicios de casas">
@@ -163,7 +163,7 @@ function Houses({ r }: { r: ControlReport }) {
         rows={h.weeks.map((w) => [`Del ${formatDay(w.weekStart)}`, w.workerName, w.houses, w.visits, hours(w.minutes), KM.format(w.km)])} />
       <h3 className="mb-1 mt-4 text-sm font-medium">Por casa</h3>
       <Table label="Horas por casa" head={['Casa', 'Cliente', 'Visitas', 'Horas', 'Trabajadores']} text={2}
-        rows={h.byHouse.map((x) => [<span key="c">{x.recipientName}<span className="block text-ink/60">{x.address}</span></span>,
+        rows={h.byHouse.map((x) => [<span key="c">{x.recipientName}<span className="block text-muted">{x.address}</span></span>,
           x.clientName, x.visits, hours(x.minutes), x.workers])} />
       <details className="mt-4">
         <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-brand">Historial de visitas ({h.visitList.length}{h.truncated ? '+' : ''})</summary>
@@ -182,7 +182,7 @@ function cells(f: ControlFigures, money: boolean): ReactNode[] {
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2 rounded-md border border-ink/10 bg-white p-4" aria-label={title}>
+    <section className="space-y-2 card p-4" aria-label={title}>
       <h2 className="font-medium">{title}</h2>
       {children}
     </section>
@@ -192,23 +192,23 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 function Kpi({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div>
-      <dt className="text-sm text-ink/60">{label}</dt>
-      <dd className="text-lg font-semibold">{value}</dd>
-      {detail && <dd className="text-sm text-ink/70">{detail}</dd>}
+      <dt className="text-sm font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums">{value}</dd>
+      {detail && <dd className="text-sm text-muted">{detail}</dd>}
     </div>
   )
 }
 
 /** {@code text}: cuántas columnas del principio son texto; el resto, cifras alineadas a la derecha. */
 function Table({ label, head, rows, text = 1 }: { label: string; head: string[]; rows: ReactNode[][]; text?: number }) {
-  if (rows.length === 0) return <p className="text-sm text-ink/70">Sin datos.</p>
+  if (rows.length === 0) return <p className="text-sm text-muted">Sin datos.</p>
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[20rem] text-sm" aria-label={label}>
-        <thead className="text-left text-ink/60">
+      <table className="data-table w-full min-w-[20rem] text-sm" aria-label={label}>
+        <thead className="text-left text-muted">
           <tr>{head.map((h, i) => <th key={h || i} className={`py-2 pr-3 font-normal ${i >= text ? 'text-right' : ''}`}>{h}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-ink/10">
+        <tbody className="divide-y divide-line">
           {rows.map((row, i) => (
             <tr key={i}>{row.map((c, j) => <td key={j} className={`py-2 pr-3 ${j >= text ? 'text-right whitespace-nowrap' : ''}`}>{c}</td>)}</tr>
           ))}

@@ -38,8 +38,8 @@ export default function ServiceTypesPage() {
   return (
     <div className="space-y-5">
       <Link to="/panel/servicios" className="text-sm text-brand underline">← Volver a servicios</Link>
-      <h1 className="text-2xl font-semibold">Tipos de servicio</h1>
-      <p className="text-ink/70">
+      <h1 className="page-title">Tipos de servicio</h1>
+      <p className="text-muted">
         Cada tipo pertenece a un grupo. Los grupos tienen sus propias tarifas estándar (casas y traslados no se cobran
         igual), los traslados reciben recordatorio el día antes y la asistencia hospitalaria se gestiona por periodos.
       </p>
@@ -57,10 +57,10 @@ export default function ServiceTypesPage() {
         <Button type="submit">Añadir</Button>
       </form>
       {types && (
-        <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white" aria-label="Tipos de servicio">
+        <ul className="divide-y divide-line card" aria-label="Tipos de servicio">
           {types.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <span className={t.active ? '' : 'text-ink/50 line-through'}>{t.name}</span>
+              <span className={t.active ? '' : 'text-subtle line-through'}>{t.name}</span>
               <span className="ml-auto flex flex-wrap items-end gap-2">
               <select aria-label={`Grupo de ${t.name}`} value={t.category}
                 className="min-h-11 rounded-lg border border-field bg-white px-3"

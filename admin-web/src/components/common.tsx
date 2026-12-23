@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
 import { ApiError } from '../api/client'
 import type { RecordStatus } from '../api/types'
-import { Button } from './ui'
+import { Badge, Button } from './ui'
 
 /** Formatea una fecha ISO (yyyy-mm-dd) como dd/mm/aaaa sin conversiones de zona. */
 export function formatDay(iso: string | null | undefined): string {
@@ -17,18 +17,14 @@ export function todayMadrid(): string {
 }
 
 export function StatusBadge({ status }: { status: RecordStatus }) {
-  return status === 'ACTIVO' ? (
-    <span className="rounded bg-ok-soft px-2 py-0.5 text-sm text-ok">Activo</span>
-  ) : (
-    <span className="rounded bg-ink/10 px-2 py-0.5 text-sm text-ink/70">Inactivo</span>
-  )
+  return status === 'ACTIVO' ? <Badge tone="ok">Activo</Badge> : <Badge tone="muted">Inactivo</Badge>
 }
 
 export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-md border border-ink/10 bg-white p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-medium">{title}</h2>
+    <section className="card min-w-0 p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[1.05rem] font-semibold">{title}</h2>
         {actions}
       </div>
       {children}
@@ -63,14 +59,20 @@ export function SearchBox({ value, onChange, placeholder }: {
     return () => clearTimeout(t)
   }, [text, value, onChange])
   return (
-    <input
-      type="search"
-      aria-label="Buscar"
-      placeholder={placeholder}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      className="min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand sm:max-w-sm"
-    />
+    <div className="relative w-full sm:max-w-sm">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-5 w-5 -translate-y-1/2 text-subtle"
+        fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+        <circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" />
+      </svg>
+      <input
+        type="search"
+        aria-label="Buscar"
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className="min-h-11 w-full rounded-lg border border-field bg-white pr-3 pl-10 text-base outline-none transition-[border-color,box-shadow] duration-150 hover:border-ink/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+      />
+    </div>
   )
 }
 
@@ -79,7 +81,7 @@ export function Pagination({ page, totalPages, onPage }: { page: number; totalPa
   return (
     <nav aria-label="Paginación" className="flex items-center justify-between gap-3">
       <Button variant="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}>Anterior</Button>
-      <span className="text-sm text-ink/70">Página {page + 1} de {totalPages}</span>
+      <span className="text-sm text-muted tabular-nums">Página {page + 1} de {totalPages}</span>
       <Button variant="secondary" disabled={page + 1 >= totalPages} onClick={() => onPage(page + 1)}>Siguiente</Button>
     </nav>
   )

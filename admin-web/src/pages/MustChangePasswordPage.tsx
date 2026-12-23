@@ -27,7 +27,7 @@ export default function MustChangePasswordPage() {
   if (status === 'authenticated' && user && !user.mustChangePassword) {
     return (
       <Shell title={`Hola, ${user.fullName}`} intro="Ya has iniciado sesión y tu contraseña no es provisional.">
-        <p className="text-sm text-ink/70">
+        <p className="text-sm text-muted">
           Si este enlace era para otra cuenta, cierra sesión primero. Para cambiar tu contraseña ve a «Mi cuenta».
         </p>
         <Button onClick={() => navigate(homePathFor(user), { replace: true })}>Ir a la aplicación</Button>
@@ -59,9 +59,9 @@ function Shell({ title, intro, children }: { title: string; intro: string; child
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <div>
-        <p className="text-sm text-ink/70">Somos Cuidadores PV</p>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        <p className="mt-2 text-sm text-ink/70">{intro}</p>
+        <p className="text-sm text-muted">Somos Cuidadores PV</p>
+        <h1 className="page-title">{title}</h1>
+        <p className="mt-2 text-sm text-muted">{intro}</p>
       </div>
       {children}
     </main>
@@ -111,7 +111,7 @@ function FirstPasswordForm({ onChanged }: { onChanged: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 rounded-md border border-ink/10 bg-white p-5">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 card p-5">
       {error && <Alert>{error}</Alert>}
       <TextField label="Correo electrónico" type="email" autoComplete="username" inputMode="email"
         error={errors.email?.message} {...register('email')} />

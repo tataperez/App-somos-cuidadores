@@ -6,19 +6,19 @@ import {
   SETTLEMENT_KIND_LABEL, SETTLEMENT_STATUS_LABEL, type Party, type SettlementStatus, type SettlementSummary,
 } from '../../api/types'
 import { todayMadrid } from '../../components/common'
-import { Alert, Button, SelectField, TextField } from '../../components/ui'
+import { Alert, Badge, Button, SelectField, TextField, type Tone } from '../../components/ui'
 import { day, eur } from './format'
 import PartySelect from './PartySelect'
 
-export const SETTLEMENT_STATUS_STYLE: Record<SettlementStatus, string> = {
-  BORRADOR: 'bg-amber-100 text-amber-900',
-  APROBADA: 'bg-sky-100 text-sky-900',
-  PAGADA: 'bg-emerald-100 text-emerald-900',
-  ANULADA: 'bg-ink/10 text-ink/60 line-through',
+export const SETTLEMENT_STATUS_TONE: Record<SettlementStatus, Tone> = {
+  BORRADOR: 'warn',
+  APROBADA: 'info',
+  PAGADA: 'ok',
+  ANULADA: 'muted',
 }
 
 export function SettlementStatusBadge({ status }: { status: SettlementStatus }) {
-  return <span className={`rounded px-2 py-0.5 text-sm ${SETTLEMENT_STATUS_STYLE[status]}`}>{SETTLEMENT_STATUS_LABEL[status]}</span>
+  return <Badge tone={SETTLEMENT_STATUS_TONE[status]} className={status === 'ANULADA' ? 'line-through' : ''}>{SETTLEMENT_STATUS_LABEL[status]}</Badge>
 }
 
 /** Liquidaciones de trabajadores y cobros a clientes. Cálculo interno: no son nóminas ni facturas. */
@@ -50,10 +50,10 @@ export default function SettlementsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Liquidaciones y cobros</h1>
+        <h1 className="page-title">Liquidaciones y cobros</h1>
         {!creating && <Button onClick={() => setCreating(true)}>Nueva liquidación</Button>}
       </div>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         Cálculo interno para revisar y pagar o cobrar: no es una nómina ni una factura legal.
       </p>
       {creating && <CreateForm onCancel={() => setCreating(false)} />}
@@ -76,15 +76,15 @@ export default function SettlementsPage() {
       </div>
       {error && <Alert>{error}</Alert>}
       {!items && !error && <p>Cargando…</p>}
-      {items && items.length === 0 && <p className="text-ink/70">No hay liquidaciones.</p>}
+      {items && items.length === 0 && <p className="text-muted">No hay liquidaciones.</p>}
       {items && items.length > 0 && (
-        <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white" aria-label="Liquidaciones">
+        <ul className="divide-y divide-line card" aria-label="Liquidaciones">
           {items.map((s) => (
             <li key={s.id}>
-              <Link to={`/panel/liquidaciones/${s.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-ink/5">
+              <Link to={`/panel/liquidaciones/${s.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-sunken">
                 <span className="min-w-0">
                   <span className="block font-medium">{s.partyName}</span>
-                  <span className="block text-sm text-ink/70">
+                  <span className="block text-sm text-muted">
                     {SETTLEMENT_KIND_LABEL[s.party]} · {day(s.periodFrom)}–{day(s.periodTo)} · {s.lines} servicios
                     {s.linesWithIssues > 0 && <span className="text-amber-900"> · {s.linesWithIssues} con incidencias</span>}
                   </span>
@@ -132,7 +132,7 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
 
   return (
     <form onSubmit={(e) => void submit(e)} aria-label="Nueva liquidación"
-      className="grid gap-4 rounded-md border border-ink/10 bg-white p-4 sm:grid-cols-2">
+      className="grid gap-4 card p-4 sm:grid-cols-2">
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <SelectField label="Tipo" value={party} onChange={(e) => { setParty(e.target.value as Party); setPartyId('') }}>
         <option value="TRABAJADOR">{SETTLEMENT_KIND_LABEL.TRABAJADOR}</option>
@@ -141,7 +141,7 @@ function CreateForm({ onCancel }: { onCancel: () => void }) {
       <PartySelect key={party} party={party} value={partyId} onChange={setPartyId} emptyLabel="Elige…" />
       <TextField label="Desde" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
       <TextField label="Hasta" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      <p className="text-sm text-ink/70 sm:col-span-2">
+      <p className="text-sm text-muted sm:col-span-2">
         Incluye los servicios realizados del periodo que aún no estén en otra liquidación del mismo tipo.
       </p>
       <div className="flex flex-wrap gap-3 sm:col-span-2">
@@ -175,18 +175,18 @@ function WorkerTotalsPanel() {
   const sum = (f: (r: WorkerTotals) => number) => (rows ?? []).reduce((s, r) => s + f(r), 0)
 
   return (
-    <section aria-label="Pagos a trabajadores" className="space-y-2 rounded-md border border-ink/10 bg-white p-4">
+    <section aria-label="Pagos a trabajadores" className="space-y-2 card p-4">
       <h2 className="text-lg font-semibold">Pagos a trabajadores</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="Desde" type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
         <TextField label="Hasta" type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
       </div>
       {error && <Alert>{error}</Alert>}
-      {rows && rows.length === 0 && <p className="text-sm text-ink/70">No hay liquidaciones de trabajadores en estas fechas.</p>}
+      {rows && rows.length === 0 && <p className="text-sm text-muted">No hay liquidaciones de trabajadores en estas fechas.</p>}
       {rows && rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-sm">
-            <thead className="text-left text-ink/70">
+          <table className="data-table w-full min-w-[40rem] text-sm">
+            <thead className="text-left text-muted">
               <tr>
                 <th className="py-2 pr-3 font-normal">Trabajador</th>
                 <th className="py-2 pr-3 text-right font-normal">Liquidado</th>
@@ -195,7 +195,7 @@ function WorkerTotalsPanel() {
                 <th className="py-2 pr-3 text-right font-normal">Por confirmar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink/10">
+            <tbody className="divide-y divide-line">
               {rows.map((r) => (
                 <tr key={r.workerId}>
                   <td className="py-2 pr-3">{r.workerName}</td>
@@ -218,7 +218,7 @@ function WorkerTotalsPanel() {
           </table>
         </div>
       )}
-      <p className="text-xs text-ink/60">«Liquidado» son las liquidaciones confirmadas; confirmar no es pagar. El historial de pagos está en cada liquidación.</p>
+      <p className="text-xs text-muted">«Liquidado» son las liquidaciones confirmadas; confirmar no es pagar. El historial de pagos está en cada liquidación.</p>
     </section>
   )
 }

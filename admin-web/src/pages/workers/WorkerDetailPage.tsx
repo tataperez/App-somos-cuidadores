@@ -74,7 +74,7 @@ export default function WorkerDetailPage() {
     <div className="space-y-5">
       <Link to="/panel/trabajadores" className="text-sm text-brand underline">← Volver a trabajadores</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{worker.fullName}</h1>
+        <h1 className="page-title">{worker.fullName}</h1>
         <StatusBadge status={worker.status} />
       </div>
       {message && <Alert tone="success">{message}</Alert>}
@@ -94,11 +94,11 @@ export default function WorkerDetailPage() {
           <EditWorkerForm worker={worker} onCancel={() => setPanel(null)} onSaved={(w) => saved(w, 'Ficha guardada.')} />
         ) : (
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-ink/70">Identificación</dt><dd>{worker.taxId}</dd>
-            <dt className="text-ink/70">Teléfono</dt><dd>{worker.phone ?? '—'}</dd>
-            <dt className="text-ink/70">Correo</dt><dd className="break-all">{worker.email ?? '—'}</dd>
-            <dt className="text-ink/70">Dirección</dt><dd>{[worker.address, worker.city].filter(Boolean).join(', ') || '—'}</dd>
-            <dt className="text-ink/70">Notas internas</dt><dd className="whitespace-pre-line">{worker.notes ?? '—'}</dd>
+            <dt className="text-muted">Identificación</dt><dd>{worker.taxId}</dd>
+            <dt className="text-muted">Teléfono</dt><dd>{worker.phone ?? '—'}</dd>
+            <dt className="text-muted">Correo</dt><dd className="break-all">{worker.email ?? '—'}</dd>
+            <dt className="text-muted">Dirección</dt><dd>{[worker.address, worker.city].filter(Boolean).join(', ') || '—'}</dd>
+            <dt className="text-muted">Notas internas</dt><dd className="whitespace-pre-line">{worker.notes ?? '—'}</dd>
           </dl>
         )}
       </Section>
@@ -112,7 +112,7 @@ export default function WorkerDetailPage() {
             </div>
             {/* Correo con la app, su usuario y una contraseña provisional nueva (la anterior deja de servir) */}
             {confirmWelcome ? (
-              <div className="w-full space-y-2 rounded-md bg-amber-50 p-3 text-sm">
+              <div className="w-full space-y-2 rounded-lg bg-amber-50 p-3 text-sm">
                 <p>
                   Se le enviará por correo una <strong>contraseña provisional nueva</strong> y la actual dejará de
                   funcionar. Al entrar, la app le pedirá que la cambie.
@@ -154,11 +154,11 @@ export default function WorkerDetailPage() {
               : `Acceso creado. ${w.fullName} recibirá un correo de bienvenida con su usuario y la contraseña indicada; al entrar, la app le pedirá cambiarla. Comprueba abajo que el correo sale.`) }} />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-ink/70">Todavía no puede entrar en la aplicación.</p>
+            <p className="text-muted">Todavía no puede entrar en la aplicación.</p>
             {can('USUARIOS_GESTIONAR') ? (
               <Button disabled={!active} onClick={() => setPanel('access')}>Dar acceso a la app</Button>
             ) : (
-              <p className="text-sm text-ink/60">Pide a la administración que le dé acceso.</p>
+              <p className="text-sm text-muted">Pide a la administración que le dé acceso.</p>
             )}
           </div>
         )}
@@ -274,7 +274,7 @@ function GrantAccessForm({ worker, onCancel, onSaved }: {
         setBusy(false)
       }
     }}>
-      <p className="w-full text-sm text-ink/70">
+      <p className="w-full text-sm text-muted">
         Usuario: <span className="font-medium">{worker.email}</span>. Le llegará un correo de bienvenida con su usuario
         y esta contraseña provisional; al entrar por primera vez, la app le pedirá que la cambie.
       </p>
@@ -309,7 +309,7 @@ function QualificationForm({ onSubmit, onCancel }: {
     resolver: zodResolver(qualificationSchema), defaultValues: { type: 'TITULO_TAPSD' },
   })
   return (
-    <form noValidate aria-label="Nueva habilitación" className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2"
+    <form noValidate aria-label="Nueva habilitación" className="mb-4 grid gap-4 rounded-lg border border-brand/30 p-4 sm:grid-cols-2"
       onSubmit={handleSubmit(async (v) => {
         setError(null)
         try {

@@ -29,23 +29,23 @@ export default function ConnectionStatus() {
   }, [])
 
   return (
-    <section aria-live="polite" className="rounded-2xl border border-line bg-white p-5 shadow-card">
-      <h2 className="text-lg font-semibold tracking-tight">Conexión con el servidor</h2>
-      {state.kind === 'loading' && <p className="mt-3">Comprobando conexión…</p>}
+    <section aria-live="polite" aria-label="Conexión con el servidor" className="rounded-xl border border-line bg-white/60 px-4 py-3 text-sm">
+      <h2 className="sr-only">Conexión con el servidor</h2>
+      {state.kind === 'loading' && <p className="text-muted">Comprobando conexión…</p>}
       {state.kind === 'ok' && (
-        <dl className="mt-3 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1">
-          <dt className="text-ink/70">Estado</dt>
-          <dd className="font-medium text-ok">Conectado</dd>
-          <dt className="text-ink/70">Versión</dt>
-          <dd>{state.info.version}</dd>
-          <dt className="text-ink/70">Zona horaria</dt>
-          <dd>{state.info.timezone}</dd>
-          <dt className="text-ink/70">Hora del servidor</dt>
-          <dd>{formatMadrid(state.info.serverTime)}</dd>
+        <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted">
+          <div className="flex items-center gap-2">
+            <dt className="sr-only">Estado</dt>
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-ok" />
+            <dd className="font-semibold text-ok">Conectado</dd>
+          </div>
+          <div className="flex gap-1.5"><dt>Versión</dt><dd className="text-ink">{state.info.version}</dd></div>
+          <div className="flex gap-1.5"><dt>Zona horaria</dt><dd className="text-ink">{state.info.timezone}</dd></div>
+          <div className="flex gap-1.5"><dt>Hora del servidor</dt><dd className="text-ink">{formatMadrid(state.info.serverTime)}</dd></div>
         </dl>
       )}
       {state.kind === 'error' && (
-        <p role="alert" className="mt-3 rounded bg-alert-soft p-3 text-alert">
+        <p role="alert" className="rounded-lg bg-alert-soft p-3 text-alert">
           {state.message}. Comprueba que el backend está en marcha y vuelve a cargar la página.
         </p>
       )}

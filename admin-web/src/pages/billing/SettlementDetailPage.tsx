@@ -67,12 +67,12 @@ export default function SettlementDetailPage() {
       <Link to="/panel/liquidaciones" className="text-sm text-brand underline print:hidden">← Volver a liquidaciones</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{s.partyName}</h1>
-          <p className="text-ink/70">{SETTLEMENT_KIND_LABEL[s.party]} · {day(s.periodFrom)} – {day(s.periodTo)}</p>
+          <h1 className="page-title">{s.partyName}</h1>
+          <p className="text-muted">{SETTLEMENT_KIND_LABEL[s.party]} · {day(s.periodFrom)} – {day(s.periodTo)}</p>
         </div>
         <SettlementStatusBadge status={s.status} />
       </div>
-      <p className="text-sm text-ink/70">Cálculo interno para revisión: no es una nómina ni una factura legal.</p>
+      <p className="text-sm text-muted">Cálculo interno para revisión: no es una nómina ni una factura legal.</p>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
       {draft && withIssues > 0 && (
@@ -85,14 +85,14 @@ export default function SettlementDetailPage() {
 
       <Section title="Resumen">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
-          <div><dt className="text-sm text-ink/60">Servicios</dt><dd className="font-medium">{s.lines.length}</dd></div>
-          <div><dt className="text-sm text-ink/60">Horas</dt><dd className="font-medium">{hoursMinutes(totalMinutes)}</dd></div>
-          <div><dt className="text-sm text-ink/60">Km</dt><dd className="font-medium">{totalKm.toLocaleString('es-ES')} km</dd></div>
-          <div><dt className="text-sm text-ink/60">Servicios + ajustes</dt>
+          <div><dt className="text-sm text-muted">Servicios</dt><dd className="font-medium">{s.lines.length}</dd></div>
+          <div><dt className="text-sm text-muted">Horas</dt><dd className="font-medium">{hoursMinutes(totalMinutes)}</dd></div>
+          <div><dt className="text-sm text-muted">Km</dt><dd className="font-medium">{totalKm.toLocaleString('es-ES')} km</dd></div>
+          <div><dt className="text-sm text-muted">Servicios + ajustes</dt>
             <dd className="font-medium">{eur(s.linesTotal)}{s.adjustmentsTotal !== 0 && ` ${s.adjustmentsTotal > 0 ? '+' : '−'} ${eur(Math.abs(s.adjustmentsTotal))}`}</dd></div>
         </dl>
-        <p className="mt-3 text-2xl font-semibold" aria-label="Total">Total: {eur(s.total)}</p>
-        {s.approvedAt && <p className="text-sm text-ink/70">Aprobada el {dayLabelMadrid(s.approvedAt)}{s.paidAt && ` · ${s.party === 'CLIENTE' ? 'cobrada' : 'pagada'} el ${dayLabelMadrid(s.paidAt)}`}</p>}
+        <p className="mt-3 page-title" aria-label="Total">Total: {eur(s.total)}</p>
+        {s.approvedAt && <p className="text-sm text-muted">Aprobada el {dayLabelMadrid(s.approvedAt)}{s.paidAt && ` · ${s.party === 'CLIENTE' ? 'cobrada' : 'pagada'} el ${dayLabelMadrid(s.paidAt)}`}</p>}
         {(s.status === 'APROBADA' || s.status === 'PAGADA') && (
           <p className="text-sm" aria-label="Pagos">
             {s.party === 'CLIENTE' ? 'Cobrado' : 'Pagado'}: <span className="font-medium">{eur(s.paidTotal)}</span>
@@ -144,8 +144,8 @@ export default function SettlementDetailPage() {
 
       <Section title="Servicios">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[42rem] text-sm" aria-label="Servicios liquidados">
-            <thead className="text-left text-ink/60">
+          <table className="data-table w-full min-w-[42rem] text-sm" aria-label="Servicios liquidados">
+            <thead className="text-left text-muted">
               <tr>
                 <th className="py-2 pr-3 font-normal">Fecha</th>
                 <th className="py-2 pr-3 font-normal">Servicio</th>
@@ -156,7 +156,7 @@ export default function SettlementDetailPage() {
                 <th className="py-2 text-right font-normal">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink/10">
+            <tbody className="divide-y divide-line">
               {s.lines.map((l) => (
                 <tr key={l.id} className="align-top">
                   <td className="py-2 pr-3 whitespace-nowrap">{day(dayKeyMadrid(l.serviceStart))} {timeMadrid(l.serviceStart)}</td>
@@ -178,7 +178,7 @@ export default function SettlementDetailPage() {
 
       {s.payments.length > 0 && (
         <Section title={s.party === 'CLIENTE' ? 'Cobros recibidos' : 'Pagos realizados'}>
-          <ul className="divide-y divide-ink/10" aria-label={s.party === 'CLIENTE' ? 'Cobros recibidos' : 'Pagos realizados'}>
+          <ul className="divide-y divide-line" aria-label={s.party === 'CLIENTE' ? 'Cobros recibidos' : 'Pagos realizados'}>
             {s.payments.map((p) => (
               <li key={p.id} className="flex flex-wrap justify-between gap-3 py-2">
                 <span>{day(p.paidOn)} · {PAYMENT_METHOD_LABEL[p.method]}{p.reference && ` · ${p.reference}`}</span>
@@ -191,7 +191,7 @@ export default function SettlementDetailPage() {
 
       {s.adjustments.length > 0 && (
         <Section title="Ajustes">
-          <ul className="divide-y divide-ink/10" aria-label="Ajustes">
+          <ul className="divide-y divide-line" aria-label="Ajustes">
             {s.adjustments.map((a) => (
               <li key={a.id} className="flex justify-between gap-3 py-2">
                 <span>{a.reason}</span><span className="font-medium">{eur(a.amount)}</span>
@@ -229,7 +229,7 @@ function PaymentForm({ busy, outstanding, client, onSave, onCancel }: {
   }
   return (
     <form onSubmit={submit} noValidate aria-label={client ? 'Registrar cobro' : 'Registrar pago'}
-      className="mt-4 grid gap-3 rounded-md border border-ink/10 p-3 sm:grid-cols-2 print:hidden">
+      className="mt-4 grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2 print:hidden">
       <TextField label="Importe (€)" inputMode="decimal" value={amount} error={errors.amount}
         hint={`Pendiente: ${eur(outstanding)}. Puede ser un pago parcial.`} onChange={(e) => setAmount(e.target.value)} />
       <TextField label="Fecha" type="date" value={paidOn} error={errors.paidOn} onChange={(e) => setPaidOn(e.target.value)} />
@@ -259,7 +259,7 @@ function AdjustForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (amount
     if (!next.amount && !next.reason) onSave(n, reason.trim())
   }
   return (
-    <form onSubmit={submit} aria-label="Añadir ajuste" className="mt-4 grid gap-3 rounded-md border border-ink/10 p-3 sm:grid-cols-[10rem_1fr]">
+    <form onSubmit={submit} aria-label="Añadir ajuste" className="mt-4 grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[10rem_1fr]">
       <TextField label="Importe (€)" inputMode="decimal" value={amount} error={errors.amount} onChange={(e) => setAmount(e.target.value)} />
       <TextField label="Motivo" value={reason} error={errors.reason} onChange={(e) => setReason(e.target.value)} />
       <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -274,7 +274,7 @@ function CancelForm({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   return (
-    <form aria-label="Anular liquidación" className="mt-4 space-y-3 rounded-md border border-alert/30 p-3"
+    <form aria-label="Anular liquidación" className="mt-4 space-y-3 rounded-lg border border-alert/30 p-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (!reason.trim()) {

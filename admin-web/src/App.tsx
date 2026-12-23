@@ -1,3 +1,7 @@
+import {
+  BadgeIcon, CalendarIcon, CalendarOffIcon, ChartIcon, FileTextIcon, HomeIcon, HospitalIcon, RouteIcon, ShieldIcon, TagIcon, UserIcon,
+  UsersIcon, WalletIcon,
+} from './components/icons'
 import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider, homePathFor, useAuth } from './auth/AuthProvider'
@@ -43,19 +47,19 @@ function OfficeLayout() {
   return (
     <AppLayout
       nav={[
-        { to: '/panel', label: 'Inicio' },
-        { to: '/panel/servicios', label: 'Servicios', show: can('SERVICIOS_GESTIONAR') },
-        { to: '/panel/hospitalaria', label: 'Hospitalaria', show: can('SERVICIOS_GESTIONAR') },
-        { to: '/panel/kilometros', label: 'Kilómetros', show: can('SERVICIOS_GESTIONAR') },
-        { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR') },
-        { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR') },
-        { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR') },
-        { to: '/panel/liquidaciones', label: 'Liquidaciones', show: can('LIQUIDACIONES_GESTIONAR') },
-        { to: '/panel/cobros', label: 'Cobros pendientes', show: can('LIQUIDACIONES_GESTIONAR') },
-        { to: '/panel/informes', label: 'Informes', show: can('SERVICIOS_GESTIONAR') },
-        { to: '/panel/tarifas', label: 'Tarifas', show: can('TARIFAS_GESTIONAR') },
-        { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR') },
-        { to: '/panel/cuenta', label: 'Mi cuenta' },
+        { to: '/panel', label: 'Inicio', icon: HomeIcon, group: 'Operación' },
+        { to: '/panel/servicios', label: 'Servicios', show: can('SERVICIOS_GESTIONAR'), icon: CalendarIcon, group: 'Operación' },
+        { to: '/panel/hospitalaria', label: 'Hospitalaria', show: can('SERVICIOS_GESTIONAR'), icon: HospitalIcon, group: 'Operación' },
+        { to: '/panel/kilometros', label: 'Kilómetros', show: can('SERVICIOS_GESTIONAR'), icon: RouteIcon, group: 'Operación' },
+        { to: '/panel/clientes', label: 'Clientes', show: can('CLIENTES_GESTIONAR'), icon: UsersIcon, group: 'Personas' },
+        { to: '/panel/trabajadores', label: 'Trabajadores', show: can('TRABAJADORES_GESTIONAR'), icon: BadgeIcon, group: 'Personas' },
+        { to: '/panel/ausencias', label: 'Ausencias', show: can('TRABAJADORES_GESTIONAR'), icon: CalendarOffIcon, group: 'Personas' },
+        { to: '/panel/liquidaciones', label: 'Liquidaciones', show: can('LIQUIDACIONES_GESTIONAR'), icon: FileTextIcon, group: 'Finanzas' },
+        { to: '/panel/cobros', label: 'Cobros pendientes', show: can('LIQUIDACIONES_GESTIONAR'), icon: WalletIcon, group: 'Finanzas' },
+        { to: '/panel/tarifas', label: 'Tarifas', show: can('TARIFAS_GESTIONAR'), icon: TagIcon, group: 'Finanzas' },
+        { to: '/panel/informes', label: 'Informes', show: can('SERVICIOS_GESTIONAR'), icon: ChartIcon, group: 'Análisis' },
+        { to: '/panel/usuarios', label: 'Usuarios', show: can('USUARIOS_GESTIONAR'), icon: ShieldIcon, group: 'Administración' },
+        { to: '/panel/cuenta', label: 'Mi cuenta', icon: UserIcon, group: 'Administración' },
       ]}
     />
   )
@@ -65,8 +69,8 @@ function WorkerLayout() {
   return (
     <AppLayout
       nav={[
-        { to: '/trabajador', label: 'Mi agenda' },
-        { to: '/trabajador/cuenta', label: 'Mi cuenta' },
+        { to: '/trabajador', label: 'Mi agenda', icon: CalendarIcon },
+        { to: '/trabajador/cuenta', label: 'Mi cuenta', icon: UserIcon },
       ]}
     />
   )

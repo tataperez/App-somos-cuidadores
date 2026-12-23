@@ -9,15 +9,15 @@ import {
   type Absence, type AbsenceType, type Qualification, type Slot,
 } from '../../api/types'
 import { formatDay, todayMadrid } from '../../components/common'
-import { Alert, Button, SelectField, TextField } from '../../components/ui'
+import { Alert, Badge, Button, SelectField, TextField, type Tone } from '../../components/ui'
 
 // ------------------------------------------------------------------ ausencias
 
-const STATUS_STYLE: Record<Absence['status'], string> = {
-  SOLICITADA: 'bg-amber-100 text-amber-900',
-  APROBADA: 'bg-ok-soft text-ok',
-  RECHAZADA: 'bg-alert-soft text-alert',
-  CANCELADA: 'bg-ink/10 text-ink/70',
+const STATUS_TONE: Record<Absence['status'], Tone> = {
+  SOLICITADA: 'warn',
+  APROBADA: 'ok',
+  RECHAZADA: 'alert',
+  CANCELADA: 'muted',
 }
 
 export function AbsenceList({ absences, actions, empty }: {
@@ -25,21 +25,21 @@ export function AbsenceList({ absences, actions, empty }: {
   actions?: (a: Absence) => ReactNode
   empty: string
 }) {
-  if (absences.length === 0) return <p className="text-ink/70">{empty}</p>
+  if (absences.length === 0) return <p className="text-muted">{empty}</p>
   return (
-    <ul className="divide-y divide-ink/10" aria-label="Ausencias">
+    <ul className="divide-y divide-line" aria-label="Ausencias">
       {absences.map((a) => (
         <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0">
             <p className="font-medium">
               {ABSENCE_TYPE_LABEL[a.type]}: {formatDay(a.startDate)}
               {a.endDate !== a.startDate && ` – ${formatDay(a.endDate)}`}
-              <span className="font-normal text-ink/70"> ({a.days} {a.days === 1 ? 'día' : 'días'})</span>
+              <span className="font-normal text-muted"> ({a.days} {a.days === 1 ? 'día' : 'días'})</span>
             </p>
-            {a.reason && <p className="text-sm text-ink/70">{a.reason}</p>}
+            {a.reason && <p className="text-sm text-muted">{a.reason}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[a.status]}`}>{ABSENCE_STATUS_LABEL[a.status]}</span>
+            <Badge tone={STATUS_TONE[a.status]}>{ABSENCE_STATUS_LABEL[a.status]}</Badge>
             {actions?.(a)}
           </div>
         </li>
@@ -84,7 +84,7 @@ export function AbsenceFormCard({ title, submitLabel, allowPast, onSubmit, onCan
   }
   return (
     <form onSubmit={handleSubmit(submit)} noValidate aria-label={title}
-      className="mb-4 grid gap-4 rounded-md border border-brand/30 p-4 sm:grid-cols-2">
+      className="mb-4 grid gap-4 rounded-lg border border-brand/30 p-4 sm:grid-cols-2">
       <h3 className="font-medium sm:col-span-2">{title}</h3>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <SelectField label="Tipo" className="sm:col-span-2" {...register('type')}>
@@ -109,22 +109,22 @@ export function AbsenceFormCard({ title, submitLabel, allowPast, onSubmit, onCan
 // ------------------------------------------------------------------ habilitaciones y disponibilidad
 
 export function QualificationList({ items, actions }: { items: Qualification[]; actions?: (q: Qualification) => ReactNode }) {
-  if (items.length === 0) return <p className="text-ink/70">Sin habilitaciones registradas.</p>
+  if (items.length === 0) return <p className="text-muted">Sin habilitaciones registradas.</p>
   return (
-    <ul className="divide-y divide-ink/10" aria-label="Habilitaciones">
+    <ul className="divide-y divide-line" aria-label="Habilitaciones">
       {items.map((q) => (
         <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0">
             <p className="font-medium">{q.type === 'OTRA' ? q.description : QUALIFICATION_LABEL[q.type]}</p>
-            <p className="text-sm text-ink/70">
+            <p className="text-sm text-muted">
               {q.type !== 'OTRA' && q.description && `${q.description} · `}
               {q.issuedOn && `Obtenida: ${formatDay(q.issuedOn)} · `}
               {q.expiresOn ? `Caduca: ${formatDay(q.expiresOn)}` : 'Sin caducidad'}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {q.expired && <span className="rounded bg-alert-soft px-2 py-0.5 text-sm text-alert">Caducada</span>}
-            {q.expiresSoon && <span className="rounded bg-amber-100 px-2 py-0.5 text-sm text-amber-900">Caduca pronto</span>}
+            {q.expired && <Badge tone="alert">Caducada</Badge>}
+            {q.expiresSoon && <Badge tone="warn">Caduca pronto</Badge>}
             {actions?.(q)}
           </div>
         </li>
@@ -134,12 +134,12 @@ export function QualificationList({ items, actions }: { items: Qualification[]; 
 }
 
 export function AvailabilityView({ slots }: { slots: Slot[] }) {
-  if (slots.length === 0) return <p className="text-ink/70">Sin disponibilidad registrada.</p>
+  if (slots.length === 0) return <p className="text-muted">Sin disponibilidad registrada.</p>
   return (
     <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-1">
       {[1, 2, 3, 4, 5, 6, 7].filter((d) => slots.some((s) => s.dayOfWeek === d)).map((d) => (
         <div key={d} className="contents">
-          <dt className="text-ink/70">{DAY_LABEL[d]}</dt>
+          <dt className="text-muted">{DAY_LABEL[d]}</dt>
           <dd>{slots.filter((s) => s.dayOfWeek === d).map((s) => `${s.start.slice(0, 5)}–${s.end.slice(0, 5)}`).join(', ')}</dd>
         </div>
       ))}
@@ -161,7 +161,7 @@ export function AvailabilityEditor({ initial, onSave, onCancel }: {
   return (
     <div className="space-y-3" aria-label="Editar disponibilidad" role="group">
       {error && <Alert>{error}</Alert>}
-      {rows.length === 0 && <p className="text-ink/70">Sin franjas. Añade una.</p>}
+      {rows.length === 0 && <p className="text-muted">Sin franjas. Añade una.</p>}
       {rows.map((row, i) => (
         <div key={i} className="flex flex-wrap items-end gap-2">
           <SelectField label="Día" className="w-36" value={row.dayOfWeek}

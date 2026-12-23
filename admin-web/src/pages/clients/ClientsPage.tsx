@@ -43,7 +43,7 @@ export default function ClientsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Clientes</h1>
+        <h1 className="page-title">Clientes</h1>
         {!creating && <Button onClick={() => setCreating(true)}>Nuevo cliente</Button>}
       </div>
 
@@ -62,24 +62,24 @@ export default function ClientsPage() {
       {error && <Alert>{error}</Alert>}
       {!data && !error && <p>Cargando…</p>}
       {data && data.content.length === 0 && (
-        <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">
+        <p className="card p-4 text-muted">
           {q ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no hay clientes. Crea el primero.'}
         </p>
       )}
       {data && data.content.length > 0 && (
-        <ul aria-label="Lista de clientes" className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white">
+        <ul aria-label="Lista de clientes" className="divide-y divide-line card">
           {data.content.map((c) => (
             <li key={c.id}>
               <Link to={`/panel/clientes/${c.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
+                className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand">
                 <span className="min-w-0">
                   <span className="block font-medium">{c.fullName}</span>
-                  <span className="block text-sm text-ink/70">
+                  <span className="block text-sm text-muted">
                     {[c.taxId, c.phone, c.email].filter(Boolean).join(' · ') || 'Sin datos de contacto'}
                   </span>
                 </span>
                 <span className="flex items-center gap-3 text-sm">
-                  <span className="text-ink/70">
+                  <span className="text-muted">
                     {c.activeRecipients === 1 ? '1 persona atendida' : `${c.activeRecipients} personas atendidas`}
                   </span>
                   <StatusBadge status={c.status} />
@@ -115,9 +115,9 @@ function NewClientForm({ onCancel }: { onCancel: () => void }) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Nuevo cliente"
-      className="grid gap-4 rounded-md border border-ink/10 bg-white p-5 sm:grid-cols-2">
+      className="grid gap-4 card p-5 sm:grid-cols-2">
       <h2 className="text-lg font-medium sm:col-span-2">Nuevo cliente</h2>
-      <p className="text-sm text-ink/70 sm:col-span-2">
+      <p className="text-sm text-muted sm:col-span-2">
         Quien contrata y paga. Después podrás añadir la persona o personas atendidas.
       </p>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}

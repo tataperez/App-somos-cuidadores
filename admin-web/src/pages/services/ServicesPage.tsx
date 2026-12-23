@@ -9,18 +9,28 @@ import {
 import { addDays, dayLabelMadrid, groupByDay, Pagination, SearchBox, timeMadrid, todayMadrid, useLatest } from '../../components/common'
 import { RecipientPicker } from '../../components/pickers'
 import WeekCalendar, { mondayOf } from './WeekCalendar'
-import { Alert, Button, SelectField, TextArea, TextField } from '../../components/ui'
+import { CalendarIcon, ListIcon, PlusIcon } from '../../components/icons'
+import { Alert, Avatar, Badge, Button, buttonClass, EmptyState, PageHeader, SegmentButton, Segmented, SelectField, TextArea, TextField, type Tone } from '../../components/ui'
 
 export const STATUS_STYLE: Record<ServiceStatus, string> = {
-  PENDIENTE: 'bg-amber-100 text-amber-900',
-  OFERTADO: 'bg-sky-100 text-sky-900',
-  ASIGNADO: 'bg-blue-100 text-blue-900',
-  REALIZADO: 'bg-emerald-100 text-emerald-900',
-  CANCELADO: 'bg-ink/10 text-ink/60 line-through',
+  PENDIENTE: 'bg-warn-soft text-warn ring-1 ring-inset ring-warn/20',
+  OFERTADO: 'bg-violet-50 text-violet-800 ring-1 ring-inset ring-violet-700/15',
+  ASIGNADO: 'bg-info-soft text-info ring-1 ring-inset ring-info/15',
+  REALIZADO: 'bg-ok-soft text-ok ring-1 ring-inset ring-ok/15',
+  CANCELADO: 'bg-ink/[0.04] text-muted line-through ring-1 ring-inset ring-ink/10',
+}
+
+/** Tono de cada estado (etiquetas discretas con punto de color; el texto siempre dice el estado). */
+export const STATUS_TONE: Record<ServiceStatus, Tone> = {
+  PENDIENTE: 'warn',
+  OFERTADO: 'violet',
+  ASIGNADO: 'info',
+  REALIZADO: 'ok',
+  CANCELADO: 'muted',
 }
 
 export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
-  return <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[status]}`}>{SERVICE_STATUS_LABEL[status]}</span>
+  return <Badge tone={STATUS_TONE[status]} className={status === 'CANCELADO' ? 'line-through decoration-subtle/60' : ''}>{SERVICE_STATUS_LABEL[status]}</Badge>
 }
 
 /** "1 h 52 min" a partir de minutos. */
@@ -104,98 +114,103 @@ export default function ServicesPage() {
   }, [])
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Servicios</h1>
-        <div className="flex flex-wrap gap-2">
-          <div role="group" aria-label="Vista" className="inline-flex overflow-hidden rounded-md border border-ink/20">
-            {(['lista', 'semana'] as const).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ vista: v === 'semana' ? 'semana' : '' })}
-                className={`min-h-11 px-4 ${view === v ? 'bg-brand text-white' : 'bg-white'}`}>
-                {v === 'lista' ? 'Lista' : 'Semana'}
-              </button>
-            ))}
-          </div>
-          <Link to="/panel/servicios/conflictos" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
-            Conflictos
-          </Link>
-          <Link to="/panel/servicios/recordatorios" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
-            Recordatorios de traslados
-          </Link>
-          <Link to="/panel/tipos-servicio" className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">
-            Tipos de servicio
-          </Link>
-          {!creating && <Button onClick={() => setCreating(true)}>Nuevo servicio</Button>}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="Servicios" description="Planifica, asigna y sigue cada servicio del día."
+        actions={(
+          <>
+            <Link to="/panel/servicios/conflictos" className={buttonClass('secondary')}>Conflictos</Link>
+            <Link to="/panel/servicios/recordatorios" className={buttonClass('secondary')}>Recordatorios de traslados</Link>
+            <Link to="/panel/tipos-servicio" className={buttonClass('secondary')}>Tipos de servicio</Link>
+            {!creating && <Button onClick={() => setCreating(true)}><PlusIcon className="h-5 w-5" />Nuevo servicio</Button>}
+          </>
+        )} />
 
       {creating && <NewServiceForm defaultDate={from > today ? from : today} onCancel={() => setCreating(false)} />}
 
-      <div className="flex flex-wrap items-end gap-3">
-        {view === 'lista' ? (
-          <>
-            <TextField label="Desde" type="date" className="w-40" value={from} onChange={(e) => set({ from: e.target.value })} />
-            <TextField label="Hasta" type="date" className="w-40" value={to} onChange={(e) => set({ to: e.target.value })} />
-          </>
-        ) : (
-          <div className="flex items-end gap-2">
-            <Button variant="secondary" onClick={() => set({ from: addDays(monday, -7) })}>← Semana anterior</Button>
-            <Button variant="secondary" onClick={() => set({ from: today })}>Hoy</Button>
-            <Button variant="secondary" onClick={() => set({ from: addDays(monday, 7) })}>Semana siguiente →</Button>
+      <div className="card space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented label="Vista">
+            {(['lista', 'semana'] as const).map((v) => (
+              <SegmentButton key={v} pressed={view === v} onClick={() => set({ vista: v === 'semana' ? 'semana' : '' })}>
+                {v === 'lista' ? <ListIcon className="h-4.5 w-4.5" /> : <CalendarIcon className="h-4.5 w-4.5" />}
+                {v === 'lista' ? 'Lista' : 'Semana'}
+              </SegmentButton>
+            ))}
+          </Segmented>
+          {view === 'semana' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={() => set({ from: addDays(monday, -7) })}>← Semana anterior</Button>
+              <Button variant="secondary" onClick={() => set({ from: today })}>Hoy</Button>
+              <Button variant="secondary" onClick={() => set({ from: addDays(monday, 7) })}>Semana siguiente →</Button>
+            </div>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">
+          {view === 'lista' && (
+            <>
+              <TextField label="Desde" type="date" className="sm:w-40" value={from} onChange={(e) => set({ from: e.target.value })} />
+              <TextField label="Hasta" type="date" className="sm:w-40" value={to} onChange={(e) => set({ to: e.target.value })} />
+            </>
+          )}
+          <SelectField label="Estado" className="sm:w-44" value={status} onChange={(e) => set({ status: e.target.value })}>
+            <option value="">Todos</option>
+            {(Object.keys(SERVICE_STATUS_LABEL) as ServiceStatus[]).map((s) => (
+              <option key={s} value={s}>{SERVICE_STATUS_LABEL[s]}</option>
+            ))}
+          </SelectField>
+          <SelectField label="Seguimiento" className="sm:w-56" value={phase} onChange={(e) => set({ seguimiento: e.target.value })}>
+            <option value="">Todos</option>
+            {(Object.keys(SERVICE_PHASE_LABEL) as ServicePhase[]).map((p) => (
+              <option key={p} value={p}>{SERVICE_PHASE_LABEL[p]}</option>
+            ))}
+          </SelectField>
+          <div className="col-span-2 min-w-0 sm:flex-1 sm:basis-64">
+            <SearchBox value={q} onChange={onSearch} placeholder="Persona, cliente o trabajador" />
           </div>
-        )}
-        <SelectField label="Estado" className="w-44" value={status} onChange={(e) => set({ status: e.target.value })}>
-          <option value="">Todos</option>
-          {(Object.keys(SERVICE_STATUS_LABEL) as ServiceStatus[]).map((s) => (
-            <option key={s} value={s}>{SERVICE_STATUS_LABEL[s]}</option>
-          ))}
-        </SelectField>
-        <SelectField label="Seguimiento" className="w-56" value={phase} onChange={(e) => set({ seguimiento: e.target.value })}>
-          <option value="">Todos</option>
-          {(Object.keys(SERVICE_PHASE_LABEL) as ServicePhase[]).map((p) => (
-            <option key={p} value={p}>{SERVICE_PHASE_LABEL[p]}</option>
-          ))}
-        </SelectField>
-        <SearchBox value={q} onChange={onSearch} placeholder="Persona, cliente o trabajador" />
+        </div>
       </div>
 
       {error && <Alert>{error}</Alert>}
-      {!data && !error && <p>Cargando…</p>}
+      {!data && !error && <p className="text-muted">Cargando…</p>}
       {data && view === 'semana' && <WeekCalendar monday={monday} services={data.content} />}
       {data && view === 'lista' && data.content.length === 0 && (
-        <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">No hay servicios en estas fechas.</p>
+        <EmptyState>No hay servicios en estas fechas.</EmptyState>
       )}
       {data && view === 'lista' && groupByDay(data.content, (s) => s.start).map(([day, items]) => (
         <section key={day} aria-label={dayLabelMadrid(items[0].start)}>
-          <h2 className="mb-2 font-medium text-ink/80">{dayLabelMadrid(items[0].start)}</h2>
-          <ul className="divide-y divide-ink/10 rounded-md border border-ink/10 bg-white">
+          <h2 className="mb-2 flex items-baseline gap-2 text-[0.95rem] font-semibold">
+            {dayLabelMadrid(items[0].start)}
+            <span className="text-sm font-medium text-subtle">{items.length} {items.length === 1 ? 'servicio' : 'servicios'}</span>
+          </h2>
+          <ul className="card divide-y divide-line overflow-hidden">
             {items.map((s) => (
               <li key={s.id} className={s.overdue ? 'border-l-4 border-l-warn-line bg-warn-bg' : ''}>
                 <Link to={`/panel/servicios/${s.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
+                  className="grid gap-x-5 gap-y-2 px-4 py-3.5 transition-colors hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand md:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,13rem)_auto] md:items-center">
+                  <span className="font-semibold tabular-nums">
+                    {s.endOpen ? <>{timeMadrid(s.start)}<span className="block text-xs font-medium text-subtle">fin abierto</span></> : `${timeMadrid(s.start)}–${timeMadrid(s.end)}`}
+                  </span>
                   <span className="min-w-0">
-                    <span className="block font-medium">
-                      {s.endOpen ? `${timeMadrid(s.start)} · fin abierto` : `${timeMadrid(s.start)}–${timeMadrid(s.end)}`} · {s.recipientName}
-                    </span>
-                    <span className="block text-sm text-ink/70">{s.typeName} · {s.address}</span>
+                    <span className="block truncate font-medium">{s.recipientName}</span>
+                    <span className="block truncate text-sm text-muted">{s.typeName} · {s.address}</span>
                     <RealTimes s={s} />
                   </span>
-                  <span className="flex flex-wrap items-center gap-2 text-sm">
-                    {s.workerName && <span>{s.workerName}</span>}
-                    {s.status === 'OFERTADO' && <span className="text-ink/60">{s.openProposals} propuesta(s)</span>}
+                  <span className="min-w-0 text-sm">
+                    {s.workerName
+                      ? <span className="flex items-center gap-2"><Avatar name={s.workerName} /><span className="truncate">{s.workerName}</span></span>
+                      : s.status === 'OFERTADO'
+                        ? <span className="text-muted">{s.openProposals} propuesta(s)</span>
+                        : <span className="text-subtle">Sin trabajador</span>}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2 text-sm md:justify-end">
                     {s.overdue && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">
-                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warn-line" />
-                        {s.actualStart ? 'Sin finalizar' : 'Sin iniciar'} · {s.endOpen ? 'supera lo estimado' : 'fuera de hora'}
-                      </span>
+                      <Badge tone="warn">{s.actualStart ? 'Sin finalizar' : 'Sin iniciar'} · {s.endOpen ? 'supera lo estimado' : 'fuera de hora'}</Badge>
                     )}
                     {s.status === 'ASIGNADO' && s.actualStart && !s.overdue && (
-                      <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">En curso</span>
+                      <Badge tone="brand">En curso</Badge>
                     )}
                     {s.endedOffline && (
-                      <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-medium text-muted" title="Finalizado sin conexión: la hora es la del móvil">
-                        Sin conexión
-                      </span>
+                      <span title="Finalizado sin conexión: la hora es la del móvil"><Badge tone="muted" dot={false}>Sin conexión</Badge></span>
                     )}
                     <ServiceStatusBadge status={s.status} />
                   </span>
@@ -261,7 +276,7 @@ function NewServiceForm({ defaultDate, onCancel }: { defaultDate: string; onCanc
 
   return (
     <form onSubmit={submit} noValidate aria-label="Nuevo servicio"
-      className="grid gap-4 rounded-md border border-ink/10 bg-white p-5 sm:grid-cols-2">
+      className="grid gap-4 card p-5 sm:grid-cols-2">
       <h2 className="text-lg font-medium sm:col-span-2">Nuevo servicio</h2>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <div className="sm:col-span-2">
