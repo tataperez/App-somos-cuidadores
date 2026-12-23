@@ -4,7 +4,8 @@ import { agendaApi, type MyRate } from '../api/records'
 import type { AgendaItem } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { dayLabelMadrid, groupByDay, Section, timeMadrid } from '../components/common'
-import { Alert, Button, TextField } from '../components/ui'
+import { MapPinIcon, PhoneIcon } from '../components/icons'
+import { Alert, Badge, Button, buttonClass, TextField } from '../components/ui'
 import { enqueueClock, flushClocks, isOffline, pendingClocks, type ClockAction, type PendingClock } from '../lib/offlineClock'
 import { directionsLink } from '../lib/geo'
 
@@ -311,79 +312,113 @@ export default function WorkerAgenda() {
       {error && <Alert>{error}</Alert>}
       {offers.length > 0 && (
         <Section title={`Servicios disponibles (${offers.length})`}>
-          <p className="mb-2 text-sm text-ink/70">Se asigna a la primera persona que acepta.</p>
+          <p className="mb-2 text-sm text-muted">Se asigna a la primera persona que acepta.</p>
           {rate && (
-            <p className="mb-2 rounded-lg bg-paper p-2 text-sm">
+            <p className="mb-3 rounded-lg bg-sunken p-3 text-sm">
               <span className="font-medium">Tu tarifa:</span> {eurNumber(rate.hourlyAmount)} €/h de lunes a viernes
               {rate.weekendHourlyAmount !== undefined && ` · ${eurNumber(rate.weekendHourlyAmount)} €/h fines de semana y festivos`}
               {` · ${eurNumber(rate.perKmAmount)} €/km`}
             </p>
           )}
-          <ul className="divide-y divide-ink/10" aria-label="Servicios disponibles">
+          <ul className="divide-y divide-line" aria-label="Servicios disponibles">
             {offers.map((o) => (
-              <li key={o.assignmentId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={o.assignmentId} className="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div className="min-w-0">
                   <p className="font-medium">{dayLabelMadrid(o.start)}, {o.endOpen ? `recogida a las ${timeMadrid(o.start)} · fin abierto` : `${timeMadrid(o.start)}–${timeMadrid(o.end)}`}</p>
-                  <p className="text-sm text-ink/70">{o.typeName} · {o.recipientName}</p>
+                  <p className="text-sm text-muted">{o.typeName} · {o.recipientName}</p>
                   <p className="text-sm">
-                    <span className="text-ink/70">Recogida en </span>
+                    <span className="text-muted">Recogida en </span>
                     <a className="text-brand underline" href={directionsLink(o.address)} target="_blank" rel="noreferrer">{o.address}</a>
                   </p>
-                  {o.destination && <p className="text-sm"><span className="text-ink/70">Destino: </span>{o.destination}</p>}
+                  {o.destination && <p className="text-sm"><span className="text-muted">Destino: </span>{o.destination}</p>}
                 </div>
-                <div className="flex gap-2">
-                  <Button disabled={busy !== null} onClick={() => void respond(o, true)}>Aceptar</Button>
-                  <Button variant="secondary" disabled={busy !== null} onClick={() => void respond(o, false)}>Rechazar</Button>
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <Button className="flex-1 sm:flex-none" disabled={busy !== null} onClick={() => void respond(o, true)}>Aceptar</Button>
+                  <Button variant="secondary" className="flex-1 sm:flex-none" disabled={busy !== null} onClick={() => void respond(o, false)}>Rechazar</Button>
                 </div>
               </li>
             ))}
           </ul>
         </Section>
       )}
-      <Section title="Mi agenda">
-        {!services && !error && <p>Cargando…</p>}
-        {services && services.length === 0 && <p className="text-ink/70">No tienes servicios asignados en los próximos 30 días.</p>}
+      <section aria-labelledby="mi-agenda" className="space-y-4">
+        <h2 id="mi-agenda" className="text-lg font-semibold">Mi agenda</h2>
+        {!services && !error && <p className="text-muted">Cargando…</p>}
+        {services && services.length === 0 && (
+          <p className="card p-6 text-center text-muted">No tienes servicios asignados en los próximos 30 días.</p>
+        )}
         {services && groupByDay(services, (s) => s.start).map(([day, items]) => (
-          <div key={day} className="mb-4">
-            <h3 className="mb-1 font-medium text-ink/80">{dayLabelMadrid(items[0].start)}</h3>
-            <ul className="divide-y divide-ink/10 rounded-md border border-ink/10" aria-label={`Servicios del ${day}`}>
-              {items.map((s) => (
-                <li key={s.assignmentId} className="space-y-1 p-3">
-                  <p className="font-medium">
-                    {s.endOpen ? `Recogida ${timeMadrid(s.start)} · fin abierto` : `${timeMadrid(s.start)}–${timeMadrid(s.end)}`} · {s.typeName}
-                  </p>
-                  <p>{s.recipientName}{s.phone && <> · <a className="text-brand underline" href={`tel:${s.phone}`}>{s.phone}</a></>}</p>
-                  <p className="text-sm">
-                    <a className="text-brand underline" href={mapsLink(s.address)} target="_blank" rel="noreferrer">{s.address}</a>
-                  </p>
-                  {s.destination && (
-                    <p className="text-sm"><span className="font-medium">Destino:</span>{' '}
-                      <a className="text-brand underline" href={mapsLink(s.destination)} target="_blank" rel="noreferrer">{s.destination}</a>
-                    </p>
-                  )}
-                  {s.instructions && <p className="text-sm"><span className="font-medium">Instrucciones:</span> {s.instructions}</p>}
-                  {s.careNotes && <p className="rounded bg-paper p-2 text-sm"><span className="font-medium">Notas de cuidado:</span> {s.careNotes}</p>}
-                  <ClockControls item={s} stage={stage(s, now)} busy={busy !== null} closing={closing === s.serviceId}
-                    onStartTravel={() => void startTravel(s)}
-                    onArrive={() => void arrive(s)}
-                    onCheckIn={() => void clock(s, 'in')}
-                    onStartClosing={() => setClosing(s.serviceId)}
-                    onCancelClosing={() => setClosing(null)}
-                    onCheckOut={(body) => void clock(s, 'out', body)} />
-                  {canGiveUp(s, now) && (givingUp === s.serviceId
-                    ? <GiveUpForm busy={busy !== null} onCancel={() => setGivingUp(null)} onSubmit={(r) => void giveUp(s, r)} />
-                    : (
-                      <button type="button" disabled={busy !== null} onClick={() => setGivingUp(s.serviceId)}
-                        className="min-h-11 text-sm font-medium text-ink/70 underline hover:text-ink disabled:opacity-50">
-                        No puedo realizar este servicio
-                      </button>
-                    ))}
-                </li>
-              ))}
+          <div key={day} className="space-y-2.5">
+            <h3 className="eyebrow px-1">{dayLabelMadrid(items[0].start)}</h3>
+            <ul className="space-y-3" aria-label={`Servicios del ${day}`}>
+              {items.map((s) => {
+                const st = stage(s, now)
+                return (
+                  <li key={s.assignmentId}
+                    className={`card overflow-hidden ${st === 'en-curso' ? 'ring-2 ring-brand/60' : ''}`}>
+                    <div className="space-y-3 p-4 sm:p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-xl font-bold tracking-tight tabular-nums">
+                          {s.endOpen ? `Recogida ${timeMadrid(s.start)} · fin abierto` : `${timeMadrid(s.start)}–${timeMadrid(s.end)}`}
+                        </p>
+                        <Badge tone={st === 'realizado' ? 'ok' : st === 'en-curso' ? 'brand' : 'neutral'} dot={st !== 'pronto'}>{s.typeName}</Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-[1.05rem] font-semibold">{s.recipientName}</p>
+                        {s.phone && (
+                          <a href={`tel:${s.phone}`} aria-label={`Llamar al ${s.phone}`} title={s.phone}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand">
+                            <PhoneIcon className="h-4.5 w-4.5 text-brand" />
+                            <span>{s.phone}</span>
+                          </a>
+                        )}
+                      </div>
+                      <a href={mapsLink(s.address)} target="_blank" rel="noreferrer"
+                        className="flex items-start gap-2 text-[0.95rem] text-ink hover:text-brand focus-visible:outline-2 focus-visible:outline-brand">
+                        <MapPinIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                        <span className="underline decoration-line-strong underline-offset-4">{s.address}</span>
+                      </a>
+                      {s.destination && (
+                        <p className="flex items-start gap-2 text-[0.95rem]">
+                          <span className="mt-0.5 w-5 shrink-0 text-center text-xs font-bold text-subtle">→</span>
+                          <span><span className="font-medium">Destino:</span>{' '}
+                            <a className="text-brand underline underline-offset-4" href={mapsLink(s.destination)} target="_blank" rel="noreferrer">{s.destination}</a>
+                          </span>
+                        </p>
+                      )}
+                      {(s.instructions || s.careNotes) && (
+                        <div className="space-y-1.5 rounded-lg bg-sunken p-3 text-sm">
+                          {s.instructions && <p><span className="font-semibold">Instrucciones:</span> {s.instructions}</p>}
+                          {s.careNotes && <p><span className="font-semibold">Notas de cuidado:</span> {s.careNotes}</p>}
+                        </div>
+                      )}
+                      <ClockControls item={s} stage={st} busy={busy !== null} closing={closing === s.serviceId}
+                        onStartTravel={() => void startTravel(s)}
+                        onArrive={() => void arrive(s)}
+                        onCheckIn={() => void clock(s, 'in')}
+                        onStartClosing={() => setClosing(s.serviceId)}
+                        onCancelClosing={() => setClosing(null)}
+                        onCheckOut={(body) => void clock(s, 'out', body)} />
+                    </div>
+                    {canGiveUp(s, now) && (
+                      <div className="border-t border-line bg-sunken/60 px-4 py-1 sm:px-5">
+                        {givingUp === s.serviceId
+                          ? <div className="py-3"><GiveUpForm busy={busy !== null} onCancel={() => setGivingUp(null)} onSubmit={(r) => void giveUp(s, r)} /></div>
+                          : (
+                            <button type="button" disabled={busy !== null} onClick={() => setGivingUp(s.serviceId)}
+                              className="min-h-11 text-sm font-medium text-muted underline underline-offset-4 hover:text-ink disabled:opacity-50">
+                              No puedo realizar este servicio
+                            </button>
+                          )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         ))}
-      </Section>
+      </section>
     </>
   )
 }
@@ -429,12 +464,12 @@ function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, on
   }
   if (stage === 'pronto') return null
   if (stage === 'avisar') {
-    return <p className="text-sm text-amber-900">No iniciaste este servicio en la app. Avisa a la oficina para que registre las horas.</p>
+    return <p className="rounded-lg bg-warn-soft p-3 text-sm text-warn">No iniciaste este servicio en la app. Avisa a la oficina para que registre las horas.</p>
   }
   if (stage === 'previo' || stage === 'entrada') {
     const route = (
-      <a href={directionsLink(item.address)} target="_blank" rel="noreferrer"
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-white px-4 font-semibold hover:bg-paper focus-visible:outline-2 focus-visible:outline-brand">
+      <a href={directionsLink(item.address)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}>
+        <MapPinIcon className="h-5 w-5 text-brand" />
         Cómo llegar (Google Maps)
       </a>
     )
@@ -444,9 +479,9 @@ function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, on
       return (
         <div className="space-y-2 pt-2">
           <div className="grid gap-2 sm:grid-cols-2">
-            <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onStartTravel}>Iniciar desplazamiento</Button>
+            <Button size="lg" className="w-full rounded-xl!" disabled={busy} onClick={onStartTravel}>Iniciar desplazamiento</Button>
             {stage === 'entrada' && (
-              <Button variant="secondary" className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
+              <Button variant="secondary" size="lg" className="w-full rounded-xl!" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
             )}
           </div>
           {stage === 'previo' && <p className="text-sm text-muted">Podrás iniciar el servicio desde una hora antes de la recogida.</p>}
@@ -463,7 +498,7 @@ function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, on
             <p className="font-semibold text-brand">En camino desde las {timeMadrid(item.travelStartedAt)}</p>
             <p className="mt-1 text-sm">Al llegar, pulsa «He llegado».</p>
           </div>
-          <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onArrive}>
+          <Button size="lg" className="w-full rounded-xl!" disabled={busy} onClick={onArrive}>
             {stage === 'entrada' ? 'He llegado: iniciar servicio' : 'He llegado'}
           </Button>
           <div className="flex flex-wrap gap-2">
@@ -484,7 +519,7 @@ function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, on
           {duration(item.travelStartedAt, item.arrivedAt) && ` · desplazamiento de ${duration(item.travelStartedAt, item.arrivedAt)}`}
         </p>
         {stage === 'entrada'
-          ? <Button className="min-h-14 w-full rounded-xl! text-lg" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
+          ? <Button size="lg" className="w-full rounded-xl!" disabled={busy} onClick={onCheckIn}>Iniciar servicio</Button>
           : <p className="text-sm text-muted">Podrás iniciar el servicio desde una hora antes de la recogida.</p>}
         {pendingNote}
       </div>
@@ -502,7 +537,7 @@ function ClockControls({ item, stage, busy, closing, onStartTravel, onArrive, on
       {pendingNote}
       {closing ? <FinishForm busy={busy} onCancel={onCancelClosing} onSubmit={onCheckOut} />
         : (
-          <Button className="min-h-14 w-full gap-2 rounded-xl! text-lg" disabled={busy} onClick={onStartClosing}>
+          <Button size="lg" className="w-full rounded-xl!" disabled={busy} onClick={onStartClosing}>
             <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
             Finalizar servicio
@@ -532,7 +567,7 @@ function FinishForm({ busy, onSubmit, onCancel }: {
   }
   return (
     <form onSubmit={submit} aria-label="Finalizar servicio"
-      className="grid animate-page-in gap-3 rounded-2xl border-2 border-brand/30 bg-brand-soft/40 p-4 sm:grid-cols-2">
+      className="grid animate-page-in gap-3 rounded-xl border border-brand/25 bg-brand-soft/50 p-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <p className="text-lg font-bold tracking-tight">¿Estás seguro de que deseas finalizar este servicio?</p>
         <p className="mt-1 text-sm text-muted">Se registrará la hora actual como hora de finalización y avisaremos a la oficina.</p>
@@ -567,7 +602,7 @@ function GiveUpForm({ busy, onSubmit, onCancel }: {
   }
   return (
     <form onSubmit={submit} aria-label="No puedo realizar este servicio"
-      className="grid animate-page-in gap-3 rounded-2xl border-2 border-warn-line/50 bg-paper p-4">
+      className="grid animate-page-in gap-3 rounded-xl border border-warn-line/50 bg-white p-4">
       <div>
         <p className="font-bold">¿No puedes realizar este servicio?</p>
         <p className="mt-1 text-sm text-muted">Avisaremos a la oficina para que lo asigne a otra persona. Dejará de estar en tu agenda.</p>

@@ -29,20 +29,20 @@ export default function RemindersPage() {
   return (
     <div className="space-y-5">
       <Link to="/panel/servicios" className="text-sm text-brand underline">← Volver a servicios</Link>
-      <h1 className="text-2xl font-semibold">Recordatorios de traslados</h1>
-      <p className="text-ink/70">
+      <h1 className="page-title">Recordatorios de traslados</h1>
+      <p className="text-muted">
         La víspera de cada traslado, a partir de las 18:00, el trabajador recibe un aviso en la app con la hora y el lugar
         de recogida, el destino y los datos del cliente. Si el traslado cambia de hora o se cancela, el aviso se actualiza.
       </p>
       {error && <Alert>{error}</Alert>}
       {!items && !error && <p>Cargando…</p>}
       {items && items.length === 0 && (
-        <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">No hay traslados en los próximos 14 días.</p>
+        <p className="card p-4 text-muted">No hay traslados en los próximos 14 días.</p>
       )}
       {items && items.length > 0 && (
         <ul className="space-y-3" aria-label="Recordatorios de traslados">
           {items.map((r) => (
-            <li key={r.serviceId} className="rounded-md border border-ink/10 bg-white p-4">
+            <li key={r.serviceId} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <Link to={`/panel/servicios/${r.serviceId}`} className="font-medium text-brand underline">
                   {dayLabelMadrid(r.start)}, recogida a las {timeMadrid(r.start)} · {r.recipientName}
@@ -51,7 +51,7 @@ export default function RemindersPage() {
               </div>
               <p className="mt-1 text-sm">Recogida: {r.address}</p>
               <p className="text-sm">Destino: {r.destination ?? <span className="text-alert">sin indicar</span>}</p>
-              <p className="text-sm text-ink/70">
+              <p className="text-sm text-muted">
                 {r.clientName} · {r.workerName ?? 'sin trabajador'}
                 {r.status === 'ENVIADO' && r.sentAt && ` · enviado el ${dayLabelMadrid(r.sentAt)} a las ${timeMadrid(r.sentAt)}`}
                 {r.status !== 'ENVIADO' && ` · ${r.status === 'PROGRAMADO' ? 'se enviará' : 'saldría'} el ${dayLabelMadrid(r.sendAt)} a las ${timeMadrid(r.sendAt)}`}

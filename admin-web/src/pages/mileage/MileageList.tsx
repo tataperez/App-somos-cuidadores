@@ -5,12 +5,12 @@ import { mileageApi } from '../../api/records'
 import { MILEAGE_KIND_LABEL, MILEAGE_STATUS_LABEL, type MileageRecord, type MileageStatus } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { dayLabelMadrid, timeMadrid } from '../../components/common'
-import { Alert, Button, TextField } from '../../components/ui'
+import { Alert, Badge, Button, TextField, type Tone } from '../../components/ui'
 
-const STATUS_STYLE: Record<MileageStatus, string> = {
-  PENDIENTE: 'bg-amber-100 text-amber-900',
-  CALCULADO: 'bg-sky-100 text-sky-900',
-  AUTORIZADO: 'bg-emerald-100 text-emerald-900',
+const STATUS_TONE: Record<MileageStatus, Tone> = {
+  PENDIENTE: 'warn',
+  CALCULADO: 'info',
+  AUTORIZADO: 'ok',
 }
 
 export function km(v: number | undefined | null): string {
@@ -26,9 +26,9 @@ export default function MileageList({ records, showService = false, onChanged }:
   showService?: boolean
   onChanged: (updated: MileageRecord) => void
 }) {
-  if (records.length === 0) return <p className="text-ink/70">No hay km registrados.</p>
+  if (records.length === 0) return <p className="text-muted">No hay km registrados.</p>
   return (
-    <ul className="divide-y divide-ink/10" aria-label="Kilómetros">
+    <ul className="divide-y divide-line" aria-label="Kilómetros">
       {records.map((r) => <MileageRow key={r.id} record={r} showService={showService} onChanged={onChanged} />)}
     </ul>
   )
@@ -72,24 +72,24 @@ function MileageRow({ record: r, showService, onChanged }: {
             </p>
           )}
           {r.kind === 'DESPLAZAMIENTO' && (
-            <p className="text-sm text-ink/70">{r.originAddress} → {r.destinationAddress}</p>
+            <p className="text-sm text-muted">{r.originAddress} → {r.destinationAddress}</p>
           )}
         </div>
-        <span className={`rounded px-2 py-0.5 text-sm ${STATUS_STYLE[r.status]}`}>{MILEAGE_STATUS_LABEL[r.status]}</span>
+        <Badge tone={STATUS_TONE[r.status]}>{MILEAGE_STATUS_LABEL[r.status]}</Badge>
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
         {r.kind === 'DESPLAZAMIENTO' && (
-          <div><dt className="text-ink/60">Por mapas</dt>
+          <div><dt className="text-muted">Por mapas</dt>
             <dd>{km(r.kmCalculated)}{r.travelMinutes !== undefined && ` · ${r.travelMinutes} min`}</dd></div>
         )}
-        {r.kind === 'SERVICIO' && <div><dt className="text-ink/60">Declarados</dt><dd>{km(r.kmDeclared)}</dd></div>}
-        <div><dt className="text-ink/60">Autorizados</dt><dd>{km(r.kmAuthorized)}</dd></div>
-        <div><dt className="text-ink/60">Cuentan</dt><dd className="font-medium">{km(r.effectiveKm)}</dd></div>
-        <div><dt className="text-ink/60">Al cliente</dt><dd>{r.billableToClient ? 'Se cobran' : 'No se cobran'}</dd></div>
+        {r.kind === 'SERVICIO' && <div><dt className="text-muted">Declarados</dt><dd>{km(r.kmDeclared)}</dd></div>}
+        <div><dt className="text-muted">Autorizados</dt><dd>{km(r.kmAuthorized)}</dd></div>
+        <div><dt className="text-muted">Cuentan</dt><dd className="font-medium">{km(r.effectiveKm)}</dd></div>
+        <div><dt className="text-muted">Al cliente</dt><dd>{r.billableToClient ? 'Se cobran' : 'No se cobran'}</dd></div>
       </dl>
       {r.calculationError && r.status === 'PENDIENTE' && <p className="text-sm text-amber-900">{r.calculationError}</p>}
-      {r.authorizationReason && <p className="text-sm text-ink/70">Motivo: {r.authorizationReason}</p>}
+      {r.authorizationReason && <p className="text-sm text-muted">Motivo: {r.authorizationReason}</p>}
       {error && <Alert>{error}</Alert>}
 
       {editing ? (
@@ -139,7 +139,7 @@ function AuthorizeForm({ record, busy, onSave, onCancel }: {
     if (!next.km && !next.reason) onSave(n, reason.trim())
   }
   return (
-    <form onSubmit={submit} aria-label="Autorizar km" className="grid gap-3 rounded-md border border-ink/10 p-3 sm:grid-cols-[10rem_1fr]">
+    <form onSubmit={submit} aria-label="Autorizar km" className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[10rem_1fr]">
       <TextField label="Km" inputMode="decimal" value={value} error={errors.km} onChange={(e) => setValue(e.target.value)} />
       <TextField label="Motivo" value={reason} error={errors.reason}
         hint={record.status === 'PENDIENTE' ? 'p. ej. «Según el cuentakilómetros»' : undefined}

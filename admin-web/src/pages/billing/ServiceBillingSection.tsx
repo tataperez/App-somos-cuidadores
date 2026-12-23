@@ -49,19 +49,19 @@ export default function ServiceBillingSection({ serviceId, refreshKey }: { servi
 function PartyCard({ title, p }: { title: string; p: PartyBilling }) {
   const l = p.line
   return (
-    <div className="rounded-md border border-ink/10 p-3" role="group" aria-label={title}>
+    <div className="rounded-lg border border-line p-3" role="group" aria-label={title}>
       <h3 className="font-medium">{title}</h3>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         {p.settled && p.settlementId
           ? <>En <Link className="text-brand underline" to={`/panel/liquidaciones/${p.settlementId}`}>liquidación</Link>{p.settlementStatus && ` (${SETTLEMENT_STATUS_LABEL[p.settlementStatus].toLowerCase()})`}: cifras guardadas con la tarifa aplicada.</>
           : 'Provisional: aún no liquidado, con las tarifas vigentes.'}
       </p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-ink/60">Duración</dt><dd>{hoursMinutes(l.minutes)}</dd>
-        <dt className="text-ink/60">Tarifa aplicada</dt><dd>{timeBreakdown(l)}</dd>
-        <dt className="text-ink/60">Coste del tiempo</dt><dd>{eur(l.timeAmount)}</dd>
-        <dt className="text-ink/60">Kilómetros</dt><dd>{l.km.toLocaleString('es-ES')} km{l.perKmAmount != null && ` × ${eur(l.perKmAmount)}`}</dd>
-        <dt className="text-ink/60">Coste del desplazamiento</dt><dd>{eur(l.kmAmount)}</dd>
+        <dt className="text-muted">Duración</dt><dd>{hoursMinutes(l.minutes)}</dd>
+        <dt className="text-muted">Tarifa aplicada</dt><dd>{timeBreakdown(l)}</dd>
+        <dt className="text-muted">Coste del tiempo</dt><dd>{eur(l.timeAmount)}</dd>
+        <dt className="text-muted">Kilómetros</dt><dd>{l.km.toLocaleString('es-ES')} km{l.perKmAmount != null && ` × ${eur(l.perKmAmount)}`}</dd>
+        <dt className="text-muted">Coste del desplazamiento</dt><dd>{eur(l.kmAmount)}</dd>
         <dt className="font-medium">Total</dt><dd className="font-semibold">{eur(l.total)}</dd>
       </dl>
       {l.issues.map((i) => <p key={i} className="mt-1 text-sm text-amber-900">⚠ {i}</p>)}

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { recipientsApi, servicesApi, workersApi } from '../api/records'
 import type { RecipientOption, ScheduleConflict } from '../api/types'
+import { Badge } from './ui'
 
 const inputClass =
-  'min-h-11 w-full rounded-md border border-ink/25 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand'
+  'min-h-11 w-full rounded-lg border border-line-strong bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand'
 
 /** Busca con un pequeño retardo y devuelve los resultados. */
 function useDebouncedSearch<T>(text: string, search: (q: string) => Promise<T[]>): T[] | null {
@@ -33,10 +34,10 @@ export function RecipientPicker({ value, onChange, error }: {
 
   if (value) {
     return (
-      <div className="rounded-md border border-brand/40 bg-brand-soft/40 p-3">
+      <div className="rounded-lg border border-brand/40 bg-brand-soft/40 p-3">
         <p className="text-sm font-medium">Persona atendida</p>
         <p className="font-medium">{value.fullName}</p>
-        <p className="text-sm text-ink/70">{value.address} · Cliente: {value.clientName}</p>
+        <p className="text-sm text-muted">{value.address} · Cliente: {value.clientName}</p>
         <button type="button" className="mt-1 text-sm text-brand underline" onClick={() => onChange(null)}>Cambiar</button>
       </div>
     )
@@ -48,14 +49,14 @@ export function RecipientPicker({ value, onChange, error }: {
         value={text} onChange={(e) => setText(e.target.value)} aria-invalid={error ? true : undefined} />
       {error && <p className="mt-1 text-sm text-alert">{error}</p>}
       {results && (
-        <ul className="mt-2 max-h-60 divide-y divide-ink/10 overflow-y-auto rounded-md border border-ink/10 bg-white"
+        <ul className="mt-2 max-h-60 divide-y divide-line overflow-y-auto card"
           aria-label="Resultados de personas atendidas">
-          {results.length === 0 && <li className="p-3 text-sm text-ink/60">Sin resultados.</li>}
+          {results.length === 0 && <li className="p-3 text-sm text-muted">Sin resultados.</li>}
           {results.map((r) => (
             <li key={r.id}>
-              <button type="button" className="block w-full p-3 text-left hover:bg-ink/5" onClick={() => onChange(r)}>
+              <button type="button" className="block w-full p-3 text-left hover:bg-sunken" onClick={() => onChange(r)}>
                 <span className="block font-medium">{r.fullName}</span>
-                <span className="block text-sm text-ink/70">{r.address} · {r.clientName}</span>
+                <span className="block text-sm text-muted">{r.address} · {r.clientName}</span>
               </button>
             </li>
           ))}
@@ -104,7 +105,7 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
     setSelected((s) => (s.some((x) => x.id === w.id) ? s.filter((x) => x.id !== w.id) : mode === 'single' ? [w] : [...s, w]))
 
   return (
-    <div className="space-y-3 rounded-md border border-brand/30 p-4" role="group"
+    <div className="space-y-3 rounded-lg border border-brand/30 p-4" role="group"
       aria-label={mode === 'single' ? 'Elegir trabajador' : 'Elegir trabajadores'}>
       <label htmlFor="worker-search" className="block text-sm font-medium">
         {mode === 'single' ? 'Trabajador' : 'Trabajadores a los que proponerlo'}
@@ -112,9 +113,9 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
       <input id="worker-search" type="search" className={inputClass} placeholder="Buscar por nombre"
         value={text} onChange={(e) => setText(e.target.value)} />
       {results && (
-        <ul className="max-h-72 divide-y divide-ink/10 overflow-y-auto rounded-md border border-ink/10 bg-white"
+        <ul className="max-h-72 divide-y divide-line overflow-y-auto card"
           aria-label="Resultados de trabajadores">
-          {results.length === 0 && <li className="p-3 text-sm text-ink/60">Sin resultados.</li>}
+          {results.length === 0 && <li className="p-3 text-sm text-muted">Sin resultados.</li>}
           {results.map((w) => {
             const blocking = w.conflicts.filter((c) => c.blocking)
             const warnings = w.conflicts.filter((c) => !c.blocking)
@@ -123,17 +124,17 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
             const checked = selected.some((x) => x.id === w.id)
             return (
               <li key={w.id}>
-                <label className={`flex min-h-11 items-start gap-3 p-3 ${disabled ? 'opacity-70' : 'cursor-pointer hover:bg-ink/5'}`}>
+                <label className={`flex min-h-11 items-start gap-3 p-3 ${disabled ? 'opacity-70' : 'cursor-pointer hover:bg-sunken'}`}>
                   <input className="mt-1" type={mode === 'single' ? 'radio' : 'checkbox'} name="worker" checked={checked}
                     disabled={disabled} onChange={() => toggle(w)} />
                   <span className="min-w-0">
                     <span className="block font-medium">
                       {w.fullName}
                       {serviceId && !disabled && warnings.length === 0 && (
-                        <span className="ml-2 rounded bg-ok-soft px-1.5 py-0.5 text-xs text-ok">Libre</span>
+                        <Badge tone="ok" className="ml-2">Libre</Badge>
                       )}
                     </span>
-                    {noAccess && <span className="block text-sm text-ink/60">Sin acceso a la app: no puede recibir propuestas</span>}
+                    {noAccess && <span className="block text-sm text-muted">Sin acceso a la app: no puede recibir propuestas</span>}
                     {blocking.map((c, i) => <span key={i} className="block text-sm text-alert">{c.message}</span>)}
                     {warnings.map((c, i) => <span key={i} className="block text-sm text-amber-800">Aviso: {c.message}</span>)}
                   </span>
@@ -149,11 +150,11 @@ export function WorkerPicker({ mode, onSubmit, submitLabel, onCancel, busy, serv
       <div className="flex flex-wrap gap-3">
         <button type="button" disabled={selected.length === 0 || busy}
           onClick={() => onSubmit(selected.map((w) => w.id))}
-          className="inline-flex min-h-11 items-center rounded-md bg-brand px-4 font-medium text-white disabled:opacity-60">
+          className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-medium text-white disabled:opacity-60">
           {submitLabel}
         </button>
         <button type="button" onClick={onCancel}
-          className="inline-flex min-h-11 items-center rounded-md border border-ink/20 bg-white px-4">Cancelar</button>
+          className="inline-flex min-h-11 items-center card px-4">Cancelar</button>
       </div>
     </div>
   )

@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client'
 import { settlementsApi } from '../../api/records'
 import type { Party, Receivable } from '../../api/types'
 import { dayKeyMadrid } from '../../components/common'
-import { Alert } from '../../components/ui'
+import { Alert, SegmentButton, Segmented } from '../../components/ui'
 import { day, eur } from './format'
 
 const DAY_MS = 86_400_000
@@ -27,29 +27,28 @@ export default function ReceivablesPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{client ? 'Cuentas por cobrar' : 'Pagos pendientes a trabajadores'}</h1>
-        <div className="flex gap-1 rounded-md border border-ink/20 p-1" role="group" aria-label="Ver">
+        <h1 className="page-title">{client ? 'Cuentas por cobrar' : 'Pagos pendientes a trabajadores'}</h1>
+        <Segmented label="Ver">
           {(['CLIENTE', 'TRABAJADOR'] as Party[]).map((p) => (
-            <button key={p} type="button" aria-pressed={party === p} onClick={() => setParty(p)}
-              className={`min-h-11 rounded px-3 ${party === p ? 'bg-brand text-white' : 'hover:bg-ink/5'}`}>
+            <SegmentButton key={p} pressed={party === p} onClick={() => setParty(p)}>
               {p === 'CLIENTE' ? 'Por cobrar' : 'Por pagar'}
-            </button>
+            </SegmentButton>
           ))}
-        </div>
+        </Segmented>
       </div>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         {client ? 'Cobros a clientes aprobados que aún no están cobrados del todo.' : 'Liquidaciones aprobadas que aún no están pagadas del todo.'}
         {' '}Para registrar un {client ? 'cobro' : 'pago'}, abre la liquidación.
       </p>
       {error && <Alert>{error}</Alert>}
       {!items && !error && <p>Cargando…</p>}
-      {items && items.length === 0 && <p className="text-ink/70">No hay importes pendientes.</p>}
+      {items && items.length === 0 && <p className="text-muted">No hay importes pendientes.</p>}
       {items && items.length > 0 && (
         <>
           <p className="text-xl font-semibold" aria-label="Total pendiente">Total pendiente: {eur(total)}</p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm" aria-label={client ? 'Cuentas por cobrar' : 'Pagos pendientes'}>
-              <thead className="text-left text-ink/60">
+            <table className="data-table w-full min-w-[36rem] text-sm" aria-label={client ? 'Cuentas por cobrar' : 'Pagos pendientes'}>
+              <thead className="text-left text-muted">
                 <tr>
                   <th className="py-2 pr-3 font-normal">{client ? 'Cliente' : 'Trabajador'}</th>
                   <th className="py-2 pr-3 font-normal">Periodo</th>
@@ -59,7 +58,7 @@ export default function ReceivablesPage() {
                   <th className="py-2 text-right font-normal">Días desde la aprobación</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-ink/10">
+              <tbody className="divide-y divide-line">
                 {items.map((r) => (
                   <tr key={r.settlementId}>
                     <td className="py-2 pr-3">

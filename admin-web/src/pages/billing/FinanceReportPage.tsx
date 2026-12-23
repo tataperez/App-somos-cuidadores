@@ -72,7 +72,7 @@ export default function FinanceReportPage() {
       {busy && !report && <p>Calculando…</p>}
       {report && t && (
         <>
-          <p className="text-sm text-ink/70">
+          <p className="text-sm text-muted">
             Servicios realizados del {day(report.from)} al {day(report.to)}. Cada servicio cuenta con su importe liquidado
             o, si aún no lo está, con el cálculo provisional. Los ajustes manuales no se reparten por servicio.
           </p>
@@ -101,7 +101,7 @@ export default function FinanceReportPage() {
           </Section>
 
           <Section title="Rentabilidad por trabajador">
-            {report.workers.length === 0 ? <p className="text-ink/70">Sin servicios realizados en el periodo.</p> : (
+            {report.workers.length === 0 ? <p className="text-muted">Sin servicios realizados en el periodo.</p> : (
               <Table label="Rentabilidad por trabajador" head={['Trabajador', 'Servicios', 'Horas', 'Ingresos', 'Coste', 'Rentabilidad', 'Km']}
                 rows={report.workers.map((w) => [w.workerName, String(w.services), hoursDecimal(w.workerMinutes), eur(w.income),
                   eur(w.cost), `${eur(w.margin)} (${pct(w.margin, w.income)})`, km(w.workerKm)])} />
@@ -109,14 +109,14 @@ export default function FinanceReportPage() {
           </Section>
 
           <Section title="Rentabilidad por servicio">
-            {report.services.length === 0 ? <p className="text-ink/70">Sin servicios realizados en el periodo.</p> : (
+            {report.services.length === 0 ? <p className="text-muted">Sin servicios realizados en el periodo.</p> : (
               <>
                 <Table label="Rentabilidad por servicio" text={4} head={['Fecha', 'Servicio', 'Cliente', 'Trabajador', 'Horas', 'Km', 'Ingresos', 'Coste', 'Rentabilidad']}
                   rows={report.services.map((s) => [day(dayKeyMadrid(s.start)),
                     <Link key="l" className="text-brand underline print:no-underline" to={`/panel/servicios/${s.serviceId}`}>{s.typeName} · {s.recipientName}</Link>,
                     s.clientName, s.workerName, hoursDecimal(s.clientMinutes), km(s.clientKm), eur(s.income), eur(s.cost),
                     `${eur(s.margin)}${s.provisional ? ' · provisional' : ''}`])} />
-                {report.truncated && <p className="mt-2 text-sm text-ink/70">Se muestran los 500 primeros servicios; los totales los incluyen todos.</p>}
+                {report.truncated && <p className="mt-2 text-sm text-muted">Se muestran los 500 primeros servicios; los totales los incluyen todos.</p>}
               </>
             )}
           </Section>
@@ -129,9 +129,9 @@ export default function FinanceReportPage() {
 function Kpi({ label, value, detail }: { label: string; value: string; detail?: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-sm text-ink/60">{label}</dt>
-      <dd className="text-lg font-semibold">{value}</dd>
-      {detail && <dd className="text-sm text-ink/70">{detail}</dd>}
+      <dt className="text-sm font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums">{value}</dd>
+      {detail && <dd className="text-sm text-muted">{detail}</dd>}
     </div>
   )
 }
@@ -140,11 +140,11 @@ function Kpi({ label, value, detail }: { label: string; value: string; detail?: 
 function Table({ label, head, rows, text = 1 }: { label: string; head: string[]; rows: React.ReactNode[][]; text?: number }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-sm" aria-label={label}>
-        <thead className="text-left text-ink/60">
+      <table className="data-table w-full min-w-[40rem] text-sm" aria-label={label}>
+        <thead className="text-left text-muted">
           <tr>{head.map((h, i) => <th key={h} className={`py-2 pr-3 font-normal ${i >= text ? 'text-right' : ''}`}>{h}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-ink/10">
+        <tbody className="divide-y divide-line">
           {rows.map((r, i) => (
             <tr key={i}>{r.map((c, j) => <td key={j} className={`py-2 pr-3 ${j >= text ? 'text-right whitespace-nowrap' : ''}`}>{c}</td>)}</tr>
           ))}

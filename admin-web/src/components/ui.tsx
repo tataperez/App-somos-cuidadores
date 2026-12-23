@@ -18,19 +18,89 @@ export function FullPageMessage({ title, tone = 'neutral', children }: {
   )
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
+  /** lg: acciones principales en el móvil (iniciar o finalizar un servicio). */
+  size?: 'md' | 'lg'
+}
 
-export function Button({ variant = 'primary', className = '', ...props }: ButtonProps) {
+/** Clases de los botones; también para enlaces con aspecto de botón (buttonClass). */
+export function buttonClass(variant: ButtonProps['variant'] = 'primary', size: ButtonProps['size'] = 'md') {
   const styles = {
     primary: 'bg-brand text-white shadow-[0_1px_2px_rgba(143,20,20,0.25)] hover:bg-brand-strong active:bg-brand-deep',
-    secondary: 'border border-line-strong bg-white text-ink hover:border-field/60 hover:bg-paper active:bg-line',
+    secondary: 'border border-line-strong bg-white text-ink shadow-[0_1px_1px_rgba(16,17,20,0.03)] hover:border-field/50 hover:bg-sunken active:bg-line',
     danger: 'border border-alert-line bg-white text-alert hover:bg-alert-soft active:bg-alert-line',
+    ghost: 'text-ink hover:bg-sunken active:bg-ink/10',
   }[variant]
+  const sizes = { md: 'min-h-11 px-4 text-[0.95rem]', lg: 'min-h-14 px-6 text-lg' }[size]
+  return `inline-flex items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-55 ${sizes} ${styles}`
+}
+
+export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonProps) {
+  return <button className={`${buttonClass(variant, size)} ${className}`} {...props} />
+}
+
+/**
+ * Cabecera de cada página: título, una línea de contexto opcional y las acciones a la derecha (abajo en el móvil).
+ */
+export function PageHeader({ title, description, actions, back }: {
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  /** Enlace de vuelta (p. ej. a la lista) encima del título. */
+  back?: ReactNode
+}) {
   return (
-    <button
-      className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
-      {...props}
-    />
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="min-w-0">
+        {back && <div className="mb-2 text-sm">{back}</div>}
+        <h1 className="page-title">{title}</h1>
+        {description && <p className="mt-1.5 max-w-3xl text-muted">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  )
+}
+
+export type Tone = 'neutral' | 'ok' | 'info' | 'warn' | 'alert' | 'brand' | 'violet' | 'muted'
+
+const TONE: Record<Tone, string> = {
+  neutral: 'bg-ink/[0.06] text-ink ring-ink/10',
+  ok: 'bg-ok-soft text-ok ring-ok/15',
+  info: 'bg-info-soft text-info ring-info/15',
+  warn: 'bg-warn-soft text-warn ring-warn/20',
+  alert: 'bg-alert-soft text-alert ring-alert/15',
+  brand: 'bg-brand-soft text-brand ring-brand/15',
+  violet: 'bg-violet-50 text-violet-800 ring-violet-700/15',
+  muted: 'bg-ink/[0.04] text-muted ring-ink/10',
+}
+const DOT: Record<Tone, string> = {
+  neutral: 'bg-ink/50', ok: 'bg-ok', info: 'bg-info', warn: 'bg-warn-line', alert: 'bg-alert', brand: 'bg-brand',
+  violet: 'bg-violet-600', muted: 'bg-subtle',
+}
+
+/** Etiqueta de estado discreta: punto de color + texto (el color nunca va solo). */
+export function Badge({ tone = 'neutral', children, className = '', dot = true }: {
+  tone?: Tone
+  children: ReactNode
+  className?: string
+  dot?: boolean
+}) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset ${TONE[tone]} ${className}`}>
+      {dot && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />}
+      {children}
+    </span>
+  )
+}
+
+/** Lista o resultado vacío: un mensaje tranquilo dentro de una tarjeta. */
+export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="card flex flex-col items-center gap-3 px-6 py-10 text-center text-muted">
+      <p>{children}</p>
+      {action}
+    </div>
   )
 }
 
@@ -55,10 +125,10 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
     const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined
     return (
       <div className={className}>
-        <label htmlFor={id} className="block text-sm font-medium">
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
           {label}
         </label>
-        <div className="relative mt-1">
+        <div className="relative mt-1.5">
           {icon && (
             <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-3 flex items-center ${error ? 'text-alert' : 'text-muted'}`}>
               {icon}
@@ -69,12 +139,12 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
             id={id}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
-            className={`block min-h-11 w-full rounded-lg border bg-white text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${icon ? 'pl-10' : 'pl-3'} ${trailing ? 'pr-12' : 'pr-3'} ${error ? 'border-alert' : 'border-field'} ${inputClassName}`}
+            className={`block min-h-11 w-full rounded-lg border bg-white text-base transition-[border-color,box-shadow] duration-150 outline-none hover:border-ink/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 ${icon ? 'pl-10' : 'pl-3'} ${trailing ? 'pr-12' : 'pr-3'} ${error ? 'border-alert' : 'border-field'} ${inputClassName}`}
             {...props}
           />
           {trailing && <span className="absolute inset-y-0 right-1 flex items-center">{trailing}</span>}
         </div>
-        {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}
+        {hint && !error && <p id={`${id}-hint`} className="mt-1.5 text-sm text-muted">{hint}</p>}
         {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-alert">{error}</p>}
       </div>
     )
@@ -86,7 +156,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
     const id = useId()
     return (
       <div className={className}>
-        <label htmlFor={id} className="block text-sm font-medium">
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
           {label}
         </label>
         <select
@@ -94,7 +164,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`mt-1 block min-h-11 w-full rounded-lg border bg-white px-3 text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${error ? 'border-alert' : 'border-field'}`}
+          className={`mt-1.5 block min-h-11 w-full rounded-lg border bg-white px-3 text-base transition-[border-color,box-shadow] duration-150 outline-none hover:border-ink/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 ${error ? 'border-alert' : 'border-field'}`}
           {...props}
         >
           {children}
@@ -108,7 +178,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
 export function Alert({ tone = 'alert', children }: { tone?: 'alert' | 'info' | 'success'; children: ReactNode }) {
   const styles = {
     alert: 'border-alert-line bg-alert-soft text-alert',
-    info: 'border-line bg-white text-ink',
+    info: 'border-info/15 bg-info-soft text-info',
     success: 'border-ok/20 bg-ok-soft text-ok',
   }[tone]
   return (
@@ -130,7 +200,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined
     return (
       <div className={className}>
-        <label htmlFor={id} className="block text-sm font-medium">
+        <label htmlFor={id} className="block text-sm font-medium text-ink">
           {label}
         </label>
         <textarea
@@ -139,12 +209,38 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
           rows={3}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30 ${error ? 'border-alert' : 'border-field'}`}
+          className={`mt-1.5 block w-full rounded-lg border bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none hover:border-ink/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 ${error ? 'border-alert' : 'border-field'}`}
           {...props}
         />
-        {hint && !error && <p id={`${id}-hint`} className="mt-1 text-sm text-ink/60">{hint}</p>}
-        {error && <p id={`${id}-error`} className="mt-1 text-sm text-alert">{error}</p>}
+        {hint && !error && <p id={`${id}-hint`} className="mt-1.5 text-sm text-muted">{hint}</p>}
+        {error && <p id={`${id}-error`} className="mt-1.5 text-sm text-alert">{error}</p>}
       </div>
     )
   },
 )
+
+/** Iniciales de una persona en un círculo (decorativo: el nombre va siempre al lado). */
+export function Avatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md' }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+  return (
+    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink/[0.07] font-semibold text-ink/80 ${
+      size === 'sm' ? 'h-7 w-7 text-[0.7rem]' : 'h-9 w-9 text-sm'}`}>
+      {initials}
+    </span>
+  )
+}
+
+/** Contenedor de un selector segmentado (vista, filtro de estado…): botones con aria-pressed dentro. */
+export function Segmented({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg bg-sunken p-1 ring-1 ring-inset ring-line">{children}</div>
+}
+
+/** Botón de un selector segmentado. */
+export function SegmentButton({ pressed, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { pressed: boolean }) {
+  return (
+    <button type="button" aria-pressed={pressed}
+      className={`inline-flex min-h-10 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+        pressed ? 'bg-white text-ink shadow-card ring-1 ring-line' : 'text-muted hover:text-ink'} ${className}`}
+      {...props} />
+  )
+}

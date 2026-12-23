@@ -91,7 +91,7 @@ export default function AppSetupCard({ dismissible = true }: { dismissible?: boo
           <li>Elige <span className="font-medium">«Añadir a pantalla de inicio»</span> y pulsa <span className="font-medium">Añadir</span>.</li>
           <li>Abre la app desde el icono nuevo y activa los avisos.</li>
         </ol>
-        <p className="text-sm text-ink/70">En iPhone los avisos solo funcionan con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).</p>
+        <p className="text-sm text-muted">En iPhone los avisos solo funcionan con la app añadida a la pantalla de inicio (iOS 16.4 o posterior).</p>
         {dismissible && <Actions><Button variant="secondary" onClick={() => hide('install')}>Entendido</Button></Actions>}
       </Card>
     )
@@ -116,14 +116,14 @@ export default function AppSetupCard({ dismissible = true }: { dismissible?: boo
   }
 
   if (!dismissible && isStandalone() && subscribed) {
-    return <p className="text-sm text-ink/70">App instalada y avisos activados en este teléfono.</p>
+    return <p className="text-sm text-muted">App instalada y avisos activados en este teléfono.</p>
   }
   return null
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="space-y-3 rounded-md border border-brand/30 bg-brand-soft/50 p-4">
+    <section aria-label={title} className="space-y-3 rounded-lg border border-brand/30 bg-brand-soft/50 p-4">
       <h2 className="text-lg font-medium">{title}</h2>
       {children}
     </section>

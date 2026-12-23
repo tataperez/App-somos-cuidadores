@@ -46,8 +46,8 @@ export default function MileagePage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kilómetros</h1>
-      <p className="text-ink/70">
+      <h1 className="page-title">Kilómetros</h1>
+      <p className="text-muted">
         Desplazamientos entre servicios del mismo día y km recorridos durante los servicios. Los que no tienen cálculo
         por mapas se introducen a mano.
       </p>
@@ -67,8 +67,8 @@ export default function MileagePage() {
       {records && (
         <>
           <h2 className="text-lg font-semibold">Registros</h2>
-          <p className="text-sm text-ink/70">{records.length} registros · {km(Math.round(total * 100) / 100)} que cuentan</p>
-          <div className="rounded-md border border-ink/10 bg-white px-4">
+          <p className="text-sm text-muted">{records.length} registros · {km(Math.round(total * 100) / 100)} que cuentan</p>
+          <div className="card px-4">
             <MileageList records={records} showService
               onChanged={(u) => {
                 setRecords((rs) => (rs ?? []).map((r) => (r.id === u.id ? u : r)))

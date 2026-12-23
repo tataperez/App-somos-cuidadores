@@ -61,28 +61,28 @@ export default function CarePeriodDetailPage() {
     <div className="space-y-5">
       <Link to="/panel/hospitalaria" className="text-sm text-brand underline">← Volver a asistencia hospitalaria</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{p.recipientName}</h1>
+        <h1 className="page-title">{p.recipientName}</h1>
         <span className={`rounded-full px-3 py-1 text-sm font-medium ${st.tone}`}>{st.label}</span>
       </div>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
       {active && (p.endsTomorrow || p.pastExpectedEnd) && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950" role="status">
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950" role="status">
           {p.endsTomorrow ? 'Mañana' : `El ${formatDay(p.expectedEndDate)}`} finaliza el periodo previsto de asistencia
           hospitalaria{p.workerName ? ` de ${p.workerName}` : ''}. Verifica si el paciente continúa hospitalizado o si
           recibió el alta, y gestiona la finalización o la continuidad.
         </div>
       )}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md border border-ink/10 bg-white p-4 text-sm">
-        <dt className="text-ink/70">Cliente</dt><dd><Link className="text-brand underline" to={`/panel/clientes/${d.clientId}`}>{p.clientName}</Link></dd>
-        <dt className="text-ink/70">Lugar</dt><dd>{p.place}</dd>
-        <dt className="text-ink/70">Trabajador</dt><dd>{p.workerName ?? <span className="text-alert">Sin trabajador asignado</span>}</dd>
-        <dt className="text-ink/70">Inicio</dt><dd>{formatDay(p.startDate)}</dd>
-        <dt className="text-ink/70">Fin previsto</dt><dd>{formatDay(p.expectedEndDate)}{p.extensions > 0 && ` (${p.extensions === 1 ? '1 prórroga' : `${p.extensions} prórrogas`})`}</dd>
-        {p.actualEndDate && (<><dt className="text-ink/70">Último día</dt><dd>{formatDay(p.actualEndDate)}</dd></>)}
-        <dt className="text-ink/70">Turno</dt><dd>{p.shiftStart.slice(0, 5)}–{p.shiftEnd.slice(0, 5)}{p.shiftEnd < p.shiftStart && ' (termina al día siguiente)'}</dd>
-        <dt className="text-ink/70">Tipo</dt><dd>{d.typeName}</dd>
-        {d.notes && (<><dt className="text-ink/70">Notas</dt><dd className="whitespace-pre-line">{d.notes}</dd></>)}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 card p-4 text-sm">
+        <dt className="text-muted">Cliente</dt><dd><Link className="text-brand underline" to={`/panel/clientes/${d.clientId}`}>{p.clientName}</Link></dd>
+        <dt className="text-muted">Lugar</dt><dd>{p.place}</dd>
+        <dt className="text-muted">Trabajador</dt><dd>{p.workerName ?? <span className="text-alert">Sin trabajador asignado</span>}</dd>
+        <dt className="text-muted">Inicio</dt><dd>{formatDay(p.startDate)}</dd>
+        <dt className="text-muted">Fin previsto</dt><dd>{formatDay(p.expectedEndDate)}{p.extensions > 0 && ` (${p.extensions === 1 ? '1 prórroga' : `${p.extensions} prórrogas`})`}</dd>
+        {p.actualEndDate && (<><dt className="text-muted">Último día</dt><dd>{formatDay(p.actualEndDate)}</dd></>)}
+        <dt className="text-muted">Turno</dt><dd>{p.shiftStart.slice(0, 5)}–{p.shiftEnd.slice(0, 5)}{p.shiftEnd < p.shiftStart && ' (termina al día siguiente)'}</dd>
+        <dt className="text-muted">Tipo</dt><dd>{d.typeName}</dd>
+        {d.notes && (<><dt className="text-muted">Notas</dt><dd className="whitespace-pre-line">{d.notes}</dd></>)}
       </dl>
 
       {active && (
@@ -138,11 +138,11 @@ export default function CarePeriodDetailPage() {
       )}
 
       <Section title={`Días (${d.days.length})`}>
-        <ul className="divide-y divide-ink/10 text-sm" aria-label="Días del periodo">
+        <ul className="divide-y divide-line text-sm" aria-label="Días del periodo">
           {d.days.map((day) => (
             <li key={day.serviceId} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <Link className="text-brand underline" to={`/panel/servicios/${day.serviceId}`}>{formatDay(day.day)}</Link>
-              <span className="text-ink/70">
+              <span className="text-muted">
                 {day.workerName ?? 'sin trabajador'} · {SERVICE_STATUS_LABEL[day.status] ?? day.status}
                 {day.actualMinutes != null && ` · ${Math.round(day.actualMinutes / 6) / 10} h reales`}
               </span>
@@ -154,7 +154,7 @@ export default function CarePeriodDetailPage() {
       <Section title="Historial">
         <ol className="space-y-2 text-sm" aria-label="Historial del periodo">
           {d.events.map((e, i) => (
-            <li key={i} className="rounded-md bg-paper p-2">
+            <li key={i} className="rounded-lg bg-paper p-2">
               <span className="font-medium">{e.label}</span>
               {e.kind === 'PRORROGA' || e.kind === 'CAMBIO_FIN'
                 ? ` · del ${formatDay(e.previousEnd)} al ${formatDay(e.newEnd)}`
@@ -162,7 +162,7 @@ export default function CarePeriodDetailPage() {
                   : e.kind === 'ALTA' ? ` · fin previsto ${formatDay(e.newEnd)}` : ''}
               {e.workerName && ` · ${e.workerName}`}
               {e.note && <span className="block">«{e.note}»</span>}
-              <span className="block text-ink/60">{WHEN.format(new Date(e.at))}{e.actorName && ` · ${e.actorName}`}</span>
+              <span className="block text-muted">{WHEN.format(new Date(e.at))}{e.actorName && ` · ${e.actorName}`}</span>
             </li>
           ))}
         </ol>
@@ -194,7 +194,7 @@ function DateForm({ label, submit, busy, min, max, initial, hint, onSubmit, onCa
     onSubmit(date, note.trim() || undefined)
   }
   return (
-    <form onSubmit={send} noValidate aria-label={submit} className="grid gap-3 rounded-md border border-brand/30 p-4 sm:grid-cols-2">
+    <form onSubmit={send} noValidate aria-label={submit} className="grid gap-3 rounded-lg border border-brand/30 p-4 sm:grid-cols-2">
       <TextField label={label} type="date" min={min} max={max} value={date} error={error} hint={hint}
         onChange={(e) => setDate(e.target.value)} />
       <TextField label="Nota (opcional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
@@ -216,7 +216,7 @@ function NoteForm({ submit, busy, hint, onSubmit, onCancel }: {
   const [note, setNote] = useState('')
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(note.trim() || undefined) }} aria-label={submit}
-      className="grid gap-3 rounded-md border border-brand/30 p-4">
+      className="grid gap-3 rounded-lg border border-brand/30 p-4">
       <TextField label="Nota (opcional)" value={note} maxLength={500} hint={hint} onChange={(e) => setNote(e.target.value)} />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={busy}>{submit}</Button>

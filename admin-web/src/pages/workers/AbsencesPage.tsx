@@ -37,17 +37,17 @@ export default function AbsencesPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Ausencias pendientes</h1>
+      <h1 className="page-title">Ausencias pendientes</h1>
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
       {!items && !error && <p>Cargando…</p>}
       {items && items.length === 0 && (
-        <p className="rounded-md border border-ink/10 bg-white p-4 text-ink/70">No hay solicitudes pendientes.</p>
+        <p className="card p-4 text-muted">No hay solicitudes pendientes.</p>
       )}
       {items && items.length > 0 && (
         <ul className="space-y-3">
           {items.map((a) => (
-            <li key={a.id} className="rounded-md border border-ink/10 bg-white px-4">
+            <li key={a.id} className="card px-4">
               <p className="pt-3 font-medium">
                 <Link to={`/panel/trabajadores/${a.workerId}`} className="text-brand underline">{a.workerName}</Link>
               </p>

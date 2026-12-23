@@ -75,7 +75,7 @@ export default function WorkerSettlementSection({ serviceId, refreshKey }: { ser
       <div className="space-y-4" role="region" aria-label="Liquidación del trabajador">
         <div className="flex flex-wrap items-center gap-3">
           <span className={`rounded px-2 py-0.5 text-sm font-medium ${STATE_STYLE[ws.state]}`}>{STATE_LABEL[ws.state]}</span>
-          {ws.workerName && <span className="text-sm text-ink/70">{ws.workerName}</span>}
+          {ws.workerName && <span className="text-sm text-muted">{ws.workerName}</span>}
           {ws.settlementId && (
             <Link className="text-sm text-brand underline" to={`/panel/liquidaciones/${ws.settlementId}`}>Ver liquidación</Link>
           )}
@@ -87,39 +87,39 @@ export default function WorkerSettlementSection({ serviceId, refreshKey }: { ser
         )}
 
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]" aria-label="Importes">
-          <dt className="text-ink/60">Importe calculado</dt>
-          <dd className="font-medium">{eur(ws.calculatedAmount)}{ws.state === 'PENDIENTE' && <span className="font-normal text-ink/60"> (provisional, con la tarifa vigente)</span>}</dd>
-          <dt className="text-ink/60">Importe final a pagar</dt>
+          <dt className="text-muted">Importe calculado</dt>
+          <dd className="font-medium">{eur(ws.calculatedAmount)}{ws.state === 'PENDIENTE' && <span className="font-normal text-muted"> (provisional, con la tarifa vigente)</span>}</dd>
+          <dt className="text-muted">Importe final a pagar</dt>
           <dd className="text-lg font-semibold">{ws.finalAmount != null ? eur(ws.finalAmount) : '—'}</dd>
           {ws.difference != null && ws.difference !== 0 && (
-            <><dt className="text-ink/60">Diferencia</dt>
+            <><dt className="text-muted">Diferencia</dt>
               <dd className={ws.difference > 0 ? 'text-emerald-800' : 'text-alert'}>{ws.difference > 0 ? '+' : ''}{eur(ws.difference)} (modificación manual)</dd></>
           )}
           {ws.state === 'CONFIRMADA' && ws.outstanding != null && (
-            <><dt className="text-ink/60">Pendiente de pagar</dt><dd className="font-medium text-amber-900">{eur(ws.outstanding)}</dd></>
+            <><dt className="text-muted">Pendiente de pagar</dt><dd className="font-medium text-amber-900">{eur(ws.outstanding)}</dd></>
           )}
         </dl>
 
         {l && (
-          <details className="rounded-md border border-ink/10 p-3" open>
+          <details className="rounded-lg border border-line p-3" open>
             <summary className="cursor-pointer font-medium">Desglose del cálculo</summary>
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-              <dt className="text-ink/60">Fecha</dt><dd>{day(new Date(l.serviceStart).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }))}</dd>
-              <dt className="text-ink/60">Servicio</dt><dd>{l.label}</dd>
-              <dt className="text-ink/60">Horas contabilizadas</dt>
+              <dt className="text-muted">Fecha</dt><dd>{day(new Date(l.serviceStart).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }))}</dd>
+              <dt className="text-muted">Servicio</dt><dd>{l.label}</dd>
+              <dt className="text-muted">Horas contabilizadas</dt>
               <dd>{hoursMinutes(l.minutes)}{l.weekendMinutes > 0 && ` · ${hoursMinutes(l.weekendMinutes)} fin de semana/festivo`}{l.nightMinutes > 0 && ` · ${hoursMinutes(l.nightMinutes)} nocturnas`}</dd>
-              <dt className="text-ink/60">Tarifa por hora</dt><dd>{timeBreakdown(l)}</dd>
-              <dt className="text-ink/60">Importe por horas</dt><dd>{eur(l.baseAmount)}</dd>
+              <dt className="text-muted">Tarifa por hora</dt><dd>{timeBreakdown(l)}</dd>
+              <dt className="text-muted">Importe por horas</dt><dd>{eur(l.baseAmount)}</dd>
               {(l.supplementAmount > 0 || (l.nightPct ?? 0) > 0) && (
-                <><dt className="text-ink/60">Suplemento nocturno</dt>
+                <><dt className="text-muted">Suplemento nocturno</dt>
                   <dd>{eur(l.supplementAmount)}{l.nightPct != null && ` (${l.nightPct.toLocaleString('es-ES')} % de 22:00 a 06:00)`}</dd></>
               )}
-              <dt className="text-ink/60">Kilómetros</dt>
+              <dt className="text-muted">Kilómetros</dt>
               <dd>{l.km.toLocaleString('es-ES')} km{l.perKmAmount != null && ` × ${eur(l.perKmAmount)}`} = {eur(l.kmAmount)}</dd>
               <dt className="font-medium">Total calculado</dt><dd className="font-semibold">{eur(l.total)}</dd>
             </dl>
             {l.issues.map((i) => <p key={i} className="mt-1 text-sm text-amber-900">⚠ {i}</p>)}
-            {ws.state !== 'PENDIENTE' && <p className="mt-2 text-xs text-ink/60">Tarifas copiadas al calcular: un cambio posterior de tarifas no altera esta liquidación.</p>}
+            {ws.state !== 'PENDIENTE' && <p className="mt-2 text-xs text-muted">Tarifas copiadas al calcular: un cambio posterior de tarifas no altera esta liquidación.</p>}
           </details>
         )}
 
@@ -129,9 +129,9 @@ export default function WorkerSettlementSection({ serviceId, refreshKey }: { ser
             <ul className="mt-1 space-y-1 text-sm" aria-label="Modificaciones del importe">
               {ws.changes.map((c, i) => (
                 <li key={i}>
-                  <span className="text-ink/60">{WHEN.format(new Date(c.at))}</span>
+                  <span className="text-muted">{WHEN.format(new Date(c.at))}</span>
                   {' · '}<span className="font-medium">{c.amount > 0 ? '+' : ''}{eur(c.amount)}</span>
-                  {' · '}{c.reason}{c.by && <span className="text-ink/60"> · por {c.by}</span>}
+                  {' · '}{c.reason}{c.by && <span className="text-muted"> · por {c.by}</span>}
                 </li>
               ))}
             </ul>
@@ -192,7 +192,7 @@ export default function WorkerSettlementSection({ serviceId, refreshKey }: { ser
             )}
           </div>
         )}
-        {ws.approvedAt && <p className="text-xs text-ink/60">Confirmada el {WHEN.format(new Date(ws.approvedAt))}{ws.paidAt && ` · pagada el ${WHEN.format(new Date(ws.paidAt))}`}</p>}
+        {ws.approvedAt && <p className="text-xs text-muted">Confirmada el {WHEN.format(new Date(ws.approvedAt))}{ws.paidAt && ` · pagada el ${WHEN.format(new Date(ws.paidAt))}`}</p>}
       </div>
     </Section>
   )
@@ -219,12 +219,12 @@ function ManualForm({ current, busy, onSave, onCancel }: {
     onSave(Math.round(value * 100) / 100, reason.trim())
   }
   return (
-    <form onSubmit={submit} aria-label="Importe manual" className="grid gap-3 rounded-md border border-ink/10 bg-paper p-3 sm:grid-cols-2">
+    <form onSubmit={submit} aria-label="Importe manual" className="grid gap-3 rounded-lg border border-line bg-paper p-3 sm:grid-cols-2">
       <TextField label="Importe final a pagar (€)" inputMode="decimal" value={amount} error={errors.amount}
         onChange={(e) => setAmount(e.target.value)} />
       <TextArea label="Motivo u observaciones" className="sm:col-span-2" value={reason} error={errors.reason}
         onChange={(e) => setReason(e.target.value)} />
-      <p className="text-xs text-ink/60 sm:col-span-2">Se guarda quién lo cambia y cuándo. El importe calculado automáticamente no se pierde.</p>
+      <p className="text-xs text-muted sm:col-span-2">Se guarda quién lo cambia y cuándo. El importe calculado automáticamente no se pierde.</p>
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" disabled={busy}>Guardar importe</Button>
         <Button type="button" variant="secondary" onClick={onCancel}>Cancelar</Button>
@@ -243,7 +243,7 @@ function PayForm({ amount, busy, onSave, onCancel }: {
   const [method, setMethod] = useState<PaymentMethod>('TRANSFERENCIA')
   const [reference, setReference] = useState('')
   return (
-    <form aria-label="Registrar pago" className="grid gap-3 rounded-md border border-ink/10 bg-paper p-3 sm:grid-cols-3"
+    <form aria-label="Registrar pago" className="grid gap-3 rounded-lg border border-line bg-paper p-3 sm:grid-cols-3"
       onSubmit={(e) => { e.preventDefault(); onSave({ paidOn, method, reference: reference.trim() || undefined }) }}>
       <p className="text-sm sm:col-span-3">Se registra el pago de {eur(amount)}.</p>
       <TextField label="Fecha del pago" type="date" max={todayMadrid()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
@@ -263,7 +263,7 @@ function CancelForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (reason
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   return (
-    <form aria-label="Anular liquidación" className="grid gap-3 rounded-md border border-ink/10 bg-paper p-3"
+    <form aria-label="Anular liquidación" className="grid gap-3 rounded-lg border border-line bg-paper p-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (!reason.trim()) { setError('Indica el motivo'); return }

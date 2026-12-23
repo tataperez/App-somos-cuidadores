@@ -53,9 +53,9 @@ export default function ChangePasswordForm({ provisional = false, onChanged }: {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 rounded-md border border-ink/10 bg-white p-5">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 card p-5">
       <h2 className="text-lg font-medium">{provisional ? 'Elige tu contraseña' : 'Cambiar contraseña'}</h2>
-      <p className="text-sm text-ink/70">
+      <p className="text-sm text-muted">
         {provisional
           ? 'Has entrado con una contraseña provisional. Elige ahora una contraseña tuya; después tendrás que entrar con ella.'
           : 'Al cambiarla se cerrará la sesión en todos tus dispositivos.'}

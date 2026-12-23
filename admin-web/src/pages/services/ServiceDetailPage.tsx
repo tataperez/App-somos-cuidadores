@@ -126,7 +126,7 @@ export default function ServiceDetailPage() {
     <div className="space-y-5">
       <Link to="/panel/servicios" className="text-sm text-brand underline">← Volver a servicios</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{s.typeName} · {s.recipient.fullName}</h1>
+        <h1 className="page-title">{s.typeName} · {s.recipient.fullName}</h1>
         <ServiceStatusBadge status={s.status} />
       </div>
       {message && <Alert tone="success">{message}</Alert>}
@@ -140,7 +140,7 @@ export default function ServiceDetailPage() {
             onSave={(input) => run(() => servicesApi.update(s.id, s.version, input), 'Servicio modificado.')} />
         ) : (
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="text-ink/70">Cuándo</dt>
+            <dt className="text-muted">Cuándo</dt>
             <dd>
               {s.endOpen ? (
                 <>{dayLabelMadrid(s.start)}, recogida a las {timeMadrid(s.start)} · fin abierto
@@ -150,14 +150,14 @@ export default function ServiceDetailPage() {
                   {s.overnight && ' (termina al día siguiente)'} · {Math.round(s.durationMinutes / 6) / 10} h</>
               )}
             </dd>
-            <dt className="text-ink/70">{s.destination || s.typeCategory === 'TRASLADO' ? 'Recogida' : 'Dirección'}</dt><dd>{s.address}</dd>
-            {(s.destination || s.typeCategory === 'TRASLADO') && (<><dt className="text-ink/70">Destino</dt><dd>{s.destination ?? 'Sin indicar'}</dd></>)}
-            <dt className="text-ink/70">Cliente</dt>
+            <dt className="text-muted">{s.destination || s.typeCategory === 'TRASLADO' ? 'Recogida' : 'Dirección'}</dt><dd>{s.address}</dd>
+            {(s.destination || s.typeCategory === 'TRASLADO') && (<><dt className="text-muted">Destino</dt><dd>{s.destination ?? 'Sin indicar'}</dd></>)}
+            <dt className="text-muted">Cliente</dt>
             <dd><Link className="text-brand underline" to={`/panel/clientes/${s.recipient.clientId}`}>{s.recipient.clientName}</Link></dd>
-            <dt className="text-ink/70">Teléfono</dt><dd>{s.recipient.phone ?? '—'}</dd>
-            <dt className="text-ink/70">Instrucciones</dt><dd className="whitespace-pre-line">{s.instructions ?? '—'}</dd>
-            {s.recipient.careNotes && (<><dt className="text-ink/70">Notas de cuidado</dt><dd className="whitespace-pre-line">{s.recipient.careNotes}</dd></>)}
-            {s.status === 'CANCELADO' && (<><dt className="text-ink/70">Motivo de cancelación</dt><dd>{s.cancelReason}</dd></>)}
+            <dt className="text-muted">Teléfono</dt><dd>{s.recipient.phone ?? '—'}</dd>
+            <dt className="text-muted">Instrucciones</dt><dd className="whitespace-pre-line">{s.instructions ?? '—'}</dd>
+            {s.recipient.careNotes && (<><dt className="text-muted">Notas de cuidado</dt><dd className="whitespace-pre-line">{s.recipient.careNotes}</dd></>)}
+            {s.status === 'CANCELADO' && (<><dt className="text-muted">Motivo de cancelación</dt><dd>{s.cancelReason}</dd></>)}
           </dl>
         )}
       </Section>
@@ -178,7 +178,7 @@ export default function ServiceDetailPage() {
             {' '}Se asignará al primero que lo acepte.
           </p>
         )}
-        {s.status === 'PENDIENTE' && <p className="mb-3 text-ink/70">Sin asignar.</p>}
+        {s.status === 'PENDIENTE' && <p className="mb-3 text-muted">Sin asignar.</p>}
 
         {panel === 'assign' && (
           <WorkerPicker mode="single" serviceId={s.id} submitLabel="Asignar" busy={busy} onCancel={() => setPanel(null)}
@@ -219,7 +219,7 @@ export default function ServiceDetailPage() {
         {withdrawn.length > 0 && (
           // Al publicar a todos, las propuestas retiradas pueden ser decenas: se pliegan
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer text-ink/70">
+            <summary className="cursor-pointer text-muted">
               {withdrawn.length === 1 ? '1 propuesta retirada' : `${withdrawn.length} propuestas retiradas`}
             </summary>
             <AssignmentList items={withdrawn} label="Propuestas retiradas" />
@@ -240,21 +240,21 @@ export default function ServiceDetailPage() {
               onSave={(input) => run(() => servicesApi.recordExecution(s.id, input), 'Horas reales guardadas.')} />
           ) : s.execution ? (
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-              <dt className="text-ink/70">Programado</dt>
+              <dt className="text-muted">Programado</dt>
               <dd>{s.endOpen
                 ? `Recogida a las ${timeMadrid(s.start)} · fin abierto (≈ ${hours(s.durationMinutes)} estimadas para planificar)`
                 : `Recogida a las ${timeMadrid(s.start)} · fin previsto ${timeMadrid(s.end)} · ${hours(s.durationMinutes)}`}</dd>
-              <dt className="text-ink/70">Real</dt>
+              <dt className="text-muted">Real</dt>
               <dd>
                 {timeMadrid(s.execution.actualStart)}–{s.execution.actualEnd ? timeMadrid(s.execution.actualEnd) : 'en curso'}
                 {s.execution.actualMinutes !== undefined && ` · ${hours(s.execution.actualMinutes)}`}
                 {s.execution.differenceMinutes !== undefined && s.execution.differenceMinutes !== 0 && (
-                  <span className="text-ink/70"> ({s.execution.differenceMinutes > 0 ? '+' : '−'}{Math.abs(s.execution.differenceMinutes)} min)</span>
+                  <span className="text-muted"> ({s.execution.differenceMinutes > 0 ? '+' : '−'}{Math.abs(s.execution.differenceMinutes)} min)</span>
                 )}
               </dd>
               {(s.execution.startSyncedAt || s.execution.endSyncedAt) && (
                 <>
-                  <dt className="text-ink/70">Sin conexión</dt>
+                  <dt className="text-muted">Sin conexión</dt>
                   <dd className="text-warn">
                     {s.execution.startSyncedAt && `Entrada guardada en el móvil y recibida a las ${timeMadrid(s.execution.startSyncedAt)}. `}
                     {s.execution.endSyncedAt && `Finalización guardada en el móvil y recibida a las ${timeMadrid(s.execution.endSyncedAt)}. `}
@@ -264,21 +264,21 @@ export default function ServiceDetailPage() {
               )}
               {s.status === 'ASIGNADO' && !s.execution.actualEnd && new Date(s.end).getTime() < Date.now() && (
                 <>
-                  <dt className="text-ink/70">Aviso</dt>
+                  <dt className="text-muted">Aviso</dt>
                   <dd className="font-medium text-warn">
                     Ya debería haber terminado y el trabajador no lo ha finalizado. No se cierra solo: confirma la hora real y regístrala.
                   </dd>
                 </>
               )}
-              <dt className="text-ink/70">Registrado por</dt>
+              <dt className="text-muted">Registrado por</dt>
               <dd>
                 {s.execution.startSource === 'TRABAJADOR' ? 'Entrada fichada por el trabajador' : 'Entrada registrada por la oficina'}
                 {s.execution.endSource && (s.execution.endSource === 'TRABAJADOR' ? ' · salida fichada por el trabajador' : ' · salida registrada por la oficina')}
               </dd>
-              {s.execution.note && (<><dt className="text-ink/70">Nota</dt><dd>{s.execution.note}</dd></>)}
+              {s.execution.note && (<><dt className="text-muted">Nota</dt><dd>{s.execution.note}</dd></>)}
             </dl>
           ) : (
-            <p className="text-ink/70">El trabajador aún no ha fichado. Si lo hizo en papel, registra las horas.</p>
+            <p className="text-muted">El trabajador aún no ha fichado. Si lo hizo en papel, registra las horas.</p>
           )}
         </Section>
       )}
@@ -302,10 +302,10 @@ export default function ServiceDetailPage() {
         <ol className="space-y-2 text-sm" aria-label="Historial">
           {history.map((h, i) => (
             <li key={i}>
-              <span className="text-ink/60">{new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' }).format(new Date(h.occurredAt))}</span>
+              <span className="text-muted">{new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' }).format(new Date(h.occurredAt))}</span>
               {' · '}<span className="font-medium">{ACTION_LABEL[h.action] ?? h.action}</span>
-              {h.actorLabel && <span className="text-ink/60"> por {h.actorLabel}</span>}
-              {Object.keys(h.changes).length > 0 && <span className="block text-ink/70">{describe(h.changes)}</span>}
+              {h.actorLabel && <span className="text-muted"> por {h.actorLabel}</span>}
+              {Object.keys(h.changes).length > 0 && <span className="block text-muted">{describe(h.changes)}</span>}
             </li>
           ))}
         </ol>
@@ -369,12 +369,12 @@ function EditForm({ service, busy, onSave, onCancel }: {
 
 function AssignmentList({ items, label }: { items: ServiceDetail['assignments']; label: string }) {
   return (
-    <ul className="mt-4 divide-y divide-ink/10 text-sm" aria-label={label}>
+    <ul className="mt-4 divide-y divide-line text-sm" aria-label={label}>
       {items.map((a) => (
         <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
           <span>{a.workerName} · {a.source === 'DIRECTA' ? 'asignación directa' : 'propuesta'}
             {a.responseNote && (a.status === 'DESISTIDA' ? ` · motivo: «${a.responseNote}»` : ` · «${a.responseNote}»`)}</span>
-          <span className="text-ink/70">{ASSIGNMENT_STATUS_LABEL[a.status]}</span>
+          <span className="text-muted">{ASSIGNMENT_STATUS_LABEL[a.status]}</span>
         </li>
       ))}
     </ul>
@@ -442,7 +442,7 @@ function CancelForm({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | undefined>()
   return (
-    <form aria-label="Cancelar servicio" className="mb-3 space-y-3 rounded-md border border-alert/30 p-4"
+    <form aria-label="Cancelar servicio" className="mb-3 space-y-3 rounded-lg border border-alert/30 p-4"
       onSubmit={(e) => {
         e.preventDefault()
         if (!reason.trim()) {
@@ -466,12 +466,12 @@ function TravelSection({ travel: t }: { travel: ServiceTravel }) {
   return (
     <Section title="Desplazamiento">
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-        <dt className="text-ink/70">Inicio</dt>
+        <dt className="text-muted">Inicio</dt>
         <dd>
           {timeMadrid(t.startedAt)}
           {t.startedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.startedSyncedAt)}</span>}
         </dd>
-        <dt className="text-ink/70">Llegada</dt>
+        <dt className="text-muted">Llegada</dt>
         <dd>
           {t.arrivedAt ? timeMadrid(t.arrivedAt) : 'en camino'}
           {t.arrivedSyncedAt && <span className="text-warn"> · sin conexión, recibido a las {timeMadrid(t.arrivedSyncedAt)}</span>}

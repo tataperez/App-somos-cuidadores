@@ -50,3 +50,16 @@ export const ChevronRightIcon = (p: P) => <Icon {...p}><path d="m9 6 6 6-6 6" />
 export const ChevronLeftIcon = (p: P) => <Icon {...p}><path d="m15 6-6 6 6 6" /></Icon>
 export const PauseIcon = (p: P) => <Icon {...p}><path d="M9 5.5v13M15 5.5v13" /></Icon>
 export const PlayIcon = (p: P) => <Icon {...p}><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.4-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7Z" /></Icon>
+export const HomeIcon = (p: P) => <Icon {...p}><path d="M3.5 10.5 12 3.5l8.5 7" /><path d="M5.5 9v10a1.5 1.5 0 0 0 1.5 1.5h3.5v-6h3v6H17a1.5 1.5 0 0 0 1.5-1.5V9" /></Icon>
+export const HospitalIcon = (p: P) => <Icon {...p}><rect x="4" y="3.5" width="16" height="17" rx="2.5" /><path d="M12 8v6M9 11h6M9.5 20.5v-3h5v3" /></Icon>
+export const UsersIcon = (p: P) => <Icon {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.2A6.5 6.5 0 0 1 21.5 20" /></Icon>
+export const BadgeIcon = (p: P) => <Icon {...p}><rect x="4" y="4.5" width="16" height="16" rx="2.5" /><path d="M9 2.5v4h6v-4" /><circle cx="12" cy="11.5" r="2.5" /><path d="M7.5 18a4.5 4.5 0 0 1 9 0" /></Icon>
+export const ChartIcon = (p: P) => <Icon {...p}><path d="M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20" /><path d="M8.5 16v-4M12.5 16V8M16.5 16v-6" /></Icon>
+export const TagIcon = (p: P) => <Icon {...p}><path d="M3.5 12.6V4.9a1.4 1.4 0 0 1 1.4-1.4h7.7l8 8a1.4 1.4 0 0 1 0 2l-7.7 7.7a1.4 1.4 0 0 1-2 0Z" /><circle cx="8.5" cy="8.5" r="1.5" /></Icon>
+export const ShieldIcon = (p: P) => <Icon {...p}><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6Z" /><path d="m9 12 2.2 2.2L15.5 10" /></Icon>
+export const UserIcon = (p: P) => <Icon {...p}><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></Icon>
+export const MapPinIcon = (p: P) => <Icon {...p}><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></Icon>
+export const PhoneIcon = (p: P) => <Icon {...p}><path d="M5 3.5h3.2l1.6 4.2-2.1 1.3a11 11 0 0 0 5.3 5.3l1.3-2.1 4.2 1.6V17a2.5 2.5 0 0 1-2.5 2.5A15.5 15.5 0 0 1 2.5 6 2.5 2.5 0 0 1 5 3.5Z" /></Icon>
+export const PlusIcon = (p: P) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>
+export const ArrowLeftIcon = (p: P) => <Icon {...p}><path d="M19 12H5M11 6l-6 6 6 6" /></Icon>
+export const ListIcon = (p: P) => <Icon {...p}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></Icon>

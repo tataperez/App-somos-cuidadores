@@ -33,8 +33,11 @@ export default function WorkerHomePage() {
   const upcoming = me?.absences.filter((a) => a.endDate >= today) ?? []
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Hola, {user?.fullName}</h1>
+    <div className="space-y-6">
+      <div>
+        <h1 className="page-title">Hola, {user?.fullName}</h1>
+        <p className="mt-1 text-muted first-letter:uppercase">{new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Madrid' }).format(new Date())}</p>
+      </div>
       <AppSetupCard />
       {message && <Alert tone="success">{message}</Alert>}
       {error && <Alert>{error}</Alert>}
@@ -70,7 +73,7 @@ export default function WorkerHomePage() {
 
           <Section title="Mi disponibilidad habitual">
             <AvailabilityView slots={me.availability} />
-            <p className="mt-2 text-sm text-ink/60">Si cambia, avisa a la oficina para que la actualice.</p>
+            <p className="mt-2 text-sm text-muted">Si cambia, avisa a la oficina para que la actualice.</p>
           </Section>
 
           <Section title="Mis habilitaciones">

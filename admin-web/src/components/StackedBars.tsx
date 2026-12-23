@@ -119,7 +119,7 @@ export default function StackedBars({ title, series, data, unit = '' }: {
           })}
         </svg>
         {hover !== null && (
-          <div role="status" className="pointer-events-none absolute top-0 rounded-md border border-ink/15 bg-white px-3 py-2 text-sm shadow"
+          <div role="status" className="pointer-events-none absolute top-0 rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm shadow"
             style={{ left: Math.max(0, Math.min(LEFT + hover * slot, available - 192)) }}>
             <p className="font-medium">{data[hover].title}</p>
             {series.map((s, k) => (
@@ -132,12 +132,12 @@ export default function StackedBars({ title, series, data, unit = '' }: {
         )}
       </div>
       <details className="text-sm">
-        <summary className="cursor-pointer text-ink/70">Ver como tabla</summary>
-        <table className="mt-2 w-full" aria-label={title}>
-          <thead className="text-left text-ink/60">
+        <summary className="cursor-pointer text-muted">Ver como tabla</summary>
+        <table className="data-table mt-2 w-full" aria-label={title}>
+          <thead className="text-left text-muted">
             <tr><th className="py-1 pr-3 font-normal">Día</th>{series.map((s) => <th key={s.name} className="py-1 pr-3 text-right font-normal">{s.name}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-ink/10">
+          <tbody className="divide-y divide-line">
             {data.map((d) => (
               <tr key={d.title}><td className="py-1 pr-3">{d.title}</td>{d.values.map((v, k) => <td key={k} className="py-1 pr-3 text-right">{fmt(v)}</td>)}</tr>
             ))}
